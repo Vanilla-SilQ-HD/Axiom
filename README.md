@@ -73,6 +73,8 @@ irm https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.ps1 | iex
 
 Нужен WebView2 Runtime. В Windows 10 и 11 он уже есть.
 
+Чтобы открыть локальный PDF во вкладке, выберите «Открыть с помощью» → «Axiom». Если Windows запрашивает путь к программе, укажите `%LOCALAPPDATA%\Programs\Axiom\axiom.exe`.
+
 Удаление: `axiom.exe --uninstall`, затем удалите папку `%LOCALAPPDATA%\Programs\Axiom` (профиль лежит в `%LOCALAPPDATA%\Axiom`).
 
 ### Обновления

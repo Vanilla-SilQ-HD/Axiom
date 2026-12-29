@@ -419,7 +419,11 @@ mod tests {
             port,
             token: "secret".into(),
         };
-        let urls = vec!["https://example.com".to_string(), "rust".to_string()];
+        let urls = vec![
+            "https://example.com".to_string(),
+            "rust".to_string(),
+            r"C:\Мои файлы\Отчёт за май (1) #5 100%.pdf".to_string(),
+        ];
         assert!(forward(&info, &urls, soon()).is_ok());
         let got = server.join().ok().flatten();
         assert_eq!(got, Some(urls));

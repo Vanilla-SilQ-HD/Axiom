@@ -36,7 +36,13 @@ fn refresh() -> Result<Option<Version>> {
         return Ok(None);
     };
     let current = std::env::current_exe().context("не найден путь к axiom.exe")?;
-    if !target.exe.is_file() || same_file(&current, &target.exe) {
+    if !target.exe.is_file() {
+        return Ok(None);
+    }
+    if same_file(&current, &target.exe) {
+        if target.register {
+            windows::upgrade_file_types(&target.exe)?;
+        }
         return Ok(None);
     }
     let installed = file_version(&target.exe)

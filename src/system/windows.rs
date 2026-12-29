@@ -7,13 +7,15 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow};
-use windows_registry::CURRENT_USER;
+use windows_registry::{CURRENT_USER, Key};
 
 use super::{install_path, same_file};
 
 const APP: &str = "Axiom";
 const URL_PROGID: &str = "AxiomURL";
 const HTML_PROGID: &str = "AxiomHTML";
+const PDF_PROGID: &str = "AxiomPDF";
+const PDF_OPEN_WITH: &str = r"Software\Classes\.pdf\OpenWithProgids";
 const CLIENT_KEY: &str = r"Software\Clients\StartMenuInternet\Axiom";
 
 /// Копирует себя в `%LOCALAPPDATA%\Programs\Axiom`, создаёт ярлык и регистрирует браузер.
@@ -55,8 +57,16 @@ pub fn strip_web_mark(path: &Path) {
 
 /// Регистрация и ярлык для установленного exe.
 pub fn reregister(exe: &Path) -> Result<()> {
-    register(exe)?;
+    register(CURRENT_USER, exe)?;
+    associations_changed();
     shortcut(exe)
+}
+
+fn associations_changed() {
+    use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+
+    // SAFETY: для SHCNE_ASSOCCHANGED оба указателя должны быть пустыми.
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
 }
 
 /// Ссылки открывает именно этот exe (после `--uninstall` регистрации нет).
@@ -68,34 +78,62 @@ pub fn is_registered(exe: &Path) -> bool {
         .is_ok_and(|command| command.to_lowercase().starts_with(&quoted))
 }
 
-fn register(exe: &std::path::Path) -> Result<()> {
-    let exe = exe.display().to_string();
+fn register_class(user: &Key, exe: &Path, progid: &str, name: &str) -> Result<()> {
+    let exe = exe.display();
     let icon = format!("\"{exe}\",0");
-    let open_url = format!("\"{exe}\" \"%1\"");
-
-    for (progid, name) in [
-        (URL_PROGID, "Axiom URL"),
-        (HTML_PROGID, "Axiom HTML Document"),
-    ] {
-        let key = CURRENT_USER.create(format!(r"Software\Classes\{progid}"))?;
-        key.set_string("", name)?;
-        if progid == URL_PROGID {
-            key.set_string("URL Protocol", "")?;
-        }
-        key.create("DefaultIcon")?.set_string("", &icon)?;
-        key.create(r"shell\open\command")?
-            .set_string("", &open_url)?;
-        let app = key.create("Application")?;
-        app.set_string("ApplicationName", APP)?;
-        app.set_string("ApplicationIcon", &icon)?;
+    let key = user.create(format!(r"Software\Classes\{progid}"))?;
+    key.set_string("", name)?;
+    if progid == URL_PROGID {
+        key.set_string("URL Protocol", "")?;
     }
+    key.create("DefaultIcon")?.set_string("", &icon)?;
+    key.create(r"shell\open\command")?
+        .set_string("", format!("\"{exe}\" \"%1\""))?;
+    let app = key.create("Application")?;
+    app.set_string("ApplicationName", APP)?;
+    app.set_string("ApplicationIcon", &icon)?;
+    Ok(())
+}
 
-    let client = CURRENT_USER.create(CLIENT_KEY)?;
+fn register_pdf(user: &Key, exe: &Path, files: &Key) -> Result<()> {
+    register_class(user, exe, PDF_PROGID, "Axiom PDF Document")?;
+    // «Открыть с помощью» предлагает Axiom, выбор программы остаётся за человеком.
+    user.create(PDF_OPEN_WITH)?.set_string(PDF_PROGID, "")?;
+    files.set_string(".pdf", PDF_PROGID)?;
+    Ok(())
+}
+
+/// После обновления на месте дополняем регистрацию уже установленного Axiom.
+pub(super) fn upgrade_file_types(exe: &Path) -> Result<()> {
+    if is_registered(exe) && add_missing_pdf(CURRENT_USER, exe)? {
+        associations_changed();
+    }
+    Ok(())
+}
+
+fn add_missing_pdf(user: &Key, exe: &Path) -> Result<bool> {
+    let path = format!(r"{CLIENT_KEY}\Capabilities\FileAssociations");
+    let Ok(files) = user.open(&path) else {
+        return Ok(false);
+    };
+    if files.get_type(".pdf").is_ok() {
+        return Ok(false);
+    }
+    let files = user.options().write().open(path)?;
+    register_pdf(user, exe, &files)?;
+    Ok(true)
+}
+
+fn register(user: &Key, exe: &Path) -> Result<()> {
+    register_class(user, exe, URL_PROGID, "Axiom URL")?;
+    register_class(user, exe, HTML_PROGID, "Axiom HTML Document")?;
+    let icon = format!("\"{}\",0", exe.display());
+    let client = user.create(CLIENT_KEY)?;
     client.set_string("", APP)?;
     client.create("DefaultIcon")?.set_string("", &icon)?;
     client
         .create(r"shell\open\command")?
-        .set_string("", format!("\"{exe}\""))?;
+        .set_string("", format!("\"{}\"", exe.display()))?;
 
     let caps = client.create("Capabilities")?;
     caps.set_string("ApplicationName", APP)?;
@@ -113,11 +151,9 @@ fn register(exe: &std::path::Path) -> Result<()> {
     for ext in [".htm", ".html", ".shtml", ".xht", ".xhtml"] {
         files.set_string(ext, HTML_PROGID)?;
     }
-
-    CURRENT_USER
-        .create(r"Software\RegisteredApplications")?
+    user.create(r"Software\RegisteredApplications")?
         .set_string(APP, format!(r"{CLIENT_KEY}\Capabilities"))?;
-    Ok(())
+    register_pdf(user, exe, &files)
 }
 
 fn start_menu_link() -> Option<PathBuf> {
@@ -181,16 +217,29 @@ fn write_link(exe: &Path, link: &Path) -> Result<()> {
 
 /// Убирает регистрацию и ярлык (`axiom.exe --uninstall`). Профиль не трогает.
 pub fn uninstall() -> Result<()> {
-    let _ = CURRENT_USER.remove_tree(CLIENT_KEY);
-    let _ = CURRENT_USER.remove_tree(format!(r"Software\Classes\{URL_PROGID}"));
-    let _ = CURRENT_USER.remove_tree(format!(r"Software\Classes\{HTML_PROGID}"));
-    if let Ok(apps) = CURRENT_USER.create(r"Software\RegisteredApplications") {
-        let _ = apps.remove_value(APP);
-    }
+    unregister(CURRENT_USER);
+    associations_changed();
     if let Some(link) = start_menu_link() {
         let _ = fs::remove_file(link);
     }
     Ok(())
+}
+
+fn unregister(user: &Key) {
+    let _ = user.remove_tree(CLIENT_KEY);
+    if let Ok(choices) = user.options().write().open(PDF_OPEN_WITH) {
+        let _ = choices.remove_value(PDF_PROGID);
+    }
+    for progid in [URL_PROGID, HTML_PROGID, PDF_PROGID] {
+        let _ = user.remove_tree(format!(r"Software\Classes\{progid}"));
+    }
+    if let Ok(apps) = user
+        .options()
+        .write()
+        .open(r"Software\RegisteredApplications")
+    {
+        let _ = apps.remove_value(APP);
+    }
 }
 
 /// Кому Windows на самом деле отдаёт https-ссылки. Ключи реестра не читаем: выбор
@@ -237,9 +286,84 @@ fn windows_build() -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::{
+        Win32::System::Registry::{HKEY, KEY_ALL_ACCESS, REG_PROCESS_APPKEY, RegLoadAppKeyW},
+        core::HSTRING,
+    };
+
+    // Отдельный файл реестра. Все операции идут через его дескриптор.
+    fn test_registry(dir: &Path) -> Result<Key> {
+        let file = HSTRING::from(dir.join("test.dat").as_os_str());
+        let mut key = HKEY::default();
+        // SAFETY: имя и выходной дескриптор живут до возврата. После успеха
+        // дескриптор переходит к Key, который закроет его при выходе из теста.
+        unsafe {
+            RegLoadAppKeyW(&file, &mut key, KEY_ALL_ACCESS.0, REG_PROCESS_APPKEY, None).ok()?;
+            Ok(Key::from_raw(key.0))
+        }
+    }
+
+    #[test]
+    fn pdf_open_with_uses_the_installed_exe() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let user = test_registry(dir.path())?;
+        let exe = Path::new(r"C:\Мои приложения\Axiom\axiom.exe");
+        user.create(r"Software\Classes\.pdf")?
+            .set_string("", "Other.PDF")?;
+        user.create(PDF_OPEN_WITH)?.set_string("Other.PDF", "")?;
+        register(&user, exe)?;
+        let files = user.open(format!(r"{CLIENT_KEY}\Capabilities\FileAssociations"))?;
+        let pdf = files.get_string(".pdf")?;
+        assert_eq!(pdf, PDF_PROGID);
+        assert_eq!(files.get_string(".html")?, HTML_PROGID);
+        let extension = user.open(r"Software\Classes\.pdf")?;
+        assert_eq!(extension.get_string("")?, "Other.PDF");
+        assert_eq!(extension.open("OpenWithProgids")?.get_string(&pdf)?, "");
+        let command = user.open(format!(r"Software\Classes\{pdf}\shell\open\command"))?;
+        assert_eq!(
+            command.get_string("")?,
+            r#""C:\Мои приложения\Axiom\axiom.exe" "%1""#
+        );
+        drop(command);
+        drop(files);
+        unregister(&user);
+        assert!(user.open(format!(r"Software\Classes\{pdf}")).is_err());
+        let choices = extension.open("OpenWithProgids")?;
+        assert!(choices.get_string(&pdf).is_err());
+        assert_eq!(choices.get_string("Other.PDF")?, "");
+        assert_eq!(extension.get_string("")?, "Other.PDF");
+        assert!(!add_missing_pdf(&user, exe)?);
+        assert!(choices.get_string(&pdf).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn existing_installation_adds_pdf_once() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let user = test_registry(dir.path())?;
+        let exe = Path::new(r"C:\Axiom\axiom.exe");
+        let files = user.create(format!(r"{CLIENT_KEY}\Capabilities\FileAssociations"))?;
+        files.set_string(".html", HTML_PROGID)?;
+        assert!(add_missing_pdf(&user, exe)?);
+        assert_eq!(files.get_string(".pdf")?, PDF_PROGID);
+        assert_eq!(files.get_string(".html")?, HTML_PROGID);
+        assert_eq!(user.open(PDF_OPEN_WITH)?.get_string(PDF_PROGID)?, "");
+        assert!(!add_missing_pdf(&user, exe)?);
+        Ok(())
+    }
 
     #[test]
     fn start_menu_link_is_written_in_process() -> Result<()> {
+        use windows::{
+            Win32::{
+                System::Com::{
+                    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance,
+                    CoInitializeEx, CoUninitialize, IPersistFile, STGM_READ,
+                },
+                UI::Shell::{IShellLinkW, ShellLink},
+            },
+            core::Interface,
+        };
         let dir = tempfile::tempdir()?;
         let exe = std::env::current_exe()?;
         let link = dir.path().join("Programs").join("Axiom.lnk");
@@ -248,6 +372,26 @@ mod tests {
         // Заголовок .lnk: размер 0x4C и CLSID ShellLink.
         assert!(bytes.len() > 0x4C);
         assert_eq!(&bytes[..4], &[0x4C, 0, 0, 0]);
+        let mut path = [0u16; 1024];
+        let mut arguments = [0u16; 1024];
+        // SAFETY: загружаем свой ярлык, не открывая его. COM-объект живёт
+        // в потоке теста, буферы принадлежат этому вызову.
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+            let result = (|| -> windows::core::Result<()> {
+                let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+                shell
+                    .cast::<IPersistFile>()?
+                    .Load(&HSTRING::from(link.as_os_str()), STGM_READ)?;
+                shell.GetPath(&mut path, std::ptr::null_mut(), 0)?;
+                shell.GetArguments(&mut arguments)
+            })();
+            CoUninitialize();
+            result?;
+        }
+        let target = String::from_utf16_lossy(&path);
+        assert!(same_file(Path::new(target.trim_end_matches('\0')), &exe));
+        assert_eq!(arguments[0], 0);
         Ok(())
     }
 
