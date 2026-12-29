@@ -74,7 +74,7 @@
   }
   const DEFAULTS = {
     preset: 'graphite', mode: 'dark', hue: 265, tint: 0.012, oled: false, accent: '#8b9cff',
-    layout: 'one', barPos: 'top', radius: 10, gap: 6, font: 'system', customFont: '', fontSize: 12.5, speed: 1,
+    layout: 'one', barPos: 'top', tabTitles: false, radius: 10, gap: 6, font: 'system', customFont: '', fontSize: 12.5, speed: 1,
     showNav: true, showAiBtn: true, showNetBtn: true, bookmarksBar: true, fullUrl: false, customCss: '', aiWidth: 400, island: true, islandVideo: true, islandPip: true, islandCollapsed: false, islandSide: 'panel', islandCenter: false,
     // Фон окна: как в теме, свой цвет, градиент или своя картинка (bgImage — метка
     // версии файла wallpaper.jpg в профиле, 0 — картинки нет).
@@ -384,6 +384,11 @@
     const l = A.layout;
     app.dataset.layout = l;
     app.dataset.bar = A.barPos === 'bottom' ? 'bottom' : 'top';
+    const titles = l === 'one' && A.tabTitles === true;
+    if (app.classList.contains('tab-titles') !== titles) {
+      app.classList.toggle('tab-titles', titles);
+      fitStrip(true);
+    }
     placeSide();
     const order = orderOf(A.barOrder, BAR_PARTS);
     const acts = orderOf(A.actsOrder, ACT_PARTS);

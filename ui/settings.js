@@ -310,6 +310,7 @@ function createPanels(ax) {
               <span class="seg" data-key="barPos"><button data-v="top">${uiText('Сверху')}</button><button data-v="bottom">${uiText('Снизу')}</button></span></span>
             ${barPreview()}
           </div>
+          ${row(uiText('Названия вкладок'), uiText('Показывать название рядом со значком. Закреплённые вкладки остаются компактными.'), toggle('data-key', 'tabTitles'), 'data-show="layout=one" data-kw="вкладки названия значки tab titles icons"')}
         </div></div>
         <h4>${uiText('Форма')}</h4><div class="card">
           ${row(uiText('Скругления'), '', `${range('min="0" max="18" step="1" data-key="radius"')}<output data-out="radius"></output>`)}

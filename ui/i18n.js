@@ -477,6 +477,8 @@ const englishUi = uiLanguage === 'en' ? new Map([
   ['Привычные сочетания плюс пара своих.', 'Keyboard and mouse shortcuts.'],
   ['Одна строка', 'One row'],
   ['Вкладки и адрес рядом. Максимум места.', 'Tabs and address bar share a row to save space.'],
+  ['Названия вкладок', 'Tab titles'],
+  ['Показывать название рядом со значком. Закреплённые вкладки остаются компактными.', 'Show the title next to the icon. Pinned tabs stay compact.'],
   ['Две строки', 'Two rows'],
   ['Классика: вкладки сверху, адрес под ними.', 'Tabs on top with the address bar below.'],
   ['Сбоку', 'Sidebar'],

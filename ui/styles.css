@@ -93,7 +93,7 @@ input,textarea,select{font:inherit;color:inherit}
 .app[data-layout=one] .tabs{min-width:132px}
 .strip-step:disabled{opacity:.35}
 [data-layout=side] .strip-step{display:none}
-.app:not([data-layout=side]) .tab.on:not(.pin),[data-layout=two] .tab:not(.pin){min-width:76px;padding:0 4px 0 7px;gap:4px}
+.app:not([data-layout=side]) .tab.on:not(.pin),:is([data-layout=two],.tab-titles) .tab:not(.pin){min-width:76px;padding:0 4px 0 7px;gap:4px}
 .app:not([data-layout=side]) .tablist.tight .tab.on:not(.pin){min-width:52px;padding:0 3px;gap:3px}
 .tablist.tight .tab.on.snd .fav,.tablist.tight .tab.on .tmem{display:none}
 .app:not([data-layout=side]) .tab:not(.pin) .tx{color:var(--t2)}
@@ -101,7 +101,7 @@ input,textarea,select{font:inherit;color:inherit}
 .app:not([data-layout=side]) .tab.mem:not(.pin) .tmem{flex:0 1 auto;min-width:0;overflow:hidden;padding:0}
 .app:not([data-layout=side]) .tablist.tight .tab.mem .tmem{display:none}
 .app:not([data-layout=side]) .tab.mem:not(.pin) .tt{flex:1 1 0}
-.app[data-layout=one] .tab:not(.on) .tmem{display:none}
+.app[data-layout=one]:not(.tab-titles) .tab:not(.on) .tmem{display:none}
 .tab{position:relative;display:flex;align-items:center;gap:7px;height:30px;padding:0 5px 0 9px;border-radius:calc(var(--r)*.8);color:var(--t2);flex:0 1 190px;width:190px;max-width:190px;min-width:34px;white-space:nowrap;overflow:hidden;transition:max-width var(--d3) var(--e),background-color var(--d2),color var(--d2),opacity var(--d2),transform var(--d2) var(--e)}
 .tab:hover{background:color-mix(in oklab,var(--s1) 55%,transparent);color:var(--t1)}
 .tab.on{background:var(--tab-on,var(--s1));color:var(--t1)}
@@ -111,6 +111,10 @@ input,textarea,select{font:inherit;color:inherit}
 .tab.drag.torn{opacity:.45;box-shadow:none}
 .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .favslot{display:contents}
+/* В развёрнутом окне область нажатия доходит до верхнего края.
+   Ширину ограничивает сама вкладка, высоту — полоса вкладок. */
+.app.max[data-bar=top] #row1 .tab{overflow:clip visible}
+.app.max[data-bar=top] #row1 .tab>.favslot::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:100%}
 .fav{position:relative;width:16px;height:16px;border-radius:5px;display:grid;place-items:center;font-size:10px;font-weight:600;color:#fff;background:var(--f,var(--s3));flex:none;overflow:hidden;transition:filter var(--d3),opacity var(--d3)}
 .fav img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--d2)}
 .fav.ok{background:transparent}
@@ -128,8 +132,8 @@ input,textarea,select{font:inherit;color:inherit}
 .tx .i{width:12px;height:12px}
 .tab:hover .tx,.tab.on .tx{opacity:1}
 .tx:hover{background:var(--s3);color:var(--t1)}
-[data-layout=one] .tab:not(.on){max-width:36px}
-[data-layout=one] .tab:not(.on) .tx{display:none}
+[data-layout=one]:not(.tab-titles) .tab:not(.on){max-width:36px}
+[data-layout=one]:not(.tab-titles) .tab:not(.on) .tx{display:none}
 .nt-btn{width:auto;min-width:28px;padding:0 6px;gap:7px;display:flex}
 .nt-label{display:none}
 [data-layout=side] .tabs{flex-direction:column;align-items:stretch;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;align-self:auto}
@@ -974,8 +978,8 @@ kbd{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 
 .tab.muted .ta{color:var(--t3)}
 .tab.muted .ta:hover{color:var(--t1)}
 /* Узкая неактивная вкладка (одна строка): значок звука вместо фавиконки — по нему и выключают звук. */
-[data-layout=one] .tab.snd:not(.on) .fav{display:none}
-[data-layout=one] .tab.snd:not(.on) .ta{order:-1;width:16px;height:16px;margin:0}
+[data-layout=one]:not(.tab-titles) .tab.snd:not(.on) .fav{display:none}
+[data-layout=one]:not(.tab-titles) .tab.snd:not(.on) .ta{order:-1;width:16px;height:16px;margin:0}
 .tab.pin.snd .fav{display:none}
 .tab.pin.snd .ta{width:16px;height:16px;margin:0}
 /* Вкладка, чьё меню открыто (ui/tabmenu.js). */
