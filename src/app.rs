@@ -330,7 +330,7 @@ impl App {
         let extension_restart = extensions::refresh_installed(&paths.root);
         // Интерфейс с доступом к командам браузера — в своём профиле без расширений, но в
         // общем со вкладками окружении (см. `ui::PROFILE`).
-        let ui = retry_busy(&paths.root, || {
+        let ui = retry_startup(&paths.root, || {
             build_ui(
                 &window,
                 &mut context,
@@ -345,7 +345,7 @@ impl App {
         #[cfg(windows)]
         crate::storage::drop_dir(paths.root.join("webview-ui"));
         #[cfg(windows)]
-        let extension_host = retry_busy(&paths.root, || {
+        let extension_host = retry_startup(&paths.root, || {
             extensions::build_host(&window, &mut context, ui_look)
         })?;
         #[cfg(target_os = "linux")]
@@ -3754,15 +3754,24 @@ fn build_ui(
     Ok(ui)
 }
 
-/// Создать webview первого окна; если мешает движок прошлого запуска с другими
-/// аргументами (0x8007139F, #67), закрыть его и попробовать ещё раз — а не показывать
-/// сразу окно «Axiom не смог открыться», после которого человек запускает Axiom снова
-/// и снова застаёт тот же движок.
-fn retry_busy<T>(root: &std::path::Path, mut make: impl FnMut() -> Result<T>) -> Result<T> {
+/// При обрыве связи с WebView2 (#21) один раз создаём его заново. Закрывать
+/// движок прошлого запуска нужно только при конфликте параметров (0x8007139F, #67).
+fn retry_startup<T>(root: &std::path::Path, mut make: impl FnMut() -> Result<T>) -> Result<T> {
     const TRIES: u32 = 3;
     let mut tried = 0;
+    #[cfg(windows)]
+    let mut retried_disconnect = false;
     loop {
         match make() {
+            #[cfg(windows)]
+            Err(err) if crate::system::webview2::disconnected(&err) => {
+                if retried_disconnect {
+                    return Err(err);
+                }
+                retried_disconnect = true;
+                eprintln!("{err:#} — связь с WebView2 оборвалась, пробуем ещё раз");
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
             Err(err) if tried < TRIES && crate::system::leftover::busy(&err) => {
                 tried += 1;
                 eprintln!("{err:#} — закрываем движок прошлого запуска, попытка {tried}");
@@ -3811,4 +3820,57 @@ fn display_title(url: &str) -> String {
                 .map(|h| h.trim_start_matches("www.").to_string())
         })
         .unwrap_or_else(|| url.to_string())
+}
+
+#[cfg(all(test, windows))]
+mod startup_tests {
+    use super::retry_startup;
+    use std::path::Path;
+    use windows::Win32::Foundation::RPC_E_DISCONNECTED;
+
+    fn disconnected(attempt: u32) -> anyhow::Error {
+        anyhow::Error::new(wry::Error::from(windows_core::Error::from_hresult(
+            RPC_E_DISCONNECTED,
+        )))
+        .context(format!("попытка {attempt}"))
+    }
+
+    #[test]
+    fn recovers_from_one_disconnect_without_restarting_axiom() {
+        let mut calls = 0;
+        let created = retry_startup(Path::new("unused-test-profile"), || {
+            calls += 1;
+            if calls == 1 {
+                Err(disconnected(calls))
+            } else {
+                Ok("ready")
+            }
+        });
+        assert_eq!(calls, 2);
+        assert_eq!(created.ok(), Some("ready"));
+    }
+
+    #[test]
+    fn repeated_disconnect_returns_the_last_error() {
+        let mut calls = 0;
+        let result: anyhow::Result<()> = retry_startup(Path::new("unused-test-profile"), || {
+            calls += 1;
+            Err(disconnected(calls))
+        });
+        assert_eq!(calls, 2);
+        assert!(result.is_err_and(
+            |e| e.to_string() == "попытка 2" && crate::system::webview2::disconnected(&e)
+        ));
+    }
+
+    #[test]
+    fn unrelated_failure_is_not_retried_even_if_its_text_mentions_the_code() {
+        let mut calls = 0;
+        let result: anyhow::Result<()> = retry_startup(Path::new("unused-test-profile"), || {
+            calls += 1;
+            anyhow::bail!("текст 0x80010108");
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
+    }
 }

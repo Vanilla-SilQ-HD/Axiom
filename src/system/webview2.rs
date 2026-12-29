@@ -26,6 +26,9 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, bail};
+use windows::Win32::Foundation::RPC_E_DISCONNECTED;
+
+use crate::ui::Language;
 
 /// Загрузчик WebView2 Runtime (Evergreen Bootstrapper) — ссылка со страницы Microsoft
 /// о распространении WebView2; ведёт на файл `MicrosoftEdgeWebview2Setup.exe`.
@@ -121,16 +124,72 @@ pub fn ensure() -> Result<()> {
     Err(err.context(Shown("WebView2 не найден, установить не вышло")))
 }
 
+/// HRESULT остаётся доступен и под контекстом anyhow, независимо от языка Windows.
+pub fn disconnected(err: &anyhow::Error) -> bool {
+    matches!(
+        err.downcast_ref::<wry::Error>(),
+        Some(wry::Error::WebView2Error(webview2_com::Error::WindowsError(inner)))
+            if inner.code() == RPC_E_DISCONNECTED
+    )
+}
+
 /// Axiom не смог открыть окно: сказать об этом человеку. Раньше процесс просто
 /// исчезал — после двух минут ожидания WebView2 (отчёт №61, 0x800705B4) человек
 /// не видел ничего и не знал, что делать.
-pub fn tell_start_failed(err: &anyhow::Error) {
+pub fn tell_start_failed(err: &anyhow::Error, language: Language) {
+    let version = if disconnected(err) {
+        wry::webview_version().ok()
+    } else {
+        None
+    };
+    tell(&start_failure_text(err, language, version.as_deref()));
+}
+
+fn start_failure_text(err: &anyhow::Error, language: Language, version: Option<&str>) -> String {
+    if disconnected(err) {
+        let code = format!("RPC_E_DISCONNECTED ({:#010X})", RPC_E_DISCONNECTED.0 as u32);
+        let version = version
+            .filter(|s| !s.is_empty())
+            .map(|s| format!(" {s}"))
+            .unwrap_or_default();
+        return match language {
+            Language::Ru => format!(
+                "Axiom не смог восстановить связь с компонентом\n\
+                 Microsoft Edge WebView2{version}.\n\n\
+                 Обновите или переустановите WebView2 с сайта Microsoft\n\
+                 ({PAGE_HINT}) и снова запустите Axiom.\n{PAGE}\n\n\
+                 {code}\n\nCtrl+C скопирует этот текст."
+            ),
+            Language::En => format!(
+                "Axiom could not reconnect to\n\
+                 Microsoft Edge WebView2{version}.\n\n\
+                 Update or reinstall WebView2 from Microsoft using the\n\
+                 Evergreen Standalone Installer (x64), then start Axiom again.\n{PAGE}\n\n\
+                 {code}\n\nPress Ctrl+C to copy this message."
+            ),
+        };
+    }
     let full = format!("{err:#}");
     let mut detail: String = full.chars().take(600).collect();
     if detail.len() < full.len() {
         detail.push('…');
     }
-    let text = if detail.contains("WebView2") {
+    if language == Language::En {
+        return if full.contains("WebView2") {
+            format!(
+                "Axiom could not start Microsoft Edge WebView2.\n\n{detail}\n\n\
+                     Restart your computer. If the problem persists, reinstall\n\
+                     WebView2 using the Evergreen Standalone Installer (x64).\n\
+                     {PAGE}\n\nPress Ctrl+C to copy this message."
+            )
+        } else {
+            format!(
+                "Axiom could not start.\n\n{detail}\n\n\
+                     Try starting Axiom again.\nPress Ctrl+C to copy this message."
+            )
+        };
+    }
+    if full.contains("WebView2") {
         format!(
             "Axiom не смог открыться: не запустился компонент\n\
              Microsoft Edge WebView2, которым он показывает страницы.\n\n\
@@ -147,8 +206,7 @@ pub fn tell_start_failed(err: &anyhow::Error) {
              Попробуйте запустить его ещё раз.\n\
              (Ctrl+C скопирует этот текст.)"
         )
-    };
-    tell(&text);
+    }
 }
 
 fn installed_now() -> Result<()> {
@@ -500,6 +558,45 @@ fn elevated(setup: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disconnect_dialog_includes_the_detected_version_and_recovery_steps() {
+        let err = anyhow::Error::new(wry::Error::from(windows_core::Error::from_hresult(
+            RPC_E_DISCONNECTED,
+        )))
+        .context("не удалось создать интерфейс");
+        assert!(disconnected(&err));
+        for language in [Language::En, Language::Ru] {
+            let text = start_failure_text(&err, language, Some("134.0.3124.93"));
+            assert!(text.contains("134.0.3124.93"));
+            assert!(text.contains("0x80010108"));
+            assert!(text.contains("Evergreen Standalone Installer"));
+            assert!(text.contains(PAGE));
+            assert!(text.contains(if language == Language::En {
+                "reinstall"
+            } else {
+                "переустановите"
+            }));
+        }
+        let unknown = start_failure_text(&err, Language::En, None);
+        assert!(unknown.contains("WebView2"));
+        assert!(!unknown.contains("134."));
+        assert!(!unknown.contains("не удалось"));
+    }
+
+    #[test]
+    fn other_start_errors_do_not_report_a_disconnect() {
+        let timeout = anyhow::Error::new(wry::Error::from(windows_core::Error::from_hresult(
+            windows_core::HRESULT(0x800705b4_u32 as i32),
+        )));
+        assert!(!disconnected(&timeout));
+        let text = start_failure_text(&timeout, Language::En, None);
+        assert!(text.contains("Restart your computer"));
+        assert!(!text.contains("disconnected"));
+        let generic = start_failure_text(&anyhow!("disk full"), Language::En, None);
+        assert!(!generic.contains("WebView2"));
+        assert!(generic.contains("disk full"));
+    }
 
     #[test]
     fn edge_update_log_tail_reads_utf16_and_keeps_errors() -> std::io::Result<()> {

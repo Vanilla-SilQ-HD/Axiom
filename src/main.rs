@@ -272,13 +272,14 @@ fn report_fatal(err: &anyhow::Error) {
             .and_then(|mut file| file.write_all(text.as_bytes()));
         // Окна не будет, и следующий запуск может упасть так же: отчёт — сразу.
         // Отправка идёт, пока человек читает окно об ошибке, а выход её дождётся.
-        let auto = settings::Settings::load(&paths).crash_reports;
+        let settings = settings::Settings::load(&paths);
+        let auto = settings.crash_reports;
         let sending = std::thread::spawn(move || reports::fatal(&text, auto));
         #[cfg(windows)]
         if OPENING_WINDOW.load(std::sync::atomic::Ordering::Relaxed)
             && !system::webview2::shown(err)
         {
-            system::webview2::tell_start_failed(err);
+            system::webview2::tell_start_failed(err, settings.ui_language);
         }
         let _ = sending.join();
     }
