@@ -1485,7 +1485,7 @@
   // ---------- вкладка истории (ui/history.js) ----------
   const hist = createHistory({ esc, send, ms, speed, toast: (t) => toast(t), favHtml: (u) => favHtml(u) });
   // ---------- диспетчер задач (ui/tasks.js) и память вкладки под курсором ----------
-  const tk = createTasks({ esc, send, ms, speed, favHtml: (u) => favHtml(u), tabs: () => S.tabs, openSettings: (s) => openSettings(s) });
+  const tk = createTasks({ send, ms, speed, paintTabIcon, tabs: () => S.tabs, openSettings: (s) => openSettings(s) });
   const tmem = createTabMem({ send, tabs: () => S.tabs, last: () => tk.last() });
   // ---------- вкладка загрузок (ui/dlpage.js) ----------
   const dp = createDlPage({ esc, send, toast: (t) => toast(t), copyText: (t) => copyText(t), dl });

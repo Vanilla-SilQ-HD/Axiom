@@ -14,6 +14,7 @@ use crate::{
     ipc::ToUi,
     tabs::{TASKS, TASKS_TITLE, TabId, WinId},
     taskman::{Owner, Sampler, engine},
+    ui::Language,
 };
 
 /// Движок не ответил за это время — спрашиваем заново.
@@ -209,7 +210,12 @@ impl App {
         }
         if self.downloads.is_busy(id) {
             self.send(&ToUi::Toast {
-                text: "Во вкладке идёт скачивание — она не уснёт, пока оно не закончится",
+                text: match self.settings.ui_language {
+                    Language::Ru => {
+                        "Во вкладке идёт скачивание — она не уснёт, пока оно не закончится"
+                    }
+                    Language::En => "This tab can sleep once its download finishes.",
+                },
             });
             return;
         }
@@ -231,7 +237,12 @@ impl App {
             .collect();
         if ids.is_empty() {
             self.send(&ToUi::Toast {
-                text: "Усыплять нечего: фоновые вкладки уже спят или их нельзя усыпить",
+                text: match self.settings.ui_language {
+                    Language::Ru => {
+                        "Усыплять нечего: фоновые вкладки уже спят или их нельзя усыпить"
+                    }
+                    Language::En => "No background tabs can be put to sleep right now.",
+                },
             });
             return;
         }

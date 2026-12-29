@@ -10,25 +10,19 @@
 
 const TK_MB = 1024 * 1024;
 const TK_GB = TK_MB * 1024;
-const tkNum = (n, digits) => n.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const tkNum = (n, digits) => n.toLocaleString(uiLocale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 // Число и единица отдельно: крупная цифра и мелкая единица в сводке.
 function tkMemParts(bytes) {
   const b = Math.max(0, +bytes || 0);
-  if (b >= TK_GB) return [tkNum(b / TK_GB, b >= 10 * TK_GB ? 1 : 2), 'ГБ'];
+  if (b >= TK_GB) return [tkNum(b / TK_GB, b >= 10 * TK_GB ? 1 : 2), uiText('ГБ')];
   const mb = b / TK_MB;
-  return [mb < 10 ? tkNum(mb, 1) : tkNum(Math.round(mb), 0), 'МБ'];
+  return [mb < 10 ? tkNum(mb, 1) : tkNum(Math.round(mb), 0), uiText('МБ')];
 }
 const tkMem = (bytes) => tkMemParts(bytes).join(' ');
 function tkCpu(p) {
   const v = Math.max(0, +p || 0);
   if (v < 0.05) return '0 %';
   return `${v < 10 ? tkNum(v, 1) : tkNum(Math.round(v), 0)} %`;
-}
-function tkPlural(n, one, few, many) {
-  const a = n % 10, b = n % 100;
-  if (a === 1 && b !== 11) return one;
-  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
-  return many;
 }
 const tkHost = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
 const tkInternal = (t) => String(t?.url || '').startsWith('axiom://');
@@ -40,61 +34,61 @@ function createTasks(ax) {
   // Части самого браузера: значок, название, что это. `linux` — подпись там,
   // где по вкладкам память не видна (WebKitGTK не говорит, чей процесс).
   const PARTS = {
-    ui: { ic: 'layout', name: 'Интерфейс Axiom', note: 'Панель вкладок, адресная строка и служебные вкладки — эта тоже' },
-    app: { ic: 'spark', name: 'Axiom', note: 'Окно, вкладки, история и загрузки' },
-    engine: { ic: 'globe', name: 'Движок WebView2', note: 'Главный процесс: окна страниц, сеть, куки' },
-    gpu: { ic: 'monitor', name: 'Видеокарта', note: 'Отрисовка страниц и видео' },
-    utility: { ic: 'database', name: 'Сеть, звук и службы', note: 'Загрузка страниц, звук, хранилище сайтов' },
-    ai: { ic: 'sparkles', name: 'Панель ИИ', note: 'Google AI Mode' },
-    pages: { ic: 'file', name: 'Фоновые процессы страниц', note: 'Запасной процесс и фоновые скрипты сайтов', linux: ['Страницы сайтов', 'Все открытые вкладки вместе: какая сколько, WebKitGTK не говорит'] },
-    other: { ic: 'cpu', name: 'Прочее', note: 'Служебные процессы движка' },
+    ui: { ic: 'layout', name: uiText('Интерфейс Axiom'), note: uiText('Панель вкладок, адресная строка и служебные вкладки — эта тоже') },
+    app: { ic: 'spark', name: 'Axiom', note: uiText('Окно, вкладки, история и загрузки') },
+    engine: { ic: 'globe', name: uiText('Движок WebView2'), note: uiText('Главный процесс: окна страниц, сеть, куки') },
+    gpu: { ic: 'monitor', name: uiText('Видеокарта'), note: uiText('Отрисовка страниц и видео') },
+    utility: { ic: 'database', name: uiText('Сеть, звук и службы'), note: uiText('Загрузка страниц, звук, хранилище сайтов') },
+    ai: { ic: 'sparkles', name: uiText('Панель ИИ'), note: 'Google AI Mode' },
+    pages: { ic: 'file', name: uiText('Фоновые процессы страниц'), note: uiText('Запасной процесс и фоновые скрипты сайтов'), linux: [uiText('Страницы сайтов'), uiText('Все открытые вкладки вместе')] },
+    other: { ic: 'cpu', name: uiText('Прочее'), note: uiText('Служебные процессы движка') },
     other_windows: { ic: 'layout', name: uiText('Вкладки в других окнах'), note: uiText('Общий расход вкладок за пределами этого окна') },
   };
-  const SORTS = { mem: 'Память', cpu: 'Процессор', order: 'Как на панели' };
+  const SORTS = { mem: uiText('Память'), cpu: uiText('Процессор'), order: uiText('Как на панели') };
 
   const page = document.createElement('div');
   page.className = 'tasks';
   page.id = 'tasks';
   page.innerHTML = `<div class="tk-in">
       <header class="tk-head">
-        <span class="tk-t"><h2>Диспетчер задач</h2><p>Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Обновляется каждую секунду.</p></span>
-        <button class="btn" data-k="sleep-all" title="Выгрузить из памяти фоновые вкладки, которые можно усыпить">${icon('moon')}<span>Усыпить фоновые</span></button>
+        <span class="tk-t"><h2>${uiText('Диспетчер задач')}</h2><p>${uiText('Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Обновляется каждую секунду.')}</p></span>
+        <button class="btn" data-k="sleep-all" title="${uiText('Выгрузить из памяти фоновые вкладки, которые можно усыпить')}">${icon('moon')}<span>${uiText('Усыпить фоновые')}</span></button>
       </header>
       <section class="tk-sum">
         <div class="tk-hero">
           <div class="tk-hero-top">
             <span class="tk-hero-n">
-              <span class="tk-lbl">Axiom занимает</span>
+              <span class="tk-lbl">${uiText('Axiom занимает')}</span>
               <span class="tk-big" id="tkMem"><b>—</b><small></small></span>
-              <span class="tk-sub" id="tkMemSub">Считаем…</span>
+              <span class="tk-sub" id="tkMemSub">${uiText('Считаем…')}</span>
             </span>
             <span class="tk-spark" id="tkMemSpark" data-kind="mem" aria-hidden="true"></span>
           </div>
-          <div class="tk-meter" id="tkMeter" role="img" aria-label="Оперативная память компьютера">
+          <div class="tk-meter" id="tkMeter" role="img" aria-label="${uiText('Оперативная память компьютера')}">
             <i class="m-ax"></i><i class="m-oth"></i>
           </div>
           <div class="tk-legend" id="tkLegend"></div>
         </div>
         <div class="tk-tiles">
           <div class="tk-tile">
-            <span class="tk-lbl">Процессор</span>
+            <span class="tk-lbl">${uiText('Процессор')}</span>
             <b class="tk-val" id="tkCpu">—</b>
-            <span class="tk-sub" id="tkCpuSub">Все ядра вместе</span>
+            <span class="tk-sub" id="tkCpuSub">${uiText('Все ядра вместе')}</span>
             <span class="tk-spark sm" id="tkCpuSpark" data-kind="cpu" aria-hidden="true"></span>
           </div>
           <div class="tk-tile">
-            <span class="tk-lbl">Вкладки</span>
+            <span class="tk-lbl">${uiText('Вкладки')}</span>
             <b class="tk-val" id="tkTabs">—</b>
             <span class="tk-sub" id="tkTabsSub"></span>
           </div>
         </div>
       </section>
-      <div class="tk-sec"><h4>${uiText('Вкладки этого окна')}</h4><span class="tk-sort" role="radiogroup" aria-label="Порядок">${Object.entries(SORTS).map(([k, v]) => `<button role="radio" data-sort="${k}">${v}</button>`).join('')}</span></div>
+      <div class="tk-sec"><h4>${uiText('Вкладки этого окна')}</h4><span class="tk-sort" role="radiogroup" aria-label="${uiText('Порядок')}">${Object.entries(SORTS).map(([k, v]) => `<button role="radio" data-sort="${k}">${v}</button>`).join('')}</span></div>
       <div class="tk-card" id="tkList" role="list"></div>
-      <div class="tk-linux" id="tkLinux" hidden>${icon('cpu')}<span>На Linux движок не говорит, какой процесс чей, поэтому память по вкладкам не видна — все страницы вместе в строке «Страницы сайтов» ниже.</span></div>
+      <div class="tk-linux" id="tkLinux" hidden>${icon('cpu')}<span>${uiText('Движок не сообщил расход по вкладкам. Общая память страниц показана в строке «Страницы сайтов».')}</span></div>
       <div class="tk-sec"><h4>${uiText('Браузер и другие окна')}</h4></div>
       <div class="tk-card" id="tkParts" role="list"></div>
-      <div class="note tk-note">${icon('cpu')}<span>Память — сколько оперативной памяти занято только под этот процесс: та же цифра, что в диспетчере задач Windows. Если вкладки одного сайта делят процесс, он делится между ними поровну. Спящая вкладка не занимает ничего и проснётся, когда вы её откроете. <button class="tk-link" data-k="settings">Когда вкладки засыпают сами</button></span></div>
+      <div class="note tk-note">${icon('cpu')}<span>${uiText('Показана оперативная память, которую использует только этот процесс. Если несколько вкладок делят процесс, его память делится между ними поровну. Спящая вкладка проснётся, когда вы её откроете.')} <button class="tk-link" data-k="settings">${uiText('Когда вкладки засыпают сами')}</button></span></div>
     </div>`;
   $('#content').append(page);
 
@@ -126,28 +120,30 @@ function createTasks(ax) {
     const other = Math.max(0, ram - free - ax);
     const pct = ram ? (ax / ram) * 100 : 0;
     $('#tkMemSub', page).textContent = ram
-      ? `${pct < 1 ? 'меньше 1' : tkNum(Math.round(pct), 0)} % оперативной памяти компьютера · ${v.total.procs} ${tkPlural(v.total.procs, 'процесс', 'процесса', 'процессов')}`
-      : `${v.total.procs} ${tkPlural(v.total.procs, 'процесс', 'процесса', 'процессов')}`;
+      ? `${pct < 1 ? uiText('меньше 1') : tkNum(Math.round(pct), 0)} % ${uiText('оперативной памяти компьютера')} · ${v.total.procs} ${uiPlural(v.total.procs, 'процесс', 'процесса', 'процессов')}`
+      : `${v.total.procs} ${uiPlural(v.total.procs, 'процесс', 'процесса', 'процессов')}`;
     const meter = $('#tkMeter', page);
     meter.hidden = !ram;
     $('#tkLegend', page).hidden = !ram;
     if (ram) {
       meter.style.setProperty('--ax', `${(ax / ram) * 100}%`);
       meter.style.setProperty('--oth', `${(other / ram) * 100}%`);
-      meter.setAttribute('aria-label', `Оперативная память компьютера ${tkMem(ram)}: Axiom ${tkMem(ax)}, другие программы ${tkMem(other)}, свободно ${tkMem(free)}`);
+      meter.setAttribute('aria-label', `${uiText('Оперативная память компьютера')} ${tkMem(ram)}. Axiom ${tkMem(ax)}. ${uiText('Другие программы')} ${tkMem(other)}. ${uiText('Свободно')} ${tkMem(free)}`);
       $('#tkLegend', page).innerHTML = `<span><i class="k-ax"></i>Axiom <b>${tkMem(ax)}</b></span>`
-        + `<span><i class="k-oth"></i>Другие программы <b>${tkMem(other)}</b></span>`
-        + `<span><i class="k-free"></i>Свободно <b>${tkMem(free)}</b> из ${tkMem(ram)}</span>`;
+        + `<span><i class="k-oth"></i>${uiText('Другие программы')} <b>${tkMem(other)}</b></span>`
+        + `<span><i class="k-free"></i>${uiText('Свободно')} <b>${tkMem(free)}</b> ${uiText('из')} ${tkMem(ram)}</span>`;
     }
     $('#tkCpu', page).textContent = v.cpu_ready ? tkCpu(v.total.cpu) : '—';
-    $('#tkCpuSub', page).textContent = v.cpus ? `Все ${v.cpus} ${tkPlural(v.cpus, 'поток', 'потока', 'потоков')} процессора вместе` : 'Все ядра вместе';
+    $('#tkCpuSub', page).textContent = v.cpus
+      ? `${uiText('Все')} ${v.cpus} ${uiPlural(v.cpus, 'поток', 'потока', 'потоков')}${uiLanguage === 'ru' ? ' процессора вместе' : ''}`
+      : uiText('Все ядра вместе');
     const tabs = ax_tabs().filter((t) => !tkInternal(t));
     const live = tabs.filter((t) => !t.sleeping).length;
     const zz = tabs.length - live;
-    $('#tkTabs', page).textContent = `${live} ${tkPlural(live, 'работает', 'работают', 'работают')}`;
+    $('#tkTabs', page).textContent = `${live} ${uiPlural(live, 'работает', 'работают', 'работают')}`;
     $('#tkTabsSub', page).textContent = zz
-      ? `${zz} ${tkPlural(zz, 'спит', 'спят', 'спят')} и не ${zz === 1 ? 'занимает' : 'занимают'} памяти`
-      : tabs.length ? 'Спящих нет' : 'Открытых сайтов нет';
+      ? `${zz} ${uiPlural(zz, 'спит', 'спят', 'спят')}`
+      : tabs.length ? uiText('Спящих нет') : uiText('Открытых сайтов нет');
     drawSpark($('#tkMemSpark', page), 'mem');
     drawSpark($('#tkCpuSpark', page), 'cpu');
   }
@@ -213,7 +209,7 @@ function createTasks(ax) {
     xl.setAttribute('x1', px); xl.setAttribute('x2', px);
     dot.setAttribute('cx', px); dot.setAttribute('cy', py);
     const ago = Math.round((now - best.at) / 1000);
-    tip.innerHTML = `<span>${ago ? `${ago} с назад` : 'Сейчас'}</span><b>${kind === 'mem' ? tkMem(val) : tkCpu(val)}</b>`;
+    tip.innerHTML = `<span>${ago ? `${ago} ${uiText('с назад')}` : uiText('Сейчас')}</span><b>${kind === 'mem' ? tkMem(val) : tkCpu(val)}</b>`;
     const pr = page.getBoundingClientRect();
     tip.style.left = `${r.left - pr.left + px}px`;
     tip.style.top = `${r.top - pr.top + page.scrollTop - 6}px`;
@@ -239,17 +235,17 @@ function createTasks(ax) {
       + '<span class="tk-name"><span class="tk-title"></span><span class="tk-host"></span><span class="tk-tags"></span></span>'
       + '<span class="tk-mem"><b></b><i class="tk-bar"><i></i></i></span>'
       + '<span class="tk-cpu"></span>'
-      + `<span class="tk-act"><button class="ib sm" data-k="sleep" title="Усыпить — выгрузить из памяти, вкладка останется">${icon('moon')}</button>`
-      + `<button class="ib sm" data-k="close" title="Закрыть вкладку">${icon('x')}</button></span>`;
+      + `<span class="tk-act"><button class="ib sm" data-k="sleep" title="${uiText('Усыпить — выгрузить из памяти, вкладка останется')}">${icon('moon')}</button>`
+      + `<button class="ib sm" data-k="close" title="${uiText('Закрыть вкладку')}">${icon('x')}</button></span>`;
     el.addEventListener('animationend', () => el.classList.remove('in'), { once: true });
     return el;
   }
   function tagsHtml(t, use) {
     const tags = [];
-    if (t.audible) tags.push(`<span class="tk-tag" title="Играет звук">${icon('vol')}</span>`);
-    if (t.no_sleep || t.site_no_sleep) tags.push(`<span class="tk-tag" title="Не засыпает сама">${icon('cup')}</span>`);
-    if (t.ai) tags.push('<span class="tk-tag txt" title="Открыта из панели ИИ">ИИ</span>');
-    if (use?.shared) tags.push('<span class="tk-tag txt" title="Делит процесс с другими вкладками того же сайта: здесь его доля">общий процесс</span>');
+    if (t.audible) tags.push(`<span class="tk-tag" title="${uiText('Играет звук')}">${icon('vol')}</span>`);
+    if (t.no_sleep || t.site_no_sleep) tags.push(`<span class="tk-tag" title="${uiText('Не засыпает сама')}">${icon('cup')}</span>`);
+    if (t.ai) tags.push(`<span class="tk-tag txt" title="${uiText('Открыта из панели ИИ')}">${uiText('ИИ')}</span>`);
+    if (use?.shared) tags.push(`<span class="tk-tag txt" title="${uiText('Делит процесс с другими вкладками того же сайта: здесь его доля')}">${uiText('общий процесс')}</span>`);
     return tags.join('');
   }
   function renderTabs(v) {
@@ -278,9 +274,7 @@ function createTasks(ax) {
       let el = rows.get(t.id);
       if (!el) { el = makeRow(t); rows.set(t.id, el); }
       const title = t.title || t.url;
-      const key = tkHost(t.url) || t.url;
-      const fav = el.querySelector('.tk-fav');
-      if (fav.dataset.key !== key) { fav.dataset.key = key; fav.innerHTML = ax.favHtml(t.url); }
+      ax.paintTabIcon(el.querySelector('.tk-fav'), t);
       el.querySelector('.tk-title').textContent = title;
       el.querySelector('.tk-host').textContent = tkHost(t.url);
       const tags = tagsHtml(t, u);
@@ -294,8 +288,8 @@ function createTasks(ax) {
       el.classList.toggle('going', going);
       const memB = el.querySelector('.tk-mem b');
       const bar = el.querySelector('.tk-bar > i');
-      if (zz) { memB.textContent = 'спит'; bar.style.width = '0%'; }
-      else if (going) { memB.textContent = 'засыпает…'; }
+      if (zz) { memB.textContent = uiText('спит'); bar.style.width = '0%'; }
+      else if (going) { memB.textContent = uiText('засыпает…'); }
       else if (!v.per_tab) { memB.textContent = '—'; bar.style.width = '0%'; }
       else if (u) { memB.textContent = tkMem(u.memory); bar.style.width = `${Math.max(1.5, (u.memory / maxMem) * 100)}%`; }
       else { memB.textContent = '…'; bar.style.width = '0%'; }
@@ -317,7 +311,7 @@ function createTasks(ax) {
       }
     }
     list.classList.toggle('empty', !tabs.length);
-    if (!tabs.length) list.dataset.empty = 'Открытых сайтов нет: только служебные вкладки Axiom';
+    if (!tabs.length) list.dataset.empty = uiText('Открытых сайтов нет: только служебные вкладки Axiom');
     $('#tkLinux', page).hidden = !!v.per_tab;
   }
   function collapse(el) {
@@ -353,7 +347,7 @@ function createTasks(ax) {
       el.querySelector('.tk-title').textContent = name;
       el.querySelector('.tk-host').textContent = note;
       // Общий процесс может участвовать в расходе сразу нескольких вкладок.
-      el.title = p.part === 'other_windows' ? note : `${name}: ${p.procs} ${tkPlural(p.procs, 'процесс', 'процесса', 'процессов')}`;
+      el.title = p.part === 'other_windows' ? note : `${name}: ${p.procs} ${uiPlural(p.procs, 'процесс', 'процесса', 'процессов')}`;
       el.querySelector('.tk-mem b').textContent = tkMem(p.memory);
       el.querySelector('.tk-bar > i').style.width = `${Math.max(1.5, (p.memory / maxMem) * 100)}%`;
       el.querySelector('.tk-cpu').textContent = v.cpu_ready ? tkCpu(p.cpu) : '';
@@ -461,7 +455,7 @@ function createTabMem(ax) {
     const t = tabOf(id);
     const v = ax.last();
     if (!t || tkInternal(t)) return null;
-    if (t.sleeping) return 'спит';
+    if (t.sleeping) return uiText('спит');
     if (!v) return '…';
     if (!v.per_tab) return null;
     const u = (v.tabs || []).find((x) => x.id === id);
