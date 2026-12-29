@@ -178,7 +178,8 @@
   // щелчок по нему и закрывает окно.
   // Открепленная боковая панель, выехавшая поверх страницы (side), — так же: страница
   // под ней живая, вырез идёт за панелью, пока она выезжает и уезжает.
-  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', side: '#side' };
+  // Подсказка у поля входа оставляет клавиатуру странице.
+  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', side: '#side', autofill: '#pwp' };
   const holes = (() => {
     const open = new Set();
     let last = '';

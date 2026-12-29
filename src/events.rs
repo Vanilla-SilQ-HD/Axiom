@@ -160,8 +160,7 @@ pub enum UserEvent {
     PasswordField {
         tab: TabId,
         origin: String,
-        x: f64,
-        y: f64,
+        anchor: Option<[f64; 2]>,
     },
     /// Сайт просит микрофон, камеру, место, уведомления…: решить или спросить.
     Permission(crate::tabs::permissions::Request),

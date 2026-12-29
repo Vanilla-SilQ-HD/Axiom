@@ -607,9 +607,11 @@ impl App {
             UserEvent::AppLink(event) => self.on_app_link(event),
             UserEvent::Passwords(event) => self.password_event(*event),
             UserEvent::PasswordSubmit(submission) => self.password_submit(submission),
-            UserEvent::PasswordField { tab, origin, x, y } => {
-                self.password_field(tab, origin, x, y)
-            }
+            UserEvent::PasswordField {
+                tab,
+                origin,
+                anchor,
+            } => self.password_field(tab, origin, anchor),
             UserEvent::Permission(request) => self.on_permission(request),
             UserEvent::PermissionsSaved(saved) => self.on_permissions_saved(saved),
             UserEvent::PermissionPageLeft(tab) => self.permissions_tab_gone(tab),
@@ -904,6 +906,11 @@ impl App {
                 container,
                 entry,
             } => self.password_fill_apply(id, container, entry),
+            UiCmd::PasswordFieldFocus { id } => {
+                if self.active() == Some(id) {
+                    self.focus_active_page();
+                }
+            }
             UiCmd::PasswordCopy { text } => self.password_copy(text.take()),
             #[cfg(windows)]
             UiCmd::ExtensionsList => self.run_extensions(extensions::Action::List),

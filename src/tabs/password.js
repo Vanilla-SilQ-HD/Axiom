@@ -20,6 +20,7 @@
   // Пока браузер не подтвердил включение, даже не читаем содержимое форм.
   // При смене настройки тот же канал отключает уже загруженные страницы.
   let enabled = false;
+  let field = null;
   if (webkit) {
     window.__axiomPasswordSet = on => { enabled = on === true; };
   } else {
@@ -32,18 +33,37 @@
   // Сайт документа, прочитанный здесь: Rust сверяет его со своим адресом вкладки.
   const send = message => post(stringify({ ...message, origin: location.origin }));
 
+  function dismissField() {
+    if (!enabled || !field) return;
+    field = null;
+    send({ axiomPasswordField: false });
+  }
+
   document.addEventListener('click', event => {
-    if (!enabled) return;
+    if (!enabled || !event.isTrusted) return;
     const input = event.target;
-    if (!event.isTrusted || !(input instanceof HTMLInputElement) ||
+    if (input !== field) dismissField();
+    if (!(input instanceof HTMLInputElement) ||
         input.disabled || input.readOnly || /(?:new-password|one-time-code)/.test(input.autocomplete)) return;
     const login = ['text', 'email', 'tel'].includes(input.type) &&
       (/\busername\b/.test(input.autocomplete) || !!input.form?.querySelector('input[type="password"]:not([autocomplete~="new-password"])'));
     if (!login && input.type !== 'password') return;
     const rect = input.getBoundingClientRect();
+    field = input;
     send({ axiomPasswordField: true, x: Math.max(0, Math.min(1, rect.left / innerWidth)),
       y: Math.max(0, Math.min(1, rect.bottom / innerHeight)) });
   }, true);
+
+  document.addEventListener('input', event => {
+    if (event.isTrusted) dismissField();
+  }, true);
+  document.addEventListener('focusin', event => {
+    if (event.isTrusted && event.target !== field) dismissField();
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (event.isTrusted && event.key === 'Escape') dismissField();
+  }, true);
+  document.addEventListener('scroll', dismissField, { capture: true, passive: true });
 
   document.addEventListener('submit', event => {
     if (!enabled) return;

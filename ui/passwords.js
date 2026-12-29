@@ -646,30 +646,38 @@ function createPasswords(ax) {
   // Его может вызвать и сама страница: на Windows «щелчок по полю» и «отправленная
   // форма» приходят из её мира, и сайт способен прислать их без человека — в любую
   // минуту и с любыми координатами. Поэтому кнопки окошка, вызванного страницей,
-  // оживают только через ARM_MS после того, как оно стало видно (пока под ним снимается
-  // страница, оно ею закрыто), и снова — если оно сдвинулось: щелчок, начатый ради
-  // страницы, не попадёт в запись или «Сохранить». Действие со списком требует явного выбора.
+  // оживают только через ARM_MS после того, как оно стало видно, и снова, если окно
+  // изменило место или размер. Действие со списком требует явного выбора.
   const ARM_MS = 500;
   let armedAt = 0;
   let armTimer = 0;
-  // Где окошко сейчас (left,top): сдвинулось — кнопки снова ждут.
+  let armGeneration = 0;
+  let overlay = null;
   let spot = '';
-  const isOpen = () => popup.classList.contains('on');
+  const isOpen = () => overlay !== null;
   const armed = () => performance.now() >= armedAt;
   // Окошко вызвала страница, а не кнопка на панели.
   const fromPage = () => !!offer || !!fill?.anchor;
 
   function arm() {
+    const generation = ++armGeneration;
     armedAt = Infinity;
     clearTimeout(armTimer);
     popup.classList.add('arm');
-    ax.whenVisible(() => {
+    const visible = () => {
+      if (generation !== armGeneration) return;
       armedAt = performance.now() + ARM_MS;
-      clearTimeout(armTimer);
       armTimer = setTimeout(() => popup.classList.remove('arm'), ARM_MS);
-    });
+    };
+    if (overlay === 'autofill') {
+      // Первый кадр отправляет вырез, следующий начинает задержку для кнопок.
+      requestAnimationFrame(() => requestAnimationFrame(visible));
+    } else {
+      ax.whenVisible(visible);
+    }
   }
   function disarm() {
+    armGeneration++;
     armedAt = 0;
     clearTimeout(armTimer);
     popup.classList.remove('arm');
@@ -693,28 +701,40 @@ function createPasswords(ax) {
     }
     popup.style.left = `${left}px`;
     popup.style.top = `${top}px`;
-    const now = `${Math.round(left)},${Math.round(top)}`;
+    const now = `${Math.round(left)},${Math.round(top)},${popup.offsetWidth},${popup.offsetHeight}`;
     if (spot && now !== spot && fromPage()) arm();
     spot = now;
   }
   // `wait` — окошко вызвала страница (или его содержимое сменилось по её сообщению).
   function open(wait) {
-    const first = !isOpen();
-    if (first) { popup.classList.add('on'); ax.setOverlay('pwp', true); spot = ''; }
+    const previous = overlay;
+    const reason = fill?.anchor ? 'autofill' : 'pwp';
+    if (previous !== reason) {
+      overlay = reason;
+      spot = '';
+      popup.classList.add('on');
+      ax.setOverlay(reason, true);
+      if (previous) ax.setOverlay(previous, false);
+    }
     renderPopup();
-    place();
     if (wait) arm();
-    else if (first) disarm();
+    else if (previous !== reason) disarm();
   }
-  function close() {
+  function close(refocus = false) {
+    const tab = refocus && fill?.anchor ? fill.id : null;
     // Предложение закрыли не сохранением — Rust забывает его вместе с паролем формы.
     if (offer) ax.send({ cmd: 'password_offer_dismiss', id: offer.id });
-    if (isOpen()) { popup.classList.remove('on'); ax.setOverlay('pwp', false); }
+    if (isOpen()) {
+      popup.classList.remove('on');
+      ax.setOverlay(overlay, false);
+      overlay = null;
+    }
     offer = null;
     fill = null;
     spot = '';
     disarm();
     popup.replaceChildren();
+    if (tab !== null && ax.activeTab()?.id === tab) ax.send({ cmd: 'password_field_focus', id: tab });
   }
   // Что написано в предложении: меняется — окошко рисуется заново и снова ждёт.
   function offerLook(o) {
@@ -758,11 +778,11 @@ function createPasswords(ax) {
     if (!b || !armed()) return;
     if (b.dataset.pwpFill && fill) {
       ax.send({ cmd: 'password_fill_apply', id: fill.id, container: b.dataset.container, entry: b.dataset.pwpFill });
-      close();
+      close(true);
       return;
     }
     switch (b.dataset.pwp) {
-      case 'close': close(); break;
+      case 'close': close(true); break;
       case 'dismiss': close(); break;
       case 'save': if (offer) {
         ax.send({ cmd: 'password_offer_save', id: offer.id, container: $('#pwpContainer', popup)?.value || null });
@@ -781,7 +801,7 @@ function createPasswords(ax) {
     if (e.key !== 'Escape' || !isOpen()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (!offer || armed()) close();
+    if (!offer || armed()) close(true);
   }, true);
   button.addEventListener('click', () => {
     if (isOpen()) { close(); return; }
@@ -825,12 +845,16 @@ function createPasswords(ax) {
     if (offer && Array.isArray(m.ids) && m.ids.includes(offer.id)) { offer = null; close(); }
   }
   function onField(m) {
+    if (!Array.isArray(m.anchor)) {
+      if (fill?.anchor && fill.id === m.id && fill.origin === m.origin) close();
+      return;
+    }
     // Не поверх другого окошка браузера: иначе страница могла бы подменить его своим.
     if (ax.activeTab()?.id !== m.id || isOpen() || ax.overlayOpen()) return;
     if (!enabled || !status.configured || !status.unlocked) return;
     const matches = entries.filter(e => e.origin === m.origin);
     if (!matches.length) return;
-    const x = Number(m.x), y = Number(m.y);
+    const [x, y] = m.anchor;
     if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return;
     fill = { id: m.id, origin: m.origin, status: { ...status }, entries: matches, error: '', anchor: { x, y } };
     open(true);

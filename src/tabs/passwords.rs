@@ -167,23 +167,28 @@ fn page_event(source: &str, body: &str, tab: TabId, private: bool) -> Option<Use
     struct Field {
         #[serde(rename = "axiomPasswordField")]
         clicked: bool,
-        x: f64,
-        y: f64,
+        x: Option<f64>,
+        y: Option<f64>,
         #[serde(default)]
         origin: String,
     }
     if body.len() <= MAX_FIELD_MESSAGE
         && body.contains("axiomPasswordField")
         && let Ok(field) = serde_json::from_str::<Field>(body)
-        && field.clicked
-        && (0.0..=1.0).contains(&field.x)
-        && (0.0..=1.0).contains(&field.y)
     {
+        let anchor = if field.clicked {
+            let (x, y) = (field.x?, field.y?);
+            if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+                return None;
+            }
+            Some([x, y])
+        } else {
+            None
+        };
         return Some(UserEvent::PasswordField {
             tab,
             origin: same_origin(source, &field.origin)?,
-            x: field.x,
-            y: field.y,
+            anchor,
         });
     }
     if private {
@@ -414,11 +419,26 @@ mod tests {
             r#"{"axiomPasswordField":true,"x":0.5,"y":0.25,"origin":"https://example.com"}"#;
         assert!(matches!(
             page_event("https://example.com/login", field, 3, false),
-            Some(UserEvent::PasswordField { tab: 3, ref origin, .. }) if origin == "https://example.com"
+            Some(UserEvent::PasswordField { tab: 3, ref origin, anchor: Some(anchor) })
+                if origin == "https://example.com" && anchor == [0.5, 0.25]
         ));
         assert!(page_event("https://other.example/", field, 3, false).is_none());
         let outside = field.replace("0.5", "1.5");
         assert!(page_event("https://example.com/", &outside, 3, false).is_none());
+    }
+
+    #[test]
+    fn dismisses_the_field_hint_only_from_its_origin() {
+        let dismiss = r#"{"axiomPasswordField":false,"origin":"https://example.com"}"#;
+        assert!(matches!(
+            page_event("https://example.com/login", dismiss, 3, false),
+            Some(UserEvent::PasswordField {
+                tab: 3,
+                anchor: None,
+                ..
+            })
+        ));
+        assert!(page_event("https://other.example/", dismiss, 3, false).is_none());
     }
 
     #[test]

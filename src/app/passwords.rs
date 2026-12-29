@@ -978,6 +978,7 @@ pub(super) fn needs_manager(cmd: &UiCmd) -> bool {
             | UiCmd::PasswordOfferDismiss { .. }
             | UiCmd::PasswordFill { .. }
             | UiCmd::PasswordFillApply { .. }
+            | UiCmd::PasswordFieldFocus { .. }
     )
 }
 
@@ -1086,27 +1087,28 @@ impl App {
     /// Щелчок по полю входа: окошко выбора записи у поля. Сайт может прислать такой
     /// «щелчок» и сам, поэтому — только для открытой вкладки окна, где человек сейчас,
     /// не чаще раза в секунду и не поверх предложения сохранить пароль.
-    pub(super) fn password_field(&mut self, tab: TabId, origin: String, x: f64, y: f64) {
-        if !self.settings.password_manager {
-            return;
-        }
-        let in_front = self
-            .tabs
-            .win_of(tab)
-            .is_some_and(|win| crate::tabs::webview::test_mode() || self.foreground() == Some(win));
-        if !in_front
+    pub(super) fn password_field(&mut self, tab: TabId, origin: String, anchor: Option<[f64; 2]>) {
+        if !self.settings.password_manager
             || !self.password_tab_open(tab)
-            || self.passwords.shown_for(tab).is_some()
             || self.live_password_origin(tab).ok().as_deref() != Some(origin.as_str())
-            || !self.passwords.field_allowed(tab)
         {
             return;
+        }
+        if anchor.is_some() {
+            let in_front = self.tabs.win_of(tab).is_some_and(|win| {
+                crate::tabs::webview::test_mode() || self.foreground() == Some(win)
+            });
+            if !in_front
+                || self.passwords.shown_for(tab).is_some()
+                || !self.passwords.field_allowed(tab)
+            {
+                return;
+            }
         }
         self.send(&ToUi::PasswordField {
             id: tab,
             origin,
-            x,
-            y,
+            anchor,
         });
     }
 

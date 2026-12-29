@@ -439,6 +439,9 @@ pub enum UiCmd {
         container: String,
         entry: String,
     },
+    PasswordFieldFocus {
+        id: u64,
+    },
     /// «Копировать пароль»: в буфер обмена кладёт Rust — мимо журнала буфера и на 30 с.
     PasswordCopy {
         text: Secret,
@@ -1702,12 +1705,11 @@ pub enum ToUi<'a> {
     PasswordOffersClear {
         ids: Vec<u64>,
     },
-    /// Безопасные метаданные для панели автозаполнения текущей вкладки.
+    /// Показать подсказку у поля или закрыть её, когда координат нет.
     PasswordField {
         id: u64,
         origin: String,
-        x: f64,
-        y: f64,
+        anchor: Option<[f64; 2]>,
     },
     PasswordFillPanel {
         id: u64,
