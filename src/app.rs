@@ -2027,6 +2027,9 @@ impl App {
         if self.tabs.get(id).is_none_or(|t| t.webview.is_none()) {
             return;
         }
+        // Пока загружается первая страница, оставляем фон темы без белой вспышки.
+        #[cfg(windows)]
+        let background = (!started).then(|| self.look().loaded_background(&url));
         // Ушли со страницы: её запросы и «только сейчас» кончились.
         if started {
             self.permissions_tab_gone(id);
@@ -2034,6 +2037,10 @@ impl App {
         let Some(tab) = self.tabs.get_mut(id).filter(|t| t.webview.is_some()) else {
             return;
         };
+        #[cfg(windows)]
+        if let (Some(color), Some(webview)) = (background, &tab.webview) {
+            let _ = webview.set_background_color(color);
+        }
         tab.loading = started;
         let prev = tab.url.clone();
         let blank = url == "about:blank";

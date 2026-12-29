@@ -50,6 +50,20 @@ pub struct Look {
     pub force_dark: bool,
 }
 
+#[cfg(windows)]
+impl Look {
+    /// WebView2 показывает подложку и сквозь прозрачные участки документа.
+    /// Обычные сайты без своего фона рассчитывают на штатную белую подложку.
+    /// Цвета самой страницы и prefers-color-scheme по-прежнему выбирает движок.
+    pub fn loaded_background(self, url: &str) -> RGBA {
+        if !self.force_dark && (url.starts_with("https://") || url.starts_with("http://")) {
+            (255, 255, 255, 255)
+        } else {
+            self.background
+        }
+    }
+}
+
 /// Общие настройки для всех webview: фон, тема и аргументы запуска WebView2.
 ///
 /// Аргументы обязаны совпадать у всех webview с одной папкой данных, поэтому
@@ -1162,6 +1176,48 @@ pub fn is_playing_audio(webview: &WebView) -> bool {
 #[cfg(not(windows))]
 pub fn is_playing_audio(_webview: &WebView) -> bool {
     false
+}
+
+#[cfg(all(test, windows))]
+mod background_tests {
+    use super::*;
+
+    const DARK: Look = Look {
+        background: (25, 25, 30, 255),
+        theme: Theme::Dark,
+        force_dark: false,
+    };
+
+    #[test]
+    fn transparent_sites_keep_the_normal_browser_canvas_in_all_themes() {
+        for theme in [Theme::Dark, Theme::Light, Theme::Auto] {
+            let look = Look { theme, ..DARK };
+            for url in ["https://example.test/messages", "http://example.test/"] {
+                assert_eq!(look.loaded_background(url), (255, 255, 255, 255));
+            }
+        }
+    }
+
+    #[test]
+    fn force_dark_and_documents_outside_the_web_keep_their_background() {
+        let forced = Look {
+            force_dark: true,
+            ..DARK
+        };
+        assert_eq!(
+            forced.loaded_background("https://example.test"),
+            DARK.background
+        );
+        for url in [
+            "about:blank",
+            "data:text/html,Example",
+            "file:///C:/report.pdf",
+            "chrome-extension://example/settings.html",
+            "view-source:https://example.test/",
+        ] {
+            assert_eq!(DARK.loaded_background(url), DARK.background);
+        }
+    }
 }
 
 #[cfg(test)]
