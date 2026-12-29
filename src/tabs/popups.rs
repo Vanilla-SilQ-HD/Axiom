@@ -26,6 +26,9 @@
 
 use wry::WebView;
 
+#[cfg(windows)]
+use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+
 /// Можно ли открыть вкладку по запросу сайта.
 ///
 /// Только http(s) и blob: `data:` в новой вкладке — готовая фишинговая страница
@@ -55,6 +58,44 @@ thread_local! {
 
 #[cfg(windows)]
 const MAX_PENDING: usize = 32;
+
+#[cfg(windows)]
+pub(super) const BLANK_POPUP_URL: &str = "about:blank";
+
+/// Жесты для пустых окон одной вкладки. Эту очередь делят её обработчик
+/// WebView2 и отложенный колбэк wry.
+#[cfg(windows)]
+#[derive(Clone, Default)]
+pub(super) struct BlankPopupRequests(Rc<RefCell<BlankPopupQueue>>);
+
+#[cfg(windows)]
+#[derive(Default)]
+struct BlankPopupQueue {
+    pending: VecDeque<bool>,
+    denied: usize,
+}
+
+#[cfg(windows)]
+impl BlankPopupRequests {
+    fn record(&self, user: bool) {
+        let mut queue = self.0.borrow_mut();
+        if queue.denied > 0 || queue.pending.len() == MAX_PENDING {
+            // Сохраняем порядок ответов даже при переполнении.
+            queue.denied = queue.denied.saturating_add(1);
+        } else {
+            queue.pending.push_back(user);
+        }
+    }
+
+    pub(super) fn take(&self) -> bool {
+        let mut queue = self.0.borrow_mut();
+        if let Some(user) = queue.pending.pop_front() {
+            return user;
+        }
+        queue.denied = queue.denied.saturating_sub(1);
+        false
+    }
+}
 
 /// Наш обработчик `NewWindowRequested` встал.
 #[cfg(windows)]
@@ -101,6 +142,16 @@ pub fn user_initiated(url: &str) -> bool {
 /// Запоминает, по клику ли сайт просит новое окно. Вызывать после сборки webview.
 #[cfg(windows)]
 pub fn install(webview: &WebView) {
+    install_handler(webview, None);
+}
+
+#[cfg(windows)]
+pub(super) fn install_for_tab(webview: &WebView, blank: BlankPopupRequests) {
+    install_handler(webview, Some(blank));
+}
+
+#[cfg(windows)]
+fn install_handler(webview: &WebView, blank: Option<BlankPopupRequests>) {
     use webview2_com::{
         Microsoft::Web::WebView2::Win32::ICoreWebView2NewWindowRequestedEventArgs3,
         NewWindowRequestedEventHandler, take_pwstr,
@@ -108,16 +159,23 @@ pub fn install(webview: &WebView) {
     use windows_core::{BOOL, Interface, PWSTR};
     use wry::WebViewExtWindows;
 
-    let handler = NewWindowRequestedEventHandler::create(Box::new(|_, args| {
+    let handler = NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut raw = PWSTR::null();
         let mut user = BOOL::default();
         // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
-        unsafe {
+        let initiated = unsafe {
             args.Uri(&mut raw)?;
-            args.IsUserInitiated(&mut user)?;
-        }
+            args.IsUserInitiated(&mut user)
+        };
         let url = take_pwstr(raw);
+        if url == BLANK_POPUP_URL
+            && let Some(blank) = &blank
+        {
+            blank.record(initiated.is_ok() && user.as_bool());
+            return Ok(());
+        }
+        initiated?;
         // Фрейм, который просит окно (WebView2 1.0.2088+).
         let frame = args
             .cast::<ICoreWebView2NewWindowRequestedEventArgs3>()
@@ -233,9 +291,8 @@ mod linked {
     }
 
     /// Вкладка под окно сайта: webview для `NewWindowResponse::Create`. Вкладку
-    /// приложение заберёт по событию `PopupTab`. `None` — не вышло: тогда окно
-    /// откроется обычной вкладкой по адресу, как раньше. Окно страницы инкогнито
-    /// (`private`) — тоже инкогнито: в своём окружении, а не в обычном.
+    /// приложение заберёт по событию `PopupTab`. Окно страницы инкогнито
+    /// (`private`) остаётся в её окружении.
     pub fn open_linked(
         url: &str,
         from: TabId,
@@ -247,7 +304,8 @@ mod linked {
     ) -> Option<ICoreWebView2> {
         // Окошко входа — всегда впереди. Обычной вкладке ответит страница:
         // средний клик и Ctrl+клик открывают её в фоне.
-        let background = super::wants_opener(&features).then_some(false);
+        let background =
+            (url == super::BLANK_POPUP_URL || super::wants_opener(&features)).then_some(false);
         let opener = features.opener;
         let parent = NonZeroIsize::new(PARENT.with(Cell::get))?;
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -271,7 +329,7 @@ mod linked {
         ) {
             Ok(webview) => webview,
             Err(err) => {
-                eprintln!("окно сайта откроется обычной вкладкой: {err:#}");
+                eprintln!("не удалось создать связанное окно сайта: {err:#}");
                 return None;
             }
         };
@@ -330,6 +388,38 @@ mod tests {
         assert!(!allowed("file:///C:/Users/"));
         assert!(!allowed("about:blank"));
         assert!(!allowed("javascript:alert(1)"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn blank_popup_requires_a_recorded_click_from_its_own_tab() {
+        let requests = BlankPopupRequests::default();
+        let callback = requests.clone();
+        assert!(!callback.take());
+
+        requests.record(false);
+        requests.record(true);
+        assert!(!BlankPopupRequests::default().take());
+        assert!(!callback.take());
+        assert!(callback.take());
+        assert!(!callback.take());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn blank_popup_overflow_preserves_the_order_of_denials() {
+        let requests = BlankPopupRequests::default();
+        for _ in 0..MAX_PENDING {
+            requests.record(false);
+        }
+        requests.record(true);
+        assert!(!requests.take());
+        requests.record(true);
+        for _ in 0..MAX_PENDING + 1 {
+            assert!(!requests.take());
+        }
+        requests.record(true);
+        assert!(requests.take());
     }
 
     fn asked(url: &str, user: bool) -> Asked {

@@ -202,9 +202,23 @@ pub fn build_tab(
     } else {
         builder.with_url(spec.url)
     };
-    let builder = tab_builder(builder, events, &spec);
+    #[cfg(windows)]
+    let blank = super::popups::BlankPopupRequests::default();
+    let builder = tab_builder(
+        builder,
+        events,
+        &spec,
+        #[cfg(windows)]
+        blank.clone(),
+    );
     let webview = build_child(builder, window).context("не удалось создать webview вкладки")?;
-    finish_tab(&webview, events, spec.clone());
+    finish_tab(
+        &webview,
+        events,
+        spec.clone(),
+        #[cfg(windows)]
+        blank,
+    );
     if defer {
         webview
             .load_url(spec.url)
@@ -227,11 +241,12 @@ pub fn build_popup(
     let builder = WebViewBuilder::new()
         .with_environment(environment)
         .with_incognito(spec.private);
-    let builder = tab_builder(builder, events, &spec);
+    let blank = super::popups::BlankPopupRequests::default();
+    let builder = tab_builder(builder, events, &spec, blank.clone());
     let webview = builder
         .build_as_child(parent)
         .context("не удалось создать вкладку для окна сайта")?;
-    finish_tab(&webview, events, spec);
+    finish_tab(&webview, events, spec, blank);
     Ok(webview)
 }
 
@@ -240,6 +255,7 @@ fn tab_builder<'a>(
     builder: WebViewBuilder<'a>,
     events: &EventLoopProxy<UserEvent>,
     spec: &TabSpec<'_>,
+    #[cfg(windows)] blank_requests: super::popups::BlankPopupRequests,
 ) -> WebViewBuilder<'a> {
     let id = spec.id;
     let ai = spec.ai;
@@ -314,15 +330,30 @@ fn tab_builder<'a>(
         })
         .with_new_window_req_handler(move |url, features| {
             // Вместо всплывающего окна — новая вкладка рядом, если сайт просил по клику.
-            if super::popups::allowed(&url) {
+            #[cfg(windows)]
+            let blank = url == super::popups::BLANK_POPUP_URL;
+            #[cfg(windows)]
+            let allowed = if blank {
+                blank_requests.take()
+            } else {
+                super::popups::allowed(&url)
+            };
+            #[cfg(not(windows))]
+            let allowed = super::popups::allowed(&url);
+            if allowed {
                 // Вкладку под окно создаёт WebView2 и сам шлёт исходный запрос:
                 // форма уходит с телом, окошко входа — со связью с этой страницей.
                 #[cfg(windows)]
-                if super::popups::engine_opens(&url, &features)
+                if (blank || super::popups::engine_opens(&url, &features))
                     && let Some(webview) =
                         super::popups::open_linked(&url, id, ai, private, features, look, &open_tx)
                 {
                     return NewWindowResponse::Create { webview };
+                }
+                // MSAL переводит уже открытое окно на страницу входа.
+                #[cfg(windows)]
+                if blank {
+                    return NewWindowResponse::Deny;
                 }
                 #[cfg(not(windows))]
                 let _ = features;
@@ -349,12 +380,18 @@ fn tab_builder<'a>(
 }
 
 /// Обработчики готового webview вкладки — до первой загрузки.
-fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSpec<'_>) {
+fn finish_tab(
+    webview: &WebView,
+    events: &EventLoopProxy<UserEvent>,
+    spec: TabSpec<'_>,
+    #[cfg(windows)] blank_requests: super::popups::BlankPopupRequests,
+) {
     let id = spec.id;
     super::local_net::install(webview);
     crate::adblock::install(webview, id);
     hotkeys::install_tab(webview, events.clone());
-    super::popups::install(webview);
+    #[cfg(windows)]
+    super::popups::install_for_tab(webview, blank_requests);
     super::external::install(webview, id, events.clone());
     super::permissions::install(webview, id, events.clone());
     super::page_menu::install(webview, id, events.clone());
