@@ -86,6 +86,8 @@ pub enum Flow {
 pub(crate) struct Win {
     id: WinId,
     ui: WebView,
+    #[cfg(windows)]
+    last_ui_recovery: Option<Instant>,
     window: Window,
     /// Окно инкогнито (см. `app/windows.rs`).
     private: bool,
@@ -260,7 +262,7 @@ impl App {
         // к первым запросам восстановленных вкладок он уже готов.
         let adblock = crate::adblock::Manager::start(&paths, &settings.adblock(), events.clone());
         crate::reports::answers::listen(&paths.root, events.clone());
-        crate::reports::on_engine_lost(events.clone());
+        crate::reports::on_engine_failure(events.clone());
         let mut updater = Updater::new();
         updater.set_updated_from(updated_from);
         // Пакет обновили apt или pacman — Axiom узнаёт об этом по записи в профиле.
@@ -628,6 +630,8 @@ impl App {
             UserEvent::Answers => self.push_answers(true),
             UserEvent::Quit => return Ok(Flow::Exit),
             UserEvent::EngineLost => self.on_engine_lost(),
+            #[cfg(windows)]
+            UserEvent::UiRendererLost(win) => self.recover_ui(win),
             UserEvent::TaskProcs {
                 serial,
                 browser,
@@ -690,6 +694,8 @@ impl App {
         }
         match cmd {
             UiCmd::Ready => {
+                #[cfg(windows)]
+                let was_shown = self.win().shown;
                 self.send(&ToUi::Settings {
                     settings: &self.settings,
                 });
@@ -748,6 +754,11 @@ impl App {
                 }
                 // Вкладка, что переехала сюда, могла ждать ответа на запрос разрешения.
                 self.reshow_permission_ask();
+                // После перезагрузки интерфейса фоновое окно не должно забрать клавиатуру.
+                #[cfg(windows)]
+                if was_shown && self.foreground() != Some(self.cur) {
+                    return Ok(Flow::Continue);
+                }
                 if self.active_tab().is_some_and(|t| t.is_newtab()) {
                     let _ = self.win().ui.focus();
                 } else {
@@ -3749,7 +3760,7 @@ fn build_ui(
     let ui = tab_webview::build_child(builder, window).context("не удалось создать интерфейс")?;
     // Раскладку интерфейс шлёт в своих CSS-пикселях — они должны быть пикселями окна.
     tab_webview::pin_scale(&ui, window.scale_factor());
-    crate::reports::watch(&ui, crate::reports::Source::Ui);
+    crate::reports::watch(&ui, crate::reports::Source::Ui(win));
     tab_webview::fill_window(&ui, full_bounds(window));
     Ok(ui)
 }

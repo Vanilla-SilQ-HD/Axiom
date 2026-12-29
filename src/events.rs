@@ -213,6 +213,9 @@ pub enum UserEvent {
     /// Axiom перезапускается и восстанавливает вкладки (issue #17).
     #[cfg_attr(not(windows), allow(dead_code))]
     EngineLost,
+    /// Упал только процесс страницы интерфейса. Вкладки этого окна по-прежнему живы.
+    #[cfg(windows)]
+    UiRendererLost(crate::tabs::WinId),
     Tick,
 }
 

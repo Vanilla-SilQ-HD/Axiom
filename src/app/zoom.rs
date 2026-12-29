@@ -227,6 +227,16 @@ impl App {
         self.sync_holes();
     }
 
+    /// Вместе с процессом интерфейса пропали и его меню, в том числе окошко масштаба.
+    #[cfg(windows)]
+    pub(super) fn clear_ui_holes(&mut self) {
+        self.win_mut().popups.clear();
+        if self.zoom.bubble_win == self.cur {
+            self.zoom.bubble = None;
+        }
+        self.sync_holes();
+    }
+
     /// Подсказки адресной строки или меню открылись, сменили место или закрылись
     /// (пустой список). Страница под ними не прячется — в ней прорезаются вырезы.
     pub(super) fn set_popup_holes(&mut self, holes: Vec<ipc::PopupHole>) {

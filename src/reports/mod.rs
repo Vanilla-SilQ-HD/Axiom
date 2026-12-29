@@ -288,26 +288,22 @@ pub fn closing() {
     CLOSING.store(true, Ordering::Relaxed);
 }
 
-/// Куда сообщить, что браузерный процесс движка умер (см. [`engine_lost`]).
+/// Главный цикл восстанавливает окно или весь движок уже вне колбэка WebView2.
 static ENGINE_EVENTS: OnceLock<Mutex<EventLoopProxy<UserEvent>>> = OnceLock::new();
 
-/// Главный цикл хочет знать о смерти браузерного процесса WebView2: после неё
-/// окно и вкладки мертвы, и их надо поднимать заново (issue #17).
-pub fn on_engine_lost(events: EventLoopProxy<UserEvent>) {
+pub fn on_engine_failure(events: EventLoopProxy<UserEvent>) {
     let _ = ENGINE_EVENTS.set(Mutex::new(events));
 }
 
-/// Браузерный процесс WebView2 умер: окружение движка больше не работает, каждый
-/// вызов к нему — `0x8007139F`. Не во время закрытия.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn engine_lost() {
+#[cfg(windows)]
+fn engine_failure(event: UserEvent) {
     if CLOSING.load(Ordering::Relaxed) {
         return;
     }
     if let Some(events) = ENGINE_EVENTS.get()
         && let Ok(events) = events.lock()
     {
-        let _ = events.send_event(UserEvent::EngineLost);
+        let _ = events.send_event(event);
     }
 }
 

@@ -54,6 +54,8 @@ impl Win {
         let mut win = Self {
             id,
             ui,
+            #[cfg(windows)]
+            last_ui_recovery: None,
             window,
             private,
             content: None,
@@ -123,7 +125,52 @@ impl Win {
     }
 }
 
+/// Повторная нехватка памяти при загрузке самого интерфейса не должна
+/// запускать бесконечную цепочку перезагрузок.
+#[cfg(windows)]
+fn allow_ui_recovery(last: &mut Option<Instant>, now: Instant) -> bool {
+    if last.is_some_and(|then| now.duration_since(then) < Duration::from_secs(30)) {
+        return false;
+    }
+    *last = Some(now);
+    true
+}
+
 impl App {
+    /// Упал процесс главного документа интерфейса, но сам WebView2 и вкладки
+    /// ещё работают. После загрузки Ready вернёт состояние из Rust.
+    #[cfg(windows)]
+    pub(super) fn recover_ui(&mut self, id: WinId) {
+        if self.quit || self.restart || self.closed || id != self.cur {
+            return;
+        }
+        let Some(win) = self.wins.iter_mut().find(|win| win.id == id) else {
+            return;
+        };
+        if !allow_ui_recovery(&mut win.last_ui_recovery, Instant::now()) {
+            eprintln!("Интерфейс окна {id} снова упал сразу после перезагрузки");
+            return;
+        }
+        eprintln!("Восстанавливаем интерфейс окна {id} после сбоя WebView2");
+        win.overlay = false;
+        win.snapshot = Snapshots::default();
+        win.settings_leaving = None;
+        win.island_dock = None;
+        if self.extension_popup_win == id {
+            self.close_extension_popup();
+        }
+        self.clear_ui_holes();
+        self.apply_layout();
+        let win = self.win();
+        if let Err(err) = win.ui.reload() {
+            eprintln!("Не удалось перезагрузить интерфейс окна {id}: {err}");
+            let url = ui::url_for(win.private, self.settings.ui_language);
+            if let Err(err) = win.ui.load_url(&url) {
+                eprintln!("Не удалось заново открыть интерфейс окна {id}: {err}");
+            }
+        }
+    }
+
     // ---------- какое окно ----------
 
     /// Окно, ради которого идёт обработка (см. `cur`).
@@ -195,6 +242,8 @@ impl App {
         use crate::tabs::external::Event as Link;
         let tab = match event {
             UserEvent::Ui(win, _) => return self.known(*win),
+            #[cfg(windows)]
+            UserEvent::UiRendererLost(win) => return self.known(*win),
             UserEvent::TabTitle(id, _)
             | UserEvent::PageFocused(id)
             | UserEvent::TabZoom(id, _)
@@ -949,6 +998,21 @@ pub(super) fn send_ui(ui: &WebView, message: &ToUi<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn recovery_is_limited_per_window_without_extending_the_cooldown() {
+        let now = Instant::now();
+        let (mut first, mut other) = (None, None);
+        assert!(allow_ui_recovery(&mut first, now));
+        assert!(!allow_ui_recovery(&mut first, now));
+        assert!(allow_ui_recovery(&mut other, now));
+        assert!(!allow_ui_recovery(
+            &mut first,
+            now + Duration::from_secs(29)
+        ));
+        assert!(allow_ui_recovery(&mut first, now + Duration::from_secs(30)));
+    }
 
     const MAIN: Screen = Screen {
         x: 0,

@@ -7,7 +7,7 @@ use wry::WebView;
 /// Чей webview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    Ui,
+    Ui(crate::tabs::WinId),
     Tab,
     Ai,
 }
@@ -15,7 +15,7 @@ pub enum Source {
 impl Source {
     fn name(self) -> &'static str {
         match self {
-            Self::Ui => "интерфейс",
+            Self::Ui(_) => "интерфейс",
             Self::Tab => "вкладка",
             Self::Ai => "панель ИИ",
         }
@@ -58,7 +58,7 @@ pub fn watch(webview: &WebView, source: Source) {
         let context_lost = gpu_context_lost(kind.0, code);
         let killed = killed_from_outside(kind.0, reason.0);
         let hung = page_hung(kind.0);
-        let browser_exited = kind.0 == BROWSER_PROCESS_EXITED;
+        let recovery = recovery_event(source, kind.0);
         let (kind, important) = kind_name(kind.0);
         let reason = reason_name(reason.0);
         let mut what = format!(
@@ -70,6 +70,9 @@ pub fn watch(webview: &WebView, source: Source) {
         }
         if context_lost {
             what.push_str(" — видеодрайвер сбросил видеокарту, процесс GPU перезапустится сам");
+        } else if code as u32 == 0xffff7001 {
+            // Crashpad: kTerminationCodeCrashNoDump, а не сброс видеокарты.
+            what.push_str(" — Crashpad не ответил, процесс завершился без дампа");
         }
         // Служебные процессы (звук, сеть) перезапускаются сами; о них — только если упали.
         // Сброс видеокарты — тоже не сбой Axiom (отчёт №65): только строка в журнале.
@@ -80,8 +83,8 @@ pub fn watch(webview: &WebView, source: Source) {
             && !hung
             && (important || matches!(reason, "вылет" | "нехватка памяти" | "не запустился"));
         super::process_failed(source.name(), &what, report);
-        if browser_exited {
-            super::engine_lost();
+        if let Some(event) = recovery {
+            super::engine_failure(event);
         }
         Ok(())
     }));
@@ -96,6 +99,17 @@ pub fn watch(webview: &WebView, source: Source) {
 /// а с ним все webview этого окружения.
 #[cfg(windows)]
 const BROWSER_PROCESS_EXITED: i32 = 0;
+
+#[cfg(windows)]
+fn recovery_event(source: Source, kind: i32) -> Option<crate::events::UserEvent> {
+    use crate::events::UserEvent;
+    const RENDER_PROCESS_EXITED: i32 = 1;
+    match (kind, source) {
+        (BROWSER_PROCESS_EXITED, _) => Some(UserEvent::EngineLost),
+        (RENDER_PROCESS_EXITED, Source::Ui(win)) => Some(UserEvent::UiRendererLost(win)),
+        _ => None,
+    }
+}
 
 /// Процесс GPU вышел сам с кодом 34 (`RESULT_CODE_GPU_EXIT_ON_CONTEXT_LOST` в
 /// Chromium): видеодрайвер потерял устройство — сон и пробуждение, обновление
@@ -197,7 +211,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_lost_ui_document_reloads_its_window() {
+        use crate::events::UserEvent;
+        assert!(matches!(
+            recovery_event(Source::Ui(42), 1),
+            Some(UserEvent::UiRendererLost(42))
+        ));
+        for source in [Source::Tab, Source::Ai] {
+            assert!(recovery_event(source, 1).is_none());
+        }
+        for source in [Source::Ui(42), Source::Tab, Source::Ai] {
+            assert!(matches!(
+                recovery_event(source, 0),
+                Some(UserEvent::EngineLost)
+            ));
+            // Зависание, фрейм, служебные процессы и GPU.
+            for kind in [2, 3, 4, 5, 6, 7, 8, 99] {
+                assert!(recovery_event(source, kind).is_none());
+            }
+        }
+    }
+
+    #[test]
     fn gpu_reset_is_not_a_crash() {
+        assert!(!gpu_context_lost(6, 0xffff7001_u32 as i32));
         // Отчёт №65: процесс GPU, код выхода 0x22.
         assert!(gpu_context_lost(6, 0x22));
         // Тот же код у процесса страницы и другой код у GPU — по-прежнему сбой.
