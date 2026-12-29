@@ -137,6 +137,8 @@ fn run() -> Result<()> {
     let updated_from = system::started(&paths);
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    #[cfg(windows)]
+    system::session_end::install();
     let mut app = App::new(&event_loop, paths, &urls, updated, updated_from, relaunched)?;
     events::spawn_ticker(event_loop.create_proxy());
     #[cfg(target_os = "linux")]
@@ -144,8 +146,11 @@ fn run() -> Result<()> {
     let registration = claimed.spawn(event_loop.create_proxy());
 
     event_loop.run(move |event, target, control_flow| {
+        #[cfg(windows)]
+        let _dispatch = system::session_end::enter();
         *control_flow = ControlFlow::Wait;
         let flow = match event {
+            _ if system::session_ending() => app::Flow::Exit,
             Event::WindowEvent {
                 window_id, event, ..
             } => app.on_window_event(window_id, &event),
@@ -156,10 +161,11 @@ fn run() -> Result<()> {
             _ => app::Flow::Continue,
         };
         // Новые окна (вкладку вытянули из полосы, Ctrl+N) создаются только здесь.
-        if flow == app::Flow::Continue {
+        if flow == app::Flow::Continue && !system::session_ending() {
             app.open_windows(target);
         }
-        if flow == app::Flow::Exit {
+        // Запрос завершения сеанса мог прийти и внутри создания окна или WebView2.
+        if flow == app::Flow::Exit || system::session_ending() {
             // Процессы движка, что умрут дальше, — часть закрытия, а не сбой.
             reports::closing();
             let restart = app.wants_restart();
@@ -169,7 +175,7 @@ fn run() -> Result<()> {
             app.shutdown();
             // Закрылись сами: следующий запуск не примет это за вылет.
             reports::finish();
-            if restart {
+            if restart && !system::session_ending() {
                 relaunch();
             }
             *control_flow = ControlFlow::Exit;

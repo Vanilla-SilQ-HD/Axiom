@@ -20,12 +20,20 @@ pub mod mixer;
 #[cfg(windows)]
 mod refresh;
 #[cfg(windows)]
+pub mod session_end;
+#[cfg(windows)]
 pub mod webview2;
 #[cfg(windows)]
 mod windows;
 
 #[cfg(windows)]
+pub use session_end::pending as session_ending;
+#[cfg(windows)]
 pub use windows::strip_web_mark;
+#[cfg(not(windows))]
+pub fn session_ending() -> bool {
+    false
+}
 
 use std::path::PathBuf;
 
