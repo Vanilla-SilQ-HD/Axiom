@@ -49,6 +49,8 @@ pub enum Part {
     /// Процессы страниц без вкладки: запасной, фоновые скрипты сайтов. На Linux — все
     /// процессы страниц (чей из них чей, WebKitGTK не говорит).
     Pages,
+    /// Вкладки остальных окон: только общий расход, без сведений об отдельных вкладках.
+    OtherWindows,
     /// Прочие потомки Axiom (например, сборщик отчётов о вылетах).
     Other,
 }
@@ -64,14 +66,14 @@ pub struct Usage {
 }
 
 impl Usage {
-    fn add(&mut self, memory: f64, cpu: f64) {
-        self.memory += memory.round() as u64;
+    fn add(&mut self, memory: u64, cpu: f64) {
+        self.memory += memory;
         self.cpu += cpu as f32;
         self.procs += 1;
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct TabUse {
     pub id: TabId,
     #[serde(flatten)]
@@ -80,7 +82,7 @@ pub struct TabUse {
     pub shared: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct PartUse {
     pub part: Part,
     #[serde(flatten)]
@@ -88,7 +90,7 @@ pub struct PartUse {
 }
 
 /// Замер для страницы диспетчера.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct View {
     /// Память по вкладкам известна (WebView2). На Linux — только итог и службы.
     pub per_tab: bool,
@@ -102,6 +104,29 @@ pub struct View {
     pub ram_total: u64,
     pub ram_free: u64,
     pub cpus: u32,
+}
+
+impl View {
+    pub fn for_window(&self, belongs: impl Fn(TabId) -> bool) -> Self {
+        let mut view = self.clone();
+        let mut rest = Usage::default();
+        view.tabs.retain(|tab| {
+            if belongs(tab.id) {
+                return true;
+            }
+            rest.memory += tab.usage.memory;
+            rest.cpu += tab.usage.cpu;
+            rest.procs += tab.usage.procs;
+            false
+        });
+        if view.tabs.len() != self.tabs.len() {
+            view.parts.push(PartUse {
+                part: Part::OtherWindows,
+                usage: rest,
+            });
+        }
+        view
+    }
 }
 
 /// Время процессора по процессам с прошлого замера: из разницы — проценты.
@@ -153,19 +178,19 @@ impl Sampler {
     ) -> View {
         let cpus = os::cpus();
         let cpu = self.cpu(tree, cpus, now);
-        let usage_of = |pid: u32| -> Option<(f64, f64)> {
+        let usage_of = |pid: u32| -> Option<(u64, f64)> {
             let p = tree.iter().find(|p| p.pid == pid)?;
             let c = cpu
                 .as_ref()
                 .and_then(|c| c.get(&pid))
                 .copied()
                 .unwrap_or(0.0);
-            Some((p.memory as f64, c))
+            Some((p.memory, c))
         };
 
         let mut tabs: Vec<TabUse> = Vec::new();
         let mut parts: Vec<PartUse> = Vec::new();
-        let mut part = |kind: Part, memory: f64, cpu: f64| {
+        let mut part = |kind: Part, memory: u64, cpu: f64| {
             let at = match parts.iter().position(|p| p.part == kind) {
                 Some(at) => at,
                 None => {
@@ -205,9 +230,11 @@ impl Sampler {
                         if who.is_empty() {
                             Part::Pages
                         } else {
-                            let n = who.len() as f64;
-                            for owner in who.iter() {
-                                let (memory, cpu) = (memory / n, cpu / n);
+                            let n = who.len() as u64;
+                            let cpu = cpu / n as f64;
+                            for (i, owner) in who.iter().enumerate() {
+                                // Остаток раздаём по байту, чтобы сумма всегда совпадала с итогом.
+                                let memory = memory / n + u64::from((i as u64) < memory % n);
                                 match *owner {
                                     Owner::Ui => part(Part::Ui, memory, cpu),
                                     Owner::Ai => part(Part::Ai, memory, cpu),
@@ -308,6 +335,61 @@ mod tests {
     }
 
     const MB: u64 = 1 << 20;
+
+    #[test]
+    fn other_windows_are_counted_without_exposing_their_tabs() {
+        let tree = vec![
+            p(1, 0, 80, 0, "axiom.exe"),
+            p(11, 1, 240, 0, "msedgewebview2.exe"),
+            p(12, 1, 80, 0, "msedgewebview2.exe"),
+        ];
+        let engine = vec![(
+            10,
+            vec![r(11, Kind::Renderer, &[1, 2]), r(12, Kind::Renderer, &[3])],
+        )];
+        let owners = HashMap::from([
+            ((10, 1), Owner::Tab(7)),
+            ((10, 2), Owner::Tab(8)),
+            ((10, 3), Owner::Tab(9)),
+        ]);
+        let mut view = Sampler::default().measure(&tree, &engine, &owners, Instant::now());
+        view.tabs[1].usage.cpu = 3.5;
+        view.tabs[2].usage.cpu = 1.25;
+        let first = view.for_window(|id| id == 7);
+        assert_eq!(first.total.memory, 400 * MB);
+        assert_eq!(first.tabs.len(), 1);
+        assert_eq!(first.tabs[0].id, 7);
+        assert_eq!(first.tabs[0].usage.memory, 120 * MB);
+        assert!(first.tabs[0].shared);
+        let others = first.parts.iter().find(|p| p.part == Part::OtherWindows);
+        assert_eq!(others.map(|p| p.usage.memory), Some(200 * MB));
+        assert_eq!(others.map(|p| p.usage.cpu), Some(4.75));
+        let second = view.for_window(|id| id != 7);
+        assert_eq!(second.tabs.len(), 2);
+        assert!(!second.tabs.iter().any(|t| t.id == 7));
+        let all = view.for_window(|_| true);
+        assert!(!all.parts.iter().any(|p| p.part == Part::OtherWindows));
+        for sample in [first, second, all, view.for_window(|_| false)] {
+            let rows = sample.tabs.iter().map(|t| t.usage.memory).sum::<u64>()
+                + sample.parts.iter().map(|p| p.usage.memory).sum::<u64>();
+            assert_eq!(rows, view.total.memory);
+        }
+    }
+
+    #[test]
+    fn shared_renderer_keeps_every_byte_when_split_three_ways() {
+        let tree = [p(1, 0, 1, 0, "msedgewebview2.exe")];
+        let engine = [(10, vec![r(1, Kind::Renderer, &[1, 2, 3, 1])])];
+        let owners = HashMap::from([
+            ((10, 1), Owner::Tab(7)),
+            ((10, 2), Owner::Tab(8)),
+            ((10, 3), Owner::Tab(9)),
+        ]);
+        let view = Sampler::default().measure(&tree, &engine, &owners, Instant::now());
+        let rows: Vec<_> = view.tabs.iter().map(|t| t.usage.memory).collect();
+        assert_eq!(rows, [MB / 3 + 1, MB / 3, MB / 3]);
+        assert_eq!(rows.iter().sum::<u64>(), view.total.memory);
+    }
 
     #[test]
     fn processes_go_to_their_tabs() {

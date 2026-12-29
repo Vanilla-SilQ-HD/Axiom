@@ -48,6 +48,7 @@ function createTasks(ax) {
     ai: { ic: 'sparkles', name: 'Панель ИИ', note: 'Google AI Mode' },
     pages: { ic: 'file', name: 'Фоновые процессы страниц', note: 'Запасной процесс и фоновые скрипты сайтов', linux: ['Страницы сайтов', 'Все открытые вкладки вместе: какая сколько, WebKitGTK не говорит'] },
     other: { ic: 'cpu', name: 'Прочее', note: 'Служебные процессы движка' },
+    other_windows: { ic: 'layout', name: uiText('Вкладки в других окнах'), note: uiText('Общий расход вкладок за пределами этого окна') },
   };
   const SORTS = { mem: 'Память', cpu: 'Процессор', order: 'Как на панели' };
 
@@ -88,10 +89,10 @@ function createTasks(ax) {
           </div>
         </div>
       </section>
-      <div class="tk-sec"><h4>Вкладки</h4><span class="tk-sort" role="radiogroup" aria-label="Порядок">${Object.entries(SORTS).map(([k, v]) => `<button role="radio" data-sort="${k}">${v}</button>`).join('')}</span></div>
+      <div class="tk-sec"><h4>${uiText('Вкладки этого окна')}</h4><span class="tk-sort" role="radiogroup" aria-label="Порядок">${Object.entries(SORTS).map(([k, v]) => `<button role="radio" data-sort="${k}">${v}</button>`).join('')}</span></div>
       <div class="tk-card" id="tkList" role="list"></div>
       <div class="tk-linux" id="tkLinux" hidden>${icon('cpu')}<span>На Linux движок не говорит, какой процесс чей, поэтому память по вкладкам не видна — все страницы вместе в строке «Страницы сайтов» ниже.</span></div>
-      <div class="tk-sec"><h4>Сам браузер</h4></div>
+      <div class="tk-sec"><h4>${uiText('Браузер и другие окна')}</h4></div>
       <div class="tk-card" id="tkParts" role="list"></div>
       <div class="note tk-note">${icon('cpu')}<span>Память — сколько оперативной памяти занято только под этот процесс: та же цифра, что в диспетчере задач Windows. Если вкладки одного сайта делят процесс, он делится между ними поровну. Спящая вкладка не занимает ничего и проснётся, когда вы её откроете. <button class="tk-link" data-k="settings">Когда вкладки засыпают сами</button></span></div>
     </div>`;
@@ -351,7 +352,8 @@ function createTasks(ax) {
       }
       el.querySelector('.tk-title').textContent = name;
       el.querySelector('.tk-host').textContent = note;
-      el.title = `${name}: ${p.procs} ${tkPlural(p.procs, 'процесс', 'процесса', 'процессов')}`;
+      // Общий процесс может участвовать в расходе сразу нескольких вкладок.
+      el.title = p.part === 'other_windows' ? note : `${name}: ${p.procs} ${tkPlural(p.procs, 'процесс', 'процесса', 'процессов')}`;
       el.querySelector('.tk-mem b').textContent = tkMem(p.memory);
       el.querySelector('.tk-bar > i').style.width = `${Math.max(1.5, (p.memory / maxMem) * 100)}%`;
       el.querySelector('.tk-cpu').textContent = v.cpu_ready ? tkCpu(p.cpu) : '';
