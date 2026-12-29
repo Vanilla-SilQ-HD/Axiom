@@ -3,6 +3,8 @@
 pub mod dark;
 pub mod error_page;
 pub mod external;
+#[cfg(windows)]
+pub mod favicon;
 pub mod fullscreen;
 pub mod identity;
 pub mod links;
@@ -146,6 +148,8 @@ pub struct Tab {
     pub win: WinId,
     pub title: String,
     pub url: String,
+    #[cfg(windows)]
+    pub favicon: favicon::Favicon,
     pub loading: bool,
     /// Вкладка открыта из панели ИИ и ходит через её прокси.
     pub ai: bool,
@@ -517,6 +521,8 @@ impl TabStore {
             win,
             title,
             url,
+            #[cfg(windows)]
+            favicon: favicon::Favicon::default(),
             loading: false,
             ai,
             webview: None,

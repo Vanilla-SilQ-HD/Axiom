@@ -484,6 +484,14 @@ impl App {
             UserEvent::Proxy(health) => self.on_proxy_health(health),
             UserEvent::Warp(event) => self.on_warp(event),
             UserEvent::TabTitle(id, title) => self.on_title(id, title),
+            #[cfg(windows)]
+            UserEvent::TabFavicon(id, event) => {
+                if let Some(tab) = self.tabs.get_mut(id)
+                    && crate::tabs::favicon::handle(tab, event, &self.events)
+                {
+                    self.push_state();
+                }
+            }
             UserEvent::PageFocused(id) => self.on_page_focused(id),
             UserEvent::TabLoad { id, started, url } => self.on_load(id, started, url),
             #[cfg(windows)]
@@ -1691,6 +1699,8 @@ impl App {
         if url == NEWTAB {
             tab.url = url;
             tab.title.clear();
+            #[cfg(windows)]
+            tab.favicon.clear();
             tab.webview = None;
             tab.loading = false;
             tab.scroll = None;
@@ -1712,6 +1722,8 @@ impl App {
             return Ok(());
         }
         tab.title = display_title(&url);
+        #[cfg(windows)]
+        tab.favicon.clear();
         tab.url = url.clone();
         tab.loading = true;
         tab.loaded = false;
@@ -2019,6 +2031,12 @@ impl App {
         }
         // Исходный код (Ctrl+U) — тоже адрес вкладки, но не страница: без истории и перевода.
         let source = crate::tabs::tools::is_source(&tab.url);
+        #[cfg(windows)]
+        if started {
+            tab.favicon.clear();
+        } else if !blank {
+            crate::tabs::favicon::request(tab, &self.events);
+        }
         // Новая страница во вкладке начинает с полной громкости — даём ей громкость вкладки.
         Self::apply_volume(tab);
         if !started {
@@ -3458,6 +3476,8 @@ impl App {
                     id: t.id,
                     title: &t.title,
                     url: &t.url,
+                    #[cfg(windows)]
+                    favicon: t.favicon.for_ui(t.loading),
                     loading: t.loading,
                     sleeping: t.is_sleeping(),
                     waking: t.is_waking(),

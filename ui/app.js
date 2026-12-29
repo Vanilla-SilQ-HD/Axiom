@@ -347,7 +347,7 @@
   // ---------- иконки и фавиконки ----------
   const fillIcons = (scope = document) => $$('[data-i]', scope).forEach((el) => { el.innerHTML = icon(el.dataset.i); });
 
-  function favHtml(url) {
+  function favHtml(url, favicon) {
     const u = parseUrl(url);
     if (url === SETTINGS) return `<span class="fav set">${icon('sliders')}</span>`;
     if (url === HISTORY) return `<span class="fav set">${icon('clock')}</span>`;
@@ -359,9 +359,19 @@
     let h = 0;
     for (const ch of host) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const letter = esc((host[0] || '?').toUpperCase());
-    // Значок сайта интерфейс кэширует в своём профиле на диске: в окне инкогнито — только буква.
-    const img = /^https?:$/.test(u.protocol) && !INCOGNITO ? `<img class="fi" alt="" src="${esc(u.origin)}/favicon.ico">` : '';
+    // В инкогнито — только буква. Адрес значка из разметки сайта в интерфейс не передаём.
+    const src = Number.isSafeInteger(favicon) && favicon > 0
+      ? `/tab-icon/${favicon}.png` : `${esc(u.origin)}/favicon.ico`;
+    // Пока WebView2 готовит PNG (0), не запрашиваем ещё и /favicon.ico.
+    const img = favicon !== 0 && /^https?:$/.test(u.protocol) && !INCOGNITO ? `<img class="fi" alt="" src="${src}">` : '';
     return `<span class="fav" style="--f:${FAV_COLORS[h % FAV_COLORS.length]}"><b>${letter}</b>${img}</span>`;
+  }
+  function paintTabIcon(slot, t) {
+    const origin = parseUrl(t.url)?.origin;
+    const key = `${origin && origin !== 'null' ? origin : t.url}|${t.favicon ?? ''}`;
+    if (slot.dataset.key === key) return;
+    slot.dataset.key = key;
+    slot.innerHTML = favHtml(t.url, t.favicon);
   }
   document.addEventListener('load', (e) => { if (e.target.matches?.('img.fi')) e.target.parentElement.classList.add('ok'); }, true);
   document.addEventListener('error', (e) => { if (e.target.matches?.('img.fi')) e.target.remove(); }, true);
@@ -984,7 +994,7 @@
       const visible = inSpace(t);
       if (!needsPaint(el, [active, visible, t.pinned, g?.id, g?.color, g?.collapsed, t.sleeping,
         t.loading, t.no_sleep, t.site_no_sleep, pair?.id, left, pair?.title, pair?.url,
-        t.title, t.url, t.volume, t.audible, t.muted])) {
+        t.title, t.url, t.favicon, t.volume, t.audible, t.muted])) {
         put(el);
         continue;
       }
@@ -1007,10 +1017,7 @@
       const pairTitle = pair ? tabTitle(pair) : '';
       el.title = (t.sleeping ? `${title} ${uiText('— спит')}` : awake ? `${title} ${uiText('— не засыпает')}` : title) + (pair ? `\n${uiText('Рядом с «')}${pairTitle}»` : '');
       renderTabSound(el, t);
-      const origin = parseUrl(t.url)?.origin;
-      const key = origin && origin !== 'null' ? origin : t.url;
-      const slot = el.querySelector('.favslot');
-      if (slot.dataset.key !== key) { slot.dataset.key = key; slot.innerHTML = favHtml(t.url); }
+      paintTabIcon(el.querySelector('.favslot'), t);
       put(el);
     }
   }
@@ -1664,9 +1671,7 @@
 
   // Заглушка спящей или просыпающейся страницы: иконка и название сайта.
   function renderWaking(t) {
-    const fav = $('#wakeFav');
-    const key = parseUrl(t.url)?.origin || t.url;
-    if (fav.dataset.key !== key) { fav.dataset.key = key; fav.innerHTML = favHtml(t.url); }
+    paintTabIcon($('#wakeFav'), t);
     $('#wakeName').textContent = t.title || parseUrl(t.url)?.hostname.replace(/^www\./, '') || t.url;
   }
 

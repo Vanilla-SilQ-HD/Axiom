@@ -433,7 +433,8 @@ fn capture(target: &Target, format: Format, seq: u64, events: &EventLoopProxy<Us
     let events = events.clone();
     let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
         let ok = result.is_ok()
-            && read_all(&output).is_some_and(|bytes| store_put(seq, part, format, bytes));
+            && super::webview::read_stream(&output, MAX_BYTES)
+                .is_some_and(|bytes| store_put(seq, part, format, bytes));
         let _ = events.send_event(UserEvent::Snapshot(Event::Captured { seq, part, ok }));
         Ok(())
     }));
@@ -454,29 +455,6 @@ fn capture(
     _events: &EventLoopProxy<UserEvent>,
 ) -> bool {
     false
-}
-
-#[cfg(windows)]
-fn read_all(stream: &windows::Win32::System::Com::IStream) -> Option<Vec<u8>> {
-    use windows::Win32::System::Com::{STREAM_SEEK_END, STREAM_SEEK_SET};
-    let mut size = 0u64;
-    // SAFETY: живой поток, указатели на локальные переменные и на буфер нужной длины.
-    unsafe {
-        stream.Seek(0, STREAM_SEEK_END, Some(&mut size)).ok()?;
-        if size == 0 || size > MAX_BYTES {
-            return None;
-        }
-        stream.Seek(0, STREAM_SEEK_SET, None).ok()?;
-        let len = u32::try_from(size).ok()?;
-        let mut bytes = vec![0u8; len as usize];
-        let mut read = 0u32;
-        stream
-            .Read(bytes.as_mut_ptr().cast(), len, Some(&mut read))
-            .ok()
-            .ok()?;
-        bytes.truncate(read as usize);
-        Some(bytes)
-    }
 }
 
 // ---------- хранилище для протокола интерфейса ----------

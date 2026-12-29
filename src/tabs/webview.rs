@@ -12,6 +12,33 @@ use wry::{
 use super::{TabId, omnibox};
 use crate::{downloads, events::UserEvent, ui::hotkeys};
 
+/// Картинки WebView2 (снимки и значки) приходят в потоке COM.
+#[cfg(windows)]
+pub(super) fn read_stream(
+    stream: &windows::Win32::System::Com::IStream,
+    max_bytes: u64,
+) -> Option<Vec<u8>> {
+    use windows::Win32::System::Com::{STREAM_SEEK_END, STREAM_SEEK_SET};
+    let mut size = 0u64;
+    // SAFETY: живой поток, указатели на локальные переменные и на буфер нужной длины.
+    unsafe {
+        stream.Seek(0, STREAM_SEEK_END, Some(&mut size)).ok()?;
+        if size == 0 || size > max_bytes {
+            return None;
+        }
+        stream.Seek(0, STREAM_SEEK_SET, None).ok()?;
+        let len = u32::try_from(size).ok()?;
+        let mut bytes = vec![0u8; len as usize];
+        let mut read = 0u32;
+        stream
+            .Read(bytes.as_mut_ptr().cast(), len, Some(&mut read))
+            .ok()
+            .ok()?;
+        bytes.truncate(read as usize);
+        Some(bytes)
+    }
+}
+
 /// Внешний вид webview: фон до загрузки страницы и тема для сайтов.
 #[derive(Debug, Clone, Copy)]
 pub struct Look {
@@ -400,6 +427,10 @@ fn finish_tab(
     super::fullscreen::install(webview, super::fullscreen::Owner::Tab(id), events.clone());
     downloads::install(webview, Some(id), events.clone());
     super::tools::watch_audio(webview, id, events.clone());
+    #[cfg(windows)]
+    if !spec.private {
+        super::favicon::watch(webview, id, events.clone());
+    }
     super::zoom::watch(webview, id, events.clone());
     super::split::watch(webview, id, events.clone());
     crate::reports::watch(webview, crate::reports::Source::Tab);

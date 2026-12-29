@@ -218,7 +218,7 @@ impl App {
                 ..
             } => Some(*id),
             #[cfg(windows)]
-            UserEvent::TabNavigating(id) => Some(*id),
+            UserEvent::TabNavigating(id) | UserEvent::TabFavicon(id, _) => Some(*id),
             UserEvent::OpenTab { from, .. } | UserEvent::PageTab { from, .. } => *from,
             UserEvent::PasswordSubmit(submission) => Some(submission.tab),
             UserEvent::PasswordField { tab, .. } => Some(*tab),

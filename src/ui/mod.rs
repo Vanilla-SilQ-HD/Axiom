@@ -258,6 +258,10 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     if let Some((mime, bytes)) = crate::tabs::snapshot::serve(path) {
         return respond(StatusCode::OK, mime, Cow::Owned(bytes));
     }
+    #[cfg(windows)]
+    if let Some(bytes) = crate::tabs::favicon::serve(path) {
+        return respond(StatusCode::OK, "image/png", Cow::Owned(bytes));
+    }
     // Своя картинка фона окна из профиля — тоже только интерфейсу.
     if let Some((mime, bytes)) = wallpaper::serve(path) {
         return respond(StatusCode::OK, mime, Cow::Owned(bytes));

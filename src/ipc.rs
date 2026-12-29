@@ -1341,6 +1341,9 @@ pub struct TabView<'a> {
     pub id: u64,
     pub title: &'a str,
     pub url: &'a str,
+    #[cfg(windows)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub favicon: Option<u64>,
     pub loading: bool,
     pub sleeping: bool,
     /// Страница просыпается: вместо неё видна заглушка.
