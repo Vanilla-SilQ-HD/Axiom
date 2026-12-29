@@ -4,31 +4,31 @@
 
 // ---------- поисковые системы (те же, что в src/tabs/omnibox.rs) ----------
 const SEARCH_ENGINES = [
-  { id: 'duckduckgo', name: 'DuckDuckGo', note: 'Без слежки и персональной выдачи' },
-  { id: 'google', name: 'Google', note: 'Самая полная выдача, но с персональной подборкой' },
-  { id: 'yandex', name: 'Яндекс', note: 'Лучше всех ищет по рунету' },
-  { id: 'bing', name: 'Bing', note: 'Поиск Microsoft' },
-  { id: 'brave', name: 'Brave Search', note: 'Собственный индекс, без слежки' },
-  { id: 'startpage', name: 'Startpage', note: 'Выдача Google без слежки' },
-  { id: 'ecosia', name: 'Ecosia', note: 'На доход от рекламы сажают деревья' },
-  { id: 'custom', name: 'Свой адрес', note: 'Адрес страницы результатов, %s — место запроса' },
+  { id: 'duckduckgo', name: 'DuckDuckGo', note: uiText('Без слежки и персональной выдачи') },
+  { id: 'google', name: 'Google', note: uiText('Самая полная выдача, но с персональной подборкой') },
+  { id: 'yandex', name: uiText('Яндекс'), note: uiText('Лучше всех ищет по рунету') },
+  { id: 'bing', name: 'Bing', note: uiText('Поиск Microsoft') },
+  { id: 'brave', name: 'Brave Search', note: uiText('Собственный индекс, без слежки') },
+  { id: 'startpage', name: 'Startpage', note: uiText('Выдача Google без слежки') },
+  { id: 'ecosia', name: 'Ecosia', note: uiText('На доход от рекламы сажают деревья') },
+  { id: 'custom', name: uiText('Свой адрес'), note: uiText('Адрес страницы результатов, %s — место запроса') },
 ];
 
 // ---------- подмена для сайтов (те же, что в src/tabs/identity.rs) ----------
 const AGENTS = [
-  { id: 'default', name: 'Как есть', note: 'Сайты видят настоящий Axiom' },
-  { id: 'chrome', name: 'Chrome', note: 'Google Chrome на Windows — самый частый браузер' },
-  { id: 'firefox', name: 'Firefox', note: 'Firefox на Windows' },
-  { id: 'safari', name: 'Safari', note: 'Safari на Mac' },
-  { id: 'android', name: 'Android', note: 'Chrome на телефоне: сайты покажут мобильную версию' },
-  { id: 'iphone', name: 'iPhone', note: 'Safari на iPhone: сайты покажут мобильную версию' },
-  { id: 'custom', name: 'Свой', note: 'Любая строка латиницей, до 512 знаков' },
+  { id: 'default', name: uiText('Как есть'), note: uiText('Сайты видят настоящий Axiom') },
+  { id: 'chrome', name: 'Chrome', note: uiText('Google Chrome на Windows — самый частый браузер') },
+  { id: 'firefox', name: 'Firefox', note: uiText('Firefox на Windows') },
+  { id: 'safari', name: 'Safari', note: uiText('Safari на Mac') },
+  { id: 'android', name: 'Android', note: uiText('Chrome на телефоне: сайты покажут мобильную версию') },
+  { id: 'iphone', name: 'iPhone', note: uiText('Safari на iPhone: сайты покажут мобильную версию') },
+  { id: 'custom', name: uiText('Свой'), note: uiText('Любая строка латиницей, до 512 знаков') },
 ];
 const REFERERS = [
-  { id: 'default', name: 'Как есть', note: 'Как в Chrome: другим сайтам — только адрес сайта, без страницы' },
-  { id: 'off', name: 'Не отправлять', note: 'Сайты не узнают, откуда вы пришли' },
-  { id: 'site', name: 'С того же сайта', note: 'Каждый сайт думает, что вы пришли с него самого. Выручает, когда картинка или файл не открываются по прямой ссылке' },
-  { id: 'custom', name: 'Свой адрес', note: 'Все запросы будто идут с этого адреса' },
+  { id: 'default', name: uiText('Как есть'), note: uiText('Как в Chrome: другим сайтам — только адрес сайта, без страницы') },
+  { id: 'off', name: uiText('Не отправлять'), note: uiText('Сайты не узнают, откуда вы пришли') },
+  { id: 'site', name: uiText('С того же сайта'), note: uiText('Каждый сайт думает, что вы пришли с него самого. Выручает, когда картинка или файл не открываются по прямой ссылке') },
+  { id: 'custom', name: uiText('Свой адрес'), note: uiText('Все запросы будто идут с этого адреса') },
 ];
 // Свой User-Agent: печатная латиница до 512 знаков (как valid_agent в Rust).
 const agentOk = (v) => !!v && v.length <= 512 && /^[\x20-\x7e]+$/.test(v);
@@ -129,41 +129,41 @@ function createPanels(ax) {
   const { esc } = ax;
 
   const SECTIONS = [
-    { id: 'helper', icon: 'chat', title: 'Помощник', desc: 'Скажите своими словами — открою сайт, разберусь с вкладками, найду и поменяю настройку.' },
-    { id: 'look', icon: 'palette', title: 'Внешний вид', desc: 'Тема, цвета и шрифт. Всё меняется сразу.' },
-    { id: 'home', icon: 'home', title: 'Главная', desc: 'Что открывается в новой вкладке или окне.' },
-    { id: 'layout', icon: 'layout', title: 'Раскладка', desc: 'Где живут вкладки и сколько воздуха вокруг.' },
-    { id: 'search', icon: 'sparkles', title: 'Поиск и ИИ', desc: 'Поисковая система и Google AI Mode.' },
-    { id: 'translate', icon: 'translate', title: 'Перевод', desc: 'Страницы на других языках — в пару кликов.' },
-    { id: 'memory', icon: 'cpu', title: 'Память', desc: 'Спящие вкладки не занимают ни мегабайта.' },
-    { id: 'passwords', icon: 'key', title: 'Пароли', desc: 'Локальное хранилище, автозаполнение и генератор паролей.' },
-    { id: 'data', icon: 'database', title: 'Данные', desc: 'Закладки и история из Chrome, Edge, Firefox и других браузеров.' },
-    { id: 'proxy', icon: 'net', title: 'WARP и прокси', desc: 'Вкладки и панель ИИ — через Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.' },
-    { id: 'extensions', icon: 'puzzle', title: 'Расширения', desc: 'Установка и управление расширениями Chrome и Firefox.' },
-    { id: 'security', icon: 'shield', title: 'Безопасность', desc: 'Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.' },
-    { id: 'system', icon: 'monitor', title: 'Система', desc: 'Установка, обновления и браузер по умолчанию.' },
-    { id: 'keys', icon: 'keyboard', title: 'Клавиши', desc: 'Привычные сочетания плюс пара своих.' },
+    { id: 'helper', icon: 'chat', title: uiText('Помощник'), desc: uiText('Скажите своими словами — открою сайт, разберусь с вкладками, найду и поменяю настройку.') },
+    { id: 'look', icon: 'palette', title: uiText('Внешний вид'), desc: uiText('Тема, цвета и шрифт. Всё меняется сразу.') },
+    { id: 'home', icon: 'home', title: uiText('Главная'), desc: uiText('Что открывается в новой вкладке или окне.') },
+    { id: 'layout', icon: 'layout', title: uiText('Раскладка'), desc: uiText('Где живут вкладки и сколько воздуха вокруг.') },
+    { id: 'search', icon: 'sparkles', title: uiText('Поиск и ИИ'), desc: uiText('Поисковая система и Google AI Mode.') },
+    { id: 'translate', icon: 'translate', title: uiText('Перевод'), desc: uiText('Страницы на других языках — в пару кликов.') },
+    { id: 'memory', icon: 'cpu', title: uiText('Память'), desc: uiText('Спящие вкладки не занимают ни мегабайта.') },
+    { id: 'passwords', icon: 'key', title: uiText('Пароли'), desc: uiText('Локальное хранилище, автозаполнение и генератор паролей.') },
+    { id: 'data', icon: 'database', title: uiText('Данные'), desc: uiText('Закладки и история из Chrome, Edge, Firefox и других браузеров.') },
+    { id: 'proxy', icon: 'net', title: uiText('WARP и прокси'), desc: uiText('Вкладки и панель ИИ — через Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.') },
+    { id: 'extensions', icon: 'puzzle', title: uiText('Расширения'), desc: uiText('Установка и управление расширениями Chrome и Firefox.') },
+    { id: 'security', icon: 'shield', title: uiText('Безопасность'), desc: uiText('Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.') },
+    { id: 'system', icon: 'monitor', title: uiText('Система'), desc: uiText('Установка, обновления и браузер по умолчанию.') },
+    { id: 'keys', icon: 'keyboard', title: uiText('Клавиши'), desc: uiText('Привычные сочетания плюс пара своих.') },
   ];
   const LAYOUTS = [
-    { v: 'one', name: 'Одна строка', note: 'Вкладки и адрес рядом. Максимум места.' },
-    { v: 'two', name: 'Две строки', note: 'Классика: вкладки сверху, адрес под ними.' },
-    { v: 'side', name: 'Сбоку', note: 'Вертикальные вкладки слева.' },
+    { v: 'one', name: uiText('Одна строка'), note: uiText('Вкладки и адрес рядом. Максимум места.') },
+    { v: 'two', name: uiText('Две строки'), note: uiText('Классика: вкладки сверху, адрес под ними.') },
+    { v: 'side', name: uiText('Сбоку'), note: uiText('Вертикальные вкладки слева.') },
   ];
   const KEYS = [
-    ['Ctrl T', 'Новая вкладка'], ['Ctrl W', 'Закрыть вкладку'], ['Ctrl Shift T', 'Вернуть закрытую'],
-    ['Ctrl Tab', 'Следующая вкладка'], ['Ctrl 1…9', 'Вкладка по номеру'], ['Ctrl Alt ← →', 'Соседнее рабочее пространство'], ['Ctrl L', 'Адресная строка'],
-    ['Ctrl K', 'Панель ИИ'], ['Ctrl Enter', 'Спросить ИИ из адресной строки'], ['Alt Enter', 'Открыть в новой вкладке'],
-    ['Ctrl D', 'Закладка'], ['Ctrl H', 'История'], ['Ctrl J', 'Загрузки'], ['Ctrl F', 'Найти на странице'], ['F5', 'Обновить'], ['Alt ← →', 'Назад, вперёд'], ['Ctrl ,', 'Настройки'],
-    ['Ctrl Shift R', 'Обновить без кэша'], ['Ctrl + −', 'Масштаб'], ['Ctrl 0', 'Обычный масштаб'], ['Ctrl M', 'Выключить звук вкладки'],
-    ['Колесо', 'Громкость вкладки — над её значком звука'],
-    ['Ctrl P', 'Печать'], ['Ctrl U', 'Исходный код страницы'], ['F12', 'Инструменты разработчика'],
-    ['Shift Esc', 'Диспетчер задач: сколько памяти у каждой вкладки'],
+    ['Ctrl T', uiText('Новая вкладка')], ['Ctrl W', uiText('Закрыть вкладку')], ['Ctrl Shift T', uiText('Вернуть закрытую')],
+    ['Ctrl Tab', uiText('Следующая вкладка')], ['Ctrl 1…9', uiText('Вкладка по номеру')], ['Ctrl Alt ← →', uiText('Соседнее рабочее пространство')], ['Ctrl L', uiText('Адресная строка')],
+    ['Ctrl K', uiText('Панель ИИ')], ['Ctrl Enter', uiText('Спросить ИИ из адресной строки')], ['Alt Enter', uiText('Открыть в новой вкладке')],
+    ['Ctrl D', uiText('Закладка')], ['Ctrl H', uiText('История')], ['Ctrl J', uiText('Загрузки')], ['Ctrl F', uiText('Найти на странице')], ['F5', uiText('Обновить')], ['Alt ← →', uiText('Назад, вперёд')], ['Ctrl ,', uiText('Настройки')],
+    ['Ctrl Shift R', uiText('Обновить без кэша')], ['Ctrl + −', uiText('Масштаб')], ['Ctrl 0', uiText('Обычный масштаб')], ['Ctrl M', uiText('Выключить звук вкладки')],
+    [uiText('Колесо'), uiText('Громкость вкладки — над её значком звука')],
+    ['Ctrl P', uiText('Печать')], ['Ctrl U', uiText('Исходный код страницы')], ['F12', uiText('Инструменты разработчика')],
+    ['Shift Esc', uiText('Диспетчер задач: сколько памяти у каждой вкладки')],
   ];
 
   const sheet = $('#sheet');
   const onb = $('#onb');
   let built = false;
-  let section = 'helper';
+  let section = uiLanguage === 'en' ? 'look' : 'helper';
   // Помощник: вопрос обычными словами — ответ с самой настройкой (ui/helper.js).
   const helper = createHelper(ax, { sheet, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
   // Строка помощника в панели ИИ: ответы — копии строк листа, поэтому лист строится сразу.
@@ -182,9 +182,13 @@ function createPanels(ax) {
   const toggle = (attr, key) => `<input type="checkbox" class="tg" ${attr}="${key}">`;
   const row = (title, note, control, extra = '') =>
     `<div class="srow" ${extra}><span class="sl"><b>${title}</b>${note ? `<small>${note}</small>` : ''}</span><span class="sc">${control}</span></div>`;
+  const languageButtons = () => `<span class="seg" role="group" aria-label="${uiText('Язык интерфейса')}">${
+    [['ru', 'Русский'], ['en', 'English']].map(([lang, label]) =>
+      `<button class="${lang === uiLanguage ? 'on' : ''}" data-ui-language="${lang}" lang="${lang}" aria-pressed="${lang === uiLanguage}">${label}</button>`).join('')
+  }</span>`;
   // Ползунок с пузырьком значения над бегунком: виден, пока тянешь, при наведении и фокусе.
   const range = (attrs) => `<span class="rng"><input type="range" ${attrs}><output class="bub" aria-hidden="true"></output></span>`;
-  const engineChips = () => `<span class="chips" role="radiogroup" aria-label="Поисковая система">${SEARCH_ENGINES.map((e) =>
+  const engineChips = () => `<span class="chips" role="radiogroup" aria-label="${uiText('Поисковая система')}">${SEARCH_ENGINES.map((e) =>
     `<button class="chip" role="radio" data-engine="${e.id}">${icon('check')}<span>${e.name}</span></button>`).join('')}</span>`;
   const pickChips = (list, attr, label) => `<span class="chips" role="radiogroup" aria-label="${label}">${list.map((e) =>
     `<button class="chip" role="radio" ${attr}="${e.id}">${icon('check')}<span>${e.name}</span></button>`).join('')}</span>`;
@@ -199,24 +203,24 @@ function createPanels(ax) {
     fontSize: (v) => `${v} px`,
     radius: (v) => `${v} px`,
     gap: (v) => `${v} px`,
-    speed: (v) => (v ? `×${v}` : 'выкл'),
+    speed: (v) => (v ? `×${v}` : uiText('выкл')),
     aiWidth: (v) => `${v} px`,
-    live_tabs: (v) => (v > LIVE_MAX ? 'без ограничения' : `${v} ${plural(v, 'вкладка', 'вкладки', 'вкладок')}`),
-    sleep_minutes: (v) => (v ? `${v} мин` : 'никогда'),
+    live_tabs: (v) => (v > LIVE_MAX ? uiText('без ограничения') : `${v} ${uiPlural(v, 'вкладка', 'вкладки', 'вкладок')}`),
+    sleep_minutes: (v) => (v ? `${v} ${uiText('мин')}` : uiText('никогда')),
     bgAngle: (v) => `${v}°`,
     bgDim: (v) => `${Math.round(v * 100)}%`,
     glass: (v) => `${Math.round(v * 100)}%`,
     glassBlur: (v) => `${v} px`,
-    depth: (v) => (v ? `${Math.round(v * 100)}%` : 'плоско'),
+    depth: (v) => (v ? `${Math.round(v * 100)}%` : uiText('плоско')),
   };
   // Свой цвет части интерфейса: кружок с выбором цвета и крестик «как в теме» (`none`).
-  const colorPick = (key, label, none = 'Как в теме') => `<span class="cpick" data-cpick="${key}"><small class="cp-auto">${none}</small>
+  const colorPick = (key, label, none = uiText('Как в теме')) => `<span class="cpick" data-cpick="${key}"><small class="cp-auto">${none}</small>
     <label class="cp" title="${label}"><input type="color" data-key="${key}" aria-label="${label}"></label>
     <button class="ib sm cp-x" data-act="col-clear" data-k="${key}" title="${none}" aria-label="${label}: ${none.toLowerCase()}">${icon('x')}</button></span>`;
   // Части панели и кнопки для «Порядка»: значок и подпись.
   const ORDER_NAMES = {
-    barOrder: { nav: ['back', 'Назад, вперёд'], tabs: ['layout', 'Вкладки'], omni: ['search', 'Адресная строка'], acts: ['chevrons', 'Кнопки'] },
-    actsOrder: { dl: ['download', 'Загрузки'], ext: ['puzzle', 'Расширения'], net: ['net', 'Прокси'], ai: ['sparkles', 'ИИ'], set: ['sliders', 'Настройки'] },
+    barOrder: { nav: ['back', uiText('Назад, вперёд')], tabs: ['layout', uiText('Вкладки')], omni: ['search', uiText('Адресная строка')], acts: ['chevrons', uiText('Кнопки')] },
+    actsOrder: { dl: ['download', uiText('Загрузки')], ext: ['puzzle', uiText('Расширения')], net: ['net', uiText('Прокси')], ai: ['sparkles', uiText('ИИ')], set: ['sliders', uiText('Настройки')] },
   };
   // «Свой адрес» нажат, но годного шаблона ещё нет: поле открыто, система прежняя.
   let customOpen = false;
@@ -228,175 +232,176 @@ function createPanels(ax) {
     `<button class="lcard" data-layout-pick="${l.v}"><span class="lmini" data-l="${l.v}"><i class="t"></i><i class="s"></i><i class="p"></i></span>
       <span class="ln"><b>${l.name}</b><small>${l.note}</small></span></button>`).join('');
   const swatches = () => ax.ACCENTS.map((c) => `<button class="sw" data-accent="${c}" style="--sw:${c}" title="${c}"></button>`).join('') +
-    '<label class="sw own" title="Свой цвет"><input type="color" data-key="accent"></label>';
+    `<label class="sw own" title="${uiText('Свой цвет')}"><input type="color" data-key="accent"></label>`;
   const preview = () => `<div class="pvw" id="pvw"><div class="pvw-bar"><i class="pvw-nav"></i><span class="pvw-tabs"><i class="on"></i><i></i><i></i></span><i class="pvw-omni"></i><i class="pvw-dot"></i></div>
     <div class="pvw-main"><i class="pvw-side"><b></b><b></b><b></b></i><i class="pvw-page"><b></b><b></b><b></b><b></b></i><i class="pvw-ai"><b></b><b></b></i></div></div>`;
 
   // Макет окна для «Где панель»: панель хватают и тянут к верхнему или нижнему краю.
   const barPreview = () => `<span class="bpos" id="bpos" data-bar="top"><i class="bpos-zone t"></i><i class="bpos-zone b"></i>
     <i class="bpos-page"><b></b><b></b><b></b></i>
-    <span class="bpos-bar" role="button" tabindex="0" aria-label="Панель. Потяните вверх или вниз, стрелки и Enter тоже переносят"><i class="n"></i><i class="tb on"></i><i class="tb"></i><i class="o"></i><i class="d"></i></span></span>`;
+    <span class="bpos-bar" role="button" tabindex="0" aria-label="${uiText('Панель. Потяните вверх или вниз, стрелки и Enter тоже переносят')}"><i class="n"></i><i class="tb on"></i><i class="tb"></i><i class="o"></i><i class="d"></i></span></span>`;
 
   // ---------- лист настроек ----------
   function build() {
     const S = {
       look: `
+        <div class="card">${row(uiText('Язык интерфейса'), '', languageButtons(), 'data-kw="язык интерфейса language рус английский english"')}</div>
         ${preview()}
-        <h4>Темы</h4><div class="presets">${presetCards(false)}</div>
+        <h4>${uiText('Темы')}</h4><div class="presets">${presetCards(false)}</div>
         <div class="card">
-          ${ax.betaBuild ? row('Жидкое стекло', 'Эксперимент в бете. Полупрозрачные вкладки, блики и мягкое размытие в поиске. На слабых устройствах может снизить плавность.', toggle('data-key', 'liquidGlass'), 'data-kw="liquid glass стекло прозрачность бета эксперимент"') : ''}
+          ${ax.betaBuild ? row(uiText('Жидкое стекло'), uiText('Эксперимент в бете. Полупрозрачные вкладки, блики и мягкое размытие в поиске. На слабых устройствах может снизить плавность.'), toggle('data-key', 'liquidGlass'), 'data-kw="liquid glass стекло прозрачность бета эксперимент"') : ''}
           <div class="srow col" data-kw="иконка логотип приложение панель задач окно значок axiom">
-            <span class="sl"><b>Значок Axiom</b><small>Для окон и новых вкладок. Значок ярлыка на рабочем столе останется прежним.</small></span>
-            <div class="seg ax-icons" data-key="windowIcon" role="group" aria-label="Значок Axiom">
+            <span class="sl"><b>${uiText('Значок Axiom')}</b><small>${uiText('Для окон и новых вкладок. Значок ярлыка на рабочем столе останется прежним.')}</small></span>
+            <div class="seg ax-icons" data-key="windowIcon" role="group" aria-label="${uiText('Значок Axiom')}">
               ${Object.entries(ax.WINDOW_ICONS).map(([v, name], i) => `<button data-v="${v}"><i class="ax-mark" style="--window-icon:${i * 25}%"></i>${name}</button>`).join('')}
             </div>
           </div>
         </div>
-        <h4>Цвет</h4><div class="card">
-          ${row('Режим', 'Авто — как в Windows', '<span class="seg" data-key="mode"><button data-v="dark">Тёмный</button><button data-v="light">Светлый</button><button data-v="system">Авто</button></span>')}
-          ${row('Акцент', 'Кнопки, ссылки, выделение', `<span class="swatches">${swatches()}</span>`)}
-          ${row('Оттенок фона', '', range('class="hue" min="0" max="360" step="1" data-key="hue"'))}
-          ${row('Насыщенность фона', '0 — чистый серый', range('min="0" max="0.06" step="0.002" data-key="tint"'))}
-          ${row('Чистый чёрный', 'Для OLED-экранов', toggle('data-key', 'oled'))}
+        <h4>${uiText('Цвет')}</h4><div class="card">
+          ${row(uiText('Режим'), uiText('Авто — как в Windows'), `<span class="seg" data-key="mode"><button data-v="dark">${uiText('Тёмный')}</button><button data-v="light">${uiText('Светлый')}</button><button data-v="system">${uiText('Авто')}</button></span>`)}
+          ${row(uiText('Акцент'), uiText('Кнопки, ссылки, выделение'), `<span class="swatches">${swatches()}</span>`)}
+          ${row(uiText('Оттенок фона'), '', range('class="hue" min="0" max="360" step="1" data-key="hue"'))}
+          ${row(uiText('Насыщенность фона'), uiText('0 — чистый серый'), range('min="0" max="0.06" step="0.002" data-key="tint"'))}
+          ${row(uiText('Чистый чёрный'), uiText('Для OLED-экранов'), toggle('data-key', 'oled'))}
         </div>
-        <h4>Фон окна</h4><div class="card">
-          <div class="srow col" data-kw="фон обои картинка изображение градиент wallpaper background фото"><span class="sl"><b>Фон</b><small>Виден за вкладками и адресной строкой, в отступах вокруг страницы и на новой вкладке. Сами сайты он не меняет</small></span>
-            <span class="seg" data-key="bgKind"><button data-v="theme">Как в теме</button><button data-v="color">Цвет</button><button data-v="gradient">Градиент</button><button data-v="image">Картинка</button></span></div>
-          ${row('Цвет фона', '', '<label class="cp big"><input type="color" data-key="bgColor" aria-label="Цвет фона"></label>', 'data-show="bgKind=color"')}
-          ${row('Цвета градиента', 'Средний можно убрать крестиком', `<span class="cps"><label class="cp" title="Начало"><input type="color" data-key="bgFrom" aria-label="Начало градиента"></label>${colorPick('bgVia', 'Середина градиента', 'Без середины')}<label class="cp" title="Конец"><input type="color" data-key="bgTo" aria-label="Конец градиента"></label></span>`, 'data-show="bgKind=gradient"')}
-          ${row('Направление', '', range('min="0" max="360" step="5" data-key="bgAngle"'), 'data-show="bgKind=gradient"')}
-          ${row('Картинка', 'Файл с компьютера. Axiom уменьшает его до размера экрана и хранит в своём профиле — в сеть картинка не уходит', `<span class="wp"><span class="wp-thumb" id="wpThumb"></span><button class="btn" data-act="wp-pick" id="wpPick">Выбрать…</button><button class="ib sm" data-act="wp-clear" id="wpClear" title="Убрать картинку" aria-label="Убрать картинку">${icon('trash')}</button><input type="file" id="wpFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"></span>`, 'data-show="bgKind=image" data-kw="картинка обои фото изображение wallpaper"')}
-          ${row('Затемнение', 'Фон тонет в цвете темы — текст на нём читается лучше', range('min="0" max="0.8" step="0.05" data-key="bgDim"'), 'data-show="bgKind!=theme"')}
-          ${row('Фон на новой вкладке', 'Вместо свечения — сам фон, чёткий', toggle('data-key', 'bgNewtab'), 'data-show="bgKind!=theme"')}
+        <h4>${uiText('Фон окна')}</h4><div class="card">
+          <div class="srow col" data-kw="фон обои картинка изображение градиент wallpaper background фото"><span class="sl"><b>${uiText('Фон')}</b><small>${uiText('Виден за вкладками и адресной строкой, в отступах вокруг страницы и на новой вкладке. Сами сайты он не меняет')}</small></span>
+            <span class="seg" data-key="bgKind"><button data-v="theme">${uiText('Как в теме')}</button><button data-v="color">${uiText('Цвет')}</button><button data-v="gradient">${uiText('Градиент')}</button><button data-v="image">${uiText('Картинка')}</button></span></div>
+          ${row(uiText('Цвет фона'), '', `<label class="cp big"><input type="color" data-key="bgColor" aria-label="${uiText('Цвет фона')}"></label>`, 'data-show="bgKind=color"')}
+          ${row(uiText('Цвета градиента'), uiText('Средний можно убрать крестиком'), `<span class="cps"><label class="cp" title="${uiText('Начало')}"><input type="color" data-key="bgFrom" aria-label="${uiText('Начало градиента')}"></label>${colorPick('bgVia', uiText('Середина градиента'), uiText('Без середины'))}<label class="cp" title="${uiText('Конец')}"><input type="color" data-key="bgTo" aria-label="${uiText('Конец градиента')}"></label></span>`, 'data-show="bgKind=gradient"')}
+          ${row(uiText('Направление'), '', range('min="0" max="360" step="5" data-key="bgAngle"'), 'data-show="bgKind=gradient"')}
+          ${row(uiText('Картинка'), uiText('Файл с компьютера. Axiom уменьшает его до размера экрана и хранит в своём профиле — в сеть картинка не уходит'), `<span class="wp"><span class="wp-thumb" id="wpThumb"></span><button class="btn" data-act="wp-pick" id="wpPick">${uiText('Выбрать…')}</button><button class="ib sm" data-act="wp-clear" id="wpClear" title="${uiText('Убрать картинку')}" aria-label="${uiText('Убрать картинку')}">${icon('trash')}</button><input type="file" id="wpFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"></span>`, 'data-show="bgKind=image" data-kw="картинка обои фото изображение wallpaper"')}
+          ${row(uiText('Затемнение'), uiText('Фон тонет в цвете темы — текст на нём читается лучше'), range('min="0" max="0.8" step="0.05" data-key="bgDim"'), 'data-show="bgKind!=theme"')}
+          ${row(uiText('Фон на новой вкладке'), uiText('Вместо свечения — сам фон, чёткий'), toggle('data-key', 'bgNewtab'), 'data-show="bgKind!=theme"')}
         </div>
-        <div data-show="bgKind!=theme"><h4>Стекло</h4><div class="card">
-          ${row('Прозрачность панелей', '0 — панели цвета темы, фон виден только на новой вкладке', range('min="0" max="1" step="0.05" data-key="glass"'), 'data-kw="прозрачность стекло glass акрил mica панели"')}
-          ${row('Размытие под панелями', '0 — фон под вкладками чёткий', range('min="0" max="40" step="1" data-key="glassBlur"'), 'data-kw="размытие блюр blur стекло матовое"')}
+        <div data-show="bgKind!=theme"><h4>${uiText('Стекло')}</h4><div class="card">
+          ${row(uiText('Прозрачность панелей'), uiText('0 — панели цвета темы, фон виден только на новой вкладке'), range('min="0" max="1" step="0.05" data-key="glass"'), 'data-kw="прозрачность стекло glass акрил mica панели"')}
+          ${row(uiText('Размытие под панелями'), uiText('0 — фон под вкладками чёткий'), range('min="0" max="40" step="1" data-key="glassBlur"'), 'data-kw="размытие блюр blur стекло матовое"')}
         </div></div>
-        <h4>Объём</h4><div class="card">
-          ${row('Объём', '0 — плоско, как было. Дальше — тени, блик и обводка у вкладки, адресной строки и страницы', range('min="0" max="1" step="0.05" data-key="depth"'), 'data-kw="объём тени глубина 3d выпуклый shadow тень"')}
+        <h4>${uiText('Объём')}</h4><div class="card">
+          ${row(uiText('Объём'), uiText('0 — плоско, как было. Дальше — тени, блик и обводка у вкладки, адресной строки и страницы'), range('min="0" max="1" step="0.05" data-key="depth"'), 'data-kw="объём тени глубина 3d выпуклый shadow тень"')}
         </div>
-        <h4>Цвета частей</h4><div class="card">
-          ${row('Открытая вкладка', 'Текст на ней сам станет чёрным или белым', colorPick('colTab', 'Цвет открытой вкладки'), 'data-kw="цвет вкладки активная вкладка"')}
-          ${row('Адресная строка', 'И поле поиска на новой вкладке', colorPick('colOmni', 'Цвет адресной строки'), 'data-kw="цвет адресной строки омнибокс поиск"')}
-          ${row('Текст', 'Подписи, вкладки, меню', colorPick('colText', 'Цвет текста'), 'data-kw="цвет текста шрифт"')}
-          ${row('Значки кнопок', '', colorPick('colIcons', 'Цвет значков'), 'data-kw="цвет значков иконки кнопки"')}
+        <h4>${uiText('Цвета частей')}</h4><div class="card">
+          ${row(uiText('Открытая вкладка'), uiText('Текст на ней сам станет чёрным или белым'), colorPick('colTab', uiText('Цвет открытой вкладки')), 'data-kw="цвет вкладки активная вкладка"')}
+          ${row(uiText('Адресная строка'), uiText('И поле поиска на новой вкладке'), colorPick('colOmni', uiText('Цвет адресной строки')), 'data-kw="цвет адресной строки омнибокс поиск"')}
+          ${row(uiText('Текст'), uiText('Подписи, вкладки, меню'), colorPick('colText', uiText('Цвет текста')), 'data-kw="цвет текста шрифт"')}
+          ${row(uiText('Значки кнопок'), '', colorPick('colIcons', uiText('Цвет значков')), 'data-kw="цвет значков иконки кнопки"')}
         </div>
-        <h4>Сайты</h4><div class="card">
-          ${row('Тема сайтов', 'Сайты получают тему Axiom: в тёмном режиме DuckDuckGo, GitHub, YouTube и другие сами становятся тёмными', '<span class="pill-v" id="siteScheme"></span>')}
-          ${row('Тёмные сайты принудительно', 'Затемняет и сайты без своей тёмной темы. Применится после перезапуска Axiom.', toggle('data-bkey', 'force_dark'), 'id="forceDarkRow"')}
+        <h4>${uiText('Сайты')}</h4><div class="card">
+          ${row(uiText('Тема сайтов'), uiText('Сайты получают тему Axiom: в тёмном режиме DuckDuckGo, GitHub, YouTube и другие сами становятся тёмными'), '<span class="pill-v" id="siteScheme"></span>')}
+          ${row(uiText('Тёмные сайты принудительно'), uiText('Затемняет и сайты без своей тёмной темы. Применится после перезапуска Axiom.'), toggle('data-bkey', 'force_dark'), 'id="forceDarkRow"')}
         </div>
-        <h4>Текст</h4><div class="card">
-          ${row('Шрифт', '', '<select data-key="font"><option value="system">Системный</option><option value="rounded">Округлый</option><option value="mono">Моноширинный</option><option value="serif">С засечками</option><option value="custom">Свой…</option></select>')}
-          ${row('Название шрифта', 'Любой установленный', '<input type="text" data-key="customFont" placeholder="Inter">', 'data-show="font=custom"')}
-          ${row('Размер текста', '', `${range('min="11" max="15" step="0.5" data-key="fontSize"')}<output data-out="fontSize"></output>`)}
+        <h4>${uiText('Текст')}</h4><div class="card">
+          ${row(uiText('Шрифт'), '', `<select data-key="font"><option value="system">${uiText('Системный')}</option><option value="rounded">${uiText('Округлый')}</option><option value="mono">${uiText('Моноширинный')}</option><option value="serif">${uiText('С засечками')}</option><option value="custom">${uiText('Свой…')}</option></select>`)}
+          ${row(uiText('Название шрифта'), uiText('Любой установленный'), '<input type="text" data-key="customFont" placeholder="Inter">', 'data-show="font=custom"')}
+          ${row(uiText('Размер текста'), '', `${range('min="11" max="15" step="0.5" data-key="fontSize"')}<output data-out="fontSize"></output>`)}
         </div>
-        <h4>Свой CSS</h4>
+        <h4>${uiText('Свой CSS')}</h4>
         <div class="card pad"><textarea data-key="customCss" spellcheck="false" placeholder=".tab.on { box-shadow: inset 0 -2px var(--acc) }"></textarea>
-          <small class="css-cut" id="cssCut" hidden>Загрузки извне (url(), @import, шрифты) не применяются</small>
-          <div class="btns"><button class="btn" data-act="copy">Скопировать тему</button><button class="btn" data-act="import-toggle">Вставить тему</button><button class="btn ghost" data-act="reset">Сбросить всё</button></div>
-          <div class="import-box" hidden><textarea id="themeJson" spellcheck="false" placeholder='{"accent":"#ff7aa2","radius":14}'></textarea><div class="btns"><button class="btn primary" data-act="import-apply">Применить</button></div></div>
+          <small class="css-cut" id="cssCut" hidden>${uiText('Загрузки извне (url(), @import, шрифты) не применяются')}</small>
+          <div class="btns"><button class="btn" data-act="copy">${uiText('Скопировать тему')}</button><button class="btn" data-act="import-toggle">${uiText('Вставить тему')}</button><button class="btn ghost" data-act="reset">${uiText('Сбросить всё')}</button></div>
+          <div class="import-box" hidden><textarea id="themeJson" spellcheck="false" placeholder='{"accent":"#ff7aa2","radius":14}'></textarea><div class="btns"><button class="btn primary" data-act="import-apply">${uiText('Применить')}</button></div></div>
         </div>`,
       layout: `
         <div class="lcards">${layoutCards()}</div>
-        <div data-show="layout!=side"><h4>Панель</h4><div class="card">
+        <div data-show="layout!=side"><h4>${uiText('Панель')}</h4><div class="card">
           <div class="srow bpos-row" data-kw="панель снизу внизу сверху вверху перенести переместить перетащить">
-            <span class="sl"><b>Где панель</b><small>Вкладки и адресная строка — у верхнего или нижнего края окна. Потяните панель на макете или выберите здесь.</small>
-              <span class="seg" data-key="barPos"><button data-v="top">Сверху</button><button data-v="bottom">Снизу</button></span></span>
+            <span class="sl"><b>${uiText('Где панель')}</b><small>${uiText('Вкладки и адресная строка — у верхнего или нижнего края окна. Потяните панель на макете или выберите здесь.')}</small>
+              <span class="seg" data-key="barPos"><button data-v="top">${uiText('Сверху')}</button><button data-v="bottom">${uiText('Снизу')}</button></span></span>
             ${barPreview()}
           </div>
         </div></div>
-        <h4>Форма</h4><div class="card">
-          ${row('Скругления', '', `${range('min="0" max="18" step="1" data-key="radius"')}<output data-out="radius"></output>`)}
-          ${row('Отступы', '0 — страница во всё окно', `${range('min="0" max="14" step="1" data-key="gap"')}<output data-out="gap"></output>`)}
+        <h4>${uiText('Форма')}</h4><div class="card">
+          ${row(uiText('Скругления'), '', `${range('min="0" max="18" step="1" data-key="radius"')}<output data-out="radius"></output>`)}
+          ${row(uiText('Отступы'), uiText('0 — страница во всё окно'), `${range('min="0" max="14" step="1" data-key="gap"')}<output data-out="gap"></output>`)}
         </div>
-        <h4>Элементы</h4><div class="card">
-          ${row('Кнопки навигации', 'Назад, вперёд, обновить', toggle('data-key', 'showNav'))}
-          ${row('Кнопка ИИ', 'Панель открывается и по Ctrl+K', toggle('data-key', 'showAiBtn'))}
-          ${row('Панель закладок', 'Под адресной строкой, видна, когда есть закладки. Ctrl+Shift+B', toggle('data-key', 'bookmarksBar'), 'data-kw="закладки избранное bookmarks панель закладок"')}
-          ${row('Кнопка прокси', 'Щит рядом с кнопкой ИИ: виден при своём прокси и при включённом WARP. Выключили WARP щитом — щит остаётся', toggle('data-key', 'showNetBtn'), 'data-kw="прокси proxy warp vpn впн cloudflare щит обход блокировок"')}
-          ${row('Островок', 'Чёлка сверху: видео на других вкладках и загрузки. Выключите — чёлки не будет совсем', toggle('data-key', 'island'), 'id="islRow" data-kw="островок чёлка челка вырез dynamic island notch"')}
-          ${row('Строго по центру', 'Чёлка всегда посередине окна и не сдвигается, сколько бы ни было вкладок. Выключено — в одну строку она встаёт в свободное место после «+»', toggle('data-key', 'islandCenter'), 'id="islCenterRow" data-kw="островок чёлка по центру середина центр посередине сдвигается двигается"')}
-          ${row('Видео в островке', 'Навели мышь на чёлку — из неё вылетает видео той вкладки', toggle('data-key', 'islandVideo'), 'id="islVideoRow"')}
-          ${row('Кнопка «Видео в окне»', 'В островке: видео в отдельное окошко, его можно таскать и закрыть', toggle('data-key', 'islandPip'), 'id="islPipRow"')}
-          ${row('Островок при вкладках сбоку', 'Сверху — над страницей, в панели — над вкладками', '<span class="seg" data-key="islandSide"><button data-v="top">Сверху</button><button data-v="panel">В панели</button></span>', 'id="islSideRow"')}
-          ${row('Полный адрес', 'Иначе — только домен', toggle('data-key', 'fullUrl'))}
+        <h4>${uiText('Элементы')}</h4><div class="card">
+          ${row(uiText('Кнопки навигации'), uiText('Назад, вперёд, обновить'), toggle('data-key', 'showNav'))}
+          ${row(uiText('Кнопка ИИ'), uiText('Панель открывается и по Ctrl+K'), toggle('data-key', 'showAiBtn'))}
+          ${row(uiText('Панель закладок'), uiText('Под адресной строкой, видна, когда есть закладки. Ctrl+Shift+B'), toggle('data-key', 'bookmarksBar'), 'data-kw="закладки избранное bookmarks панель закладок"')}
+          ${row(uiText('Кнопка прокси'), uiText('Щит рядом с кнопкой ИИ: виден при своём прокси и при включённом WARP. Выключили WARP щитом — щит остаётся'), toggle('data-key', 'showNetBtn'), 'data-kw="прокси proxy warp vpn впн cloudflare щит обход блокировок"')}
+          ${row(uiText('Островок'), uiText('Чёлка сверху: видео на других вкладках и загрузки. Выключите — чёлки не будет совсем'), toggle('data-key', 'island'), 'id="islRow" data-kw="островок чёлка челка вырез dynamic island notch"')}
+          ${row(uiText('Строго по центру'), uiText('Чёлка всегда посередине окна и не сдвигается, сколько бы ни было вкладок. Выключено — в одну строку она встаёт в свободное место после «+»'), toggle('data-key', 'islandCenter'), 'id="islCenterRow" data-kw="островок чёлка по центру середина центр посередине сдвигается двигается"')}
+          ${row(uiText('Видео в островке'), uiText('Навели мышь на чёлку — из неё вылетает видео той вкладки'), toggle('data-key', 'islandVideo'), 'id="islVideoRow"')}
+          ${row(uiText('Кнопка «Видео в окне»'), uiText('В островке: видео в отдельное окошко, его можно таскать и закрыть'), toggle('data-key', 'islandPip'), 'id="islPipRow"')}
+          ${row(uiText('Островок при вкладках сбоку'), uiText('Сверху — над страницей, в панели — над вкладками'), `<span class="seg" data-key="islandSide"><button data-v="top">${uiText('Сверху')}</button><button data-v="panel">${uiText('В панели')}</button></span>`, 'id="islSideRow"')}
+          ${row(uiText('Полный адрес'), uiText('Иначе — только домен'), toggle('data-key', 'fullUrl'))}
         </div>
-        <h4>Боковая панель</h4><div class="card">
-          ${row('Открепить панель', 'Панель вкладок сбоку прячется, страница — во всё окно, а панель выезжает поверх страницы, когда мышь у левого края окна, как в Zen. То же — кнопка в левом верхнем углу панели. При вкладках сверху включает вкладки сбоку', toggle('data-key', 'sideFree'), 'id="sideFreeRow" data-kw="открепить свернуть панель скрыть боковую панель спрятать прятать автоскрытие компактный режим zen zephium выезжает сайдбар sidebar compact mode вкладки сбоку"')}
-          ${row('Свёрнутая панель', 'Узкая полоса со значками вкладок — или ничего: тогда панель выезжает из-за края окна', '<span class="seg" data-key="sideFold"><button data-v="icons">Значки</button><button data-v="hide">Скрыта</button></span>', 'data-show="sideFree=true" data-kw="свернуть панель полоса значки скрыть совсем спрятать компактный zen"')}
+        <h4>${uiText('Боковая панель')}</h4><div class="card">
+          ${row(uiText('Открепить панель'), uiText('Панель вкладок сбоку прячется, страница — во всё окно, а панель выезжает поверх страницы, когда мышь у левого края окна, как в Zen. То же — кнопка в левом верхнем углу панели. При вкладках сверху включает вкладки сбоку'), toggle('data-key', 'sideFree'), 'id="sideFreeRow" data-kw="открепить свернуть панель скрыть боковую панель спрятать прятать автоскрытие компактный режим zen zephium выезжает сайдбар sidebar compact mode вкладки сбоку"')}
+          ${row(uiText('Свёрнутая панель'), uiText('Узкая полоса со значками вкладок — или ничего: тогда панель выезжает из-за края окна'), `<span class="seg" data-key="sideFold"><button data-v="icons">${uiText('Значки')}</button><button data-v="hide">${uiText('Скрыта')}</button></span>`, 'data-show="sideFree=true" data-kw="свернуть панель полоса значки скрыть совсем спрятать компактный zen"')}
         </div>
-        <h4>Рабочие пространства</h4><div class="card">
-          ${row('Рабочие пространства', 'Наборы вкладок со своим названием и значком, как в Zen: в полосе — только вкладки открытого. Переключатель — внизу боковой панели, а при вкладках сверху — перед вкладками, когда пространств больше одного. Ctrl+Alt+← и → — соседнее. Вкладку переносят из её меню или бросают на значок пространства. Выключите — вкладки всех пространств снова в одном списке', toggle('data-key', 'spaces'), 'id="spacesRow" data-kw="рабочие пространства пространство workspaces workspace spaces zen zephium наборы вкладок переключатель спейсы контейнеры профили вкладок"')}
+        <h4>${uiText('Рабочие пространства')}</h4><div class="card">
+          ${row(uiText('Рабочие пространства'), uiText('Наборы вкладок со своим названием и значком, как в Zen: в полосе — только вкладки открытого. Переключатель — внизу боковой панели, а при вкладках сверху — перед вкладками, когда пространств больше одного. Ctrl+Alt+← и → — соседнее. Вкладку переносят из её меню или бросают на значок пространства. Выключите — вкладки всех пространств снова в одном списке'), toggle('data-key', 'spaces'), 'id="spacesRow" data-kw="рабочие пространства пространство workspaces workspace spaces zen zephium наборы вкладок переключатель спейсы контейнеры профили вкладок"')}
         </div>
-        <h4>Новая вкладка</h4><div class="card">
-          ${row('Главная страница', 'Часы, поиск, плитки или свой адрес', '<button class="btn" data-sec="home">Настроить</button>')}
-          ${row('Одна пустая вкладка', 'Новая пустая вкладка закрывает прежнюю пустую: сколько ни нажимай Ctrl+T, пустая вкладка одна. Закреплённые и вкладки в группах не закрываются', toggle('data-bkey', 'newtab_single'), 'data-kw="новая вкладка пустая пустые закрывать закрывает предыдущую дубли ctrl+t"')}
+        <h4>${uiText('Новая вкладка')}</h4><div class="card">
+          ${row(uiText('Главная страница'), uiText('Часы, поиск, плитки или свой адрес'), `<button class="btn" data-sec="home">${uiText('Настроить')}</button>`)}
+          ${row(uiText('Одна пустая вкладка'), uiText('Новая пустая вкладка закрывает прежнюю пустую: сколько ни нажимай Ctrl+T, пустая вкладка одна. Закреплённые и вкладки в группах не закрываются'), toggle('data-bkey', 'newtab_single'), 'data-kw="новая вкладка пустая пустые закрывать закрывает предыдущую дубли ctrl+t"')}
         </div>
-        <h4>Порядок</h4><div class="card">
-          <div class="srow col" data-kw="порядок расположение кнопки переставить переместить перетащить панель вкладки адресная строка"><span class="sl"><b>Части панели</b><small>Перетащите, чтобы поменять местами. Стрелки ← → двигают выбранную</small></span><div class="ord" data-order="barOrder" role="list" aria-label="Порядок частей панели"></div></div>
-          <div class="srow col" data-kw="порядок кнопок загрузки расширения прокси ии настройки переставить"><span class="sl"><b>Кнопки</b><small>Загрузки, расширения, прокси, ИИ и настройки — в каком порядке стоят</small></span><div class="ord" data-order="actsOrder" role="list" aria-label="Порядок кнопок"></div></div>
-          <div class="btns ord-btns"><button class="btn ghost" data-act="order-reset">Как было</button></div>
+        <h4>${uiText('Порядок')}</h4><div class="card">
+          <div class="srow col" data-kw="порядок расположение кнопки переставить переместить перетащить панель вкладки адресная строка"><span class="sl"><b>${uiText('Части панели')}</b><small>${uiText('Перетащите, чтобы поменять местами. Стрелки ← → двигают выбранную')}</small></span><div class="ord" data-order="barOrder" role="list" aria-label="${uiText('Порядок частей панели')}"></div></div>
+          <div class="srow col" data-kw="порядок кнопок загрузки расширения прокси ии настройки переставить"><span class="sl"><b>${uiText('Кнопки')}</b><small>${uiText('Загрузки, расширения, прокси, ИИ и настройки — в каком порядке стоят')}</small></span><div class="ord" data-order="actsOrder" role="list" aria-label="${uiText('Порядок кнопок')}"></div></div>
+          <div class="btns ord-btns"><button class="btn ghost" data-act="order-reset">${uiText('Как было')}</button></div>
         </div>
-        <h4>Движение</h4><div class="card">
-          ${row('Скорость анимаций', '0 — выключены', `${range('min="0" max="2" step="0.25" data-key="speed"')}<output data-out="speed"></output>`)}
+        <h4>${uiText('Движение')}</h4><div class="card">
+          ${row(uiText('Скорость анимаций'), uiText('0 — выключены'), `${range('min="0" max="2" step="0.25" data-key="speed"')}<output data-out="speed"></output>`)}
         </div>`,
       home: `
         <div class="card">
           <div class="srow col" data-kw="главная домашняя стартовая новая вкладка свой сайт адрес запуск ctrl+t">
-            <span class="sl"><b>Свой сайт</b><small>Вместо страницы Axiom в новых вкладках и окнах. При запуске откроется, если вкладки не восстанавливаются. В инкогнито всегда открывается страница Axiom.</small></span>
+            <span class="sl"><b>${uiText('Свой сайт')}</b><small>${uiText('Вместо страницы Axiom в новых вкладках и окнах. При запуске откроется, если вкладки не восстанавливаются. В инкогнито всегда открывается страница Axiom.')}</small></span>
             <div class="inline home-url">
-              <input id="homeUrl" type="text" spellcheck="false" autocomplete="off" maxlength="2048" placeholder="https://example.com" aria-label="Адрес главной страницы">
-              <button class="btn primary" data-act="home-apply">Сохранить</button>
-              <button class="btn" data-act="home-clear" hidden>Вернуть Axiom</button>
+              <input id="homeUrl" type="text" spellcheck="false" autocomplete="off" maxlength="2048" placeholder="https://example.com" aria-label="${uiText('Адрес главной страницы')}">
+              <button class="btn primary" data-act="home-apply">${uiText('Сохранить')}</button>
+              <button class="btn" data-act="home-clear" hidden>${uiText('Вернуть Axiom')}</button>
             </div>
           </div>
         </div>
-        <h4>Страница Axiom</h4><div class="card">
-          ${row('Часы', '', toggle('data-key', 'homeClock'))}
-          ${row('Дата', '', toggle('data-key', 'homeDate'))}
-          ${row('Строка поиска', 'Без неё текст сразу попадёт в адресную строку', toggle('data-key', 'homeSearch'))}
-          ${row('Помощник и история', 'Кнопки в верхних углах', toggle('data-key', 'homeLinks'))}
-          ${row('Плитки сайтов', 'Закреплённые сайты сохранятся, даже если скрыть плитки', toggle('data-key', 'homeTiles'))}
-          ${row('Размер плиток', '', '<select aria-label="Размер плиток" data-key="homeSize"><option value="small">Мелкие</option><option value="normal">Обычные</option><option value="large">Крупные</option></select>', 'data-show="homeTiles=true"')}
-          ${row('Часто посещаемые сайты', 'Показывать сайты из истории после закреплённых', toggle('data-bkey', 'newtab_frequent'), 'data-show="homeTiles=true" data-kw="новая вкладка плитки частые посещаемые история закреплённые закрепить свои сайты экспресс-панель ярлыки speed dial"')}
-          ${row('Фон страницы', 'Картинка с компьютера, цвет или градиент', '<button class="btn" data-sec="look">Внешний вид</button>')}
+        <h4>${uiText('Страница Axiom')}</h4><div class="card">
+          ${row(uiText('Часы'), '', toggle('data-key', 'homeClock'))}
+          ${row(uiText('Дата'), '', toggle('data-key', 'homeDate'))}
+          ${row(uiText('Строка поиска'), uiText('Без неё текст сразу попадёт в адресную строку'), toggle('data-key', 'homeSearch'))}
+          ${row(uiText('Помощник и история'), uiText('Кнопки в верхних углах'), toggle('data-key', 'homeLinks'))}
+          ${row(uiText('Плитки сайтов'), uiText('Закреплённые сайты сохранятся, даже если скрыть плитки'), toggle('data-key', 'homeTiles'))}
+          ${row(uiText('Размер плиток'), '', `<select aria-label="${uiText('Размер плиток')}" data-key="homeSize"><option value="small">${uiText('Мелкие')}</option><option value="normal">${uiText('Обычные')}</option><option value="large">${uiText('Крупные')}</option></select>`, 'data-show="homeTiles=true"')}
+          ${row(uiText('Часто посещаемые сайты'), uiText('Показывать сайты из истории после закреплённых'), toggle('data-bkey', 'newtab_frequent'), 'data-show="homeTiles=true" data-kw="новая вкладка плитки частые посещаемые история закреплённые закрепить свои сайты экспресс-панель ярлыки speed dial"')}
+          ${row(uiText('Фон страницы'), uiText('Картинка с компьютера, цвет или градиент'), `<button class="btn" data-sec="look">${uiText('Внешний вид')}</button>`)}
         </div>`,
       search: `
         <div class="card">
-          <div class="srow col" data-kw="поисковик поисковая система поиск по умолчанию google yandex brave"><span class="sl"><b>Поисковая система</b><small id="seNote"></small></span>${engineChips()}</div>
-          <div class="srow" id="seCustomRow" data-kw="свой адрес поиска шаблон %s"><span class="inline"><input type="text" id="seCustomIn" placeholder="https://example.com/search?q=%s" spellcheck="false"><button class="btn primary" data-act="search-custom">Применить</button></span></div>
-          ${row('Двойной поиск', 'Запрос уходит в <span class="se-name">DuckDuckGo</span> и сразу в AI Mode — и из адресной строки, и из поиска на странице', toggle('data-bkey', 'double_search'))}
-          ${row('Подсказки поисковой системы', 'Набрали «пр» — под строкой «привет», «прогноз погоды»… Для этого набранное уходит в <span class="se-name">DuckDuckGo</span> ещё до Enter. Адреса сайтов не отправляются. Свои прошлые запросы из истории подсказываются и без этого', toggle('data-bkey', 'search_suggest'), 'data-kw="подсказки автодополнение предложения запросы дополнение популярные"')}
+          <div class="srow col" data-kw="поисковик поисковая система поиск по умолчанию google yandex brave"><span class="sl"><b>${uiText('Поисковая система')}</b><small id="seNote"></small></span>${engineChips()}</div>
+          <div class="srow" id="seCustomRow" data-kw="свой адрес поиска шаблон %s"><span class="inline"><input type="text" id="seCustomIn" placeholder="https://example.com/search?q=%s" spellcheck="false"><button class="btn primary" data-act="search-custom">${uiText('Применить')}</button></span></div>
+          ${row(uiText('Двойной поиск'), `${uiText('Запрос уходит в')} <span class="se-name">DuckDuckGo</span> ${uiText('и сразу в AI Mode — и из адресной строки, и из поиска на странице')}`, toggle('data-bkey', 'double_search'))}
+          ${row(uiText('Подсказки поисковой системы'), `${uiText('Набрали «пр» — под строкой «привет», «прогноз погоды»… Для этого набранное уходит в')} <span class="se-name">DuckDuckGo</span> ${uiText('ещё до Enter. Адреса сайтов не отправляются. Свои прошлые запросы из истории подсказываются и без этого')}`, toggle('data-bkey', 'search_suggest'), 'data-kw="подсказки автодополнение предложения запросы дополнение популярные"')}
         </div>
-        <h4>Панель ИИ</h4><div class="card">
-          ${row('Ширина панели', 'Или потяните за край панели', `${range('min="280" max="900" step="10" data-key="aiWidth"')}<output data-out="aiWidth"></output>`)}
-          ${row('Новый разговор при каждом открытии', 'Закрыли панель — в следующий раз AI Mode начнёт с чистого листа. Выключите, чтобы панель помнила прежний разговор', toggle('data-bkey', 'ai_new_chat'), 'data-kw="разговор чат контекст история очищать сбрасывать новый"')}
-          ${row('Шапка Google', 'Значки Google над ответом — «Войти», история и новый разговор — и вкладки «Режим ИИ», «Все», «Картинки». Включите, чтобы войти в аккаунт Google в панели', toggle('data-bkey', 'ai_google_header'), 'data-kw="шапка google войти вход аккаунт значки вкладки картинки история верх"')}
+        <h4>${uiText('Панель ИИ')}</h4><div class="card">
+          ${row(uiText('Ширина панели'), uiText('Или потяните за край панели'), `${range('min="280" max="900" step="10" data-key="aiWidth"')}<output data-out="aiWidth"></output>`)}
+          ${row(uiText('Новый разговор при каждом открытии'), uiText('Закрыли панель — в следующий раз AI Mode начнёт с чистого листа. Выключите, чтобы панель помнила прежний разговор'), toggle('data-bkey', 'ai_new_chat'), 'data-kw="разговор чат контекст история очищать сбрасывать новый"')}
+          ${row(uiText('Шапка Google'), uiText('Значки Google над ответом — «Войти», история и новый разговор — и вкладки «Режим ИИ», «Все», «Картинки». Включите, чтобы войти в аккаунт Google в панели'), toggle('data-bkey', 'ai_google_header'), 'data-kw="шапка google войти вход аккаунт значки вкладки картинки история верх"')}
         </div>
-        <div class="note">${icon('sparkles')}<span>В панели одна строка: просьбы к браузеру («открой…», «закрой вкладки…», «сделай тёмную тему») выполняет помощник, а вопросы уходят в AI Mode и продолжают начатый разговор — своё поле Google в панели спрятано. Ссылки из ответа, обычная выдача Google и другие сайты открываются в новой вкладке.</span></div>
-        <h4>Помощник</h4><div class="card">
-          ${row('ИИ в помощнике', 'Помощник понимает просьбы обычными словами и делает сам: открывает сайты, переключает и закрывает вкладки, меняет настройки. Для этого вопрос и несколько подходящих настроек — а когда нужно, названия и сайты вкладок этого окна — уходят модели Groq или Cloudflare через сервер помощника. Адреса страниц, история и содержимое страниц не отправляются. Вопросы не про браузер — «что такое…», «погода в…» — на сервер помощника не уходят: их сразу получает Google AI Mode. Выключено — помощник отвечает сам, без сети, и только про настройки', toggle('data-bkey', 'helper_ai'), 'data-kw="ии помощник агент нейросеть groq cloudflare чат управлять браузером"')}
+        <div class="note">${icon('sparkles')}<span>${uiText('В панели одна строка: просьбы к браузеру («открой…», «закрой вкладки…», «сделай тёмную тему») выполняет помощник, а вопросы уходят в AI Mode и продолжают начатый разговор — своё поле Google в панели спрятано. Ссылки из ответа, обычная выдача Google и другие сайты открываются в новой вкладке.')}</span></div>
+        <h4>${uiText('Помощник')}</h4><div class="card">
+          ${row(uiText('ИИ в помощнике'), uiText('Помощник понимает просьбы обычными словами и делает сам: открывает сайты, переключает и закрывает вкладки, меняет настройки. Для этого вопрос и несколько подходящих настроек — а когда нужно, названия и сайты вкладок этого окна — уходят модели Groq или Cloudflare через сервер помощника. Адреса страниц, история и содержимое страниц не отправляются. Вопросы не про браузер — «что такое…», «погода в…» — на сервер помощника не уходят: их сразу получает Google AI Mode. Выключено — помощник отвечает сам, без сети, и только про настройки'), toggle('data-bkey', 'helper_ai'), 'data-kw="ии помощник агент нейросеть groq cloudflare чат управлять браузером"')}
         </div>`,
       translate: ax.translate.sectionHtml(),
       passwords: ax.passwords.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
       extensions: `
-        <div class="card" id="extUnavailable" hidden><div class="srow">Магазин расширений доступен в Axiom для Windows.</div></div>
+        <div class="card" id="extUnavailable" hidden><div class="srow">${uiText('Магазин расширений доступен в Axiom для Windows.')}</div></div>
         <div id="extWindows" hidden>
           <div class="ext-nav">
-            <button type="button" class="btn primary" data-act="extension-store">${icon('puzzle')} Открыть Chrome Web Store</button>
-            <button type="button" class="btn" data-act="extension-store-firefox">${icon('puzzle')} Открыть магазин Firefox</button>
+            <button type="button" class="btn primary" data-act="extension-store">${icon('puzzle')} ${uiText('Открыть Chrome Web Store')}</button>
+            <button type="button" class="btn" data-act="extension-store-firefox">${icon('puzzle')} ${uiText('Открыть магазин Firefox')}</button>
           </div>
           <div class="ext-status" id="extStatus" role="status" hidden></div>
           <div id="extInstalled">
             <div class="card" id="extItems"></div>
             <details class="ext-dev">
-              <summary>Для разработчиков</summary>
+              <summary>${uiText('Для разработчиков')}</summary>
               <div class="card">
-                <div class="srow col"><label class="sl" for="extFolder"><b>Распакованное расширение</b><small>Укажите путь к папке с manifest.json.</small></label>
-                  <input id="extFolder" type="text" maxlength="4096" placeholder="Путь к папке" spellcheck="false">
-                  <button type="button" class="btn" data-act="extension-load">Загрузить из папки</button>
+                <div class="srow col"><label class="sl" for="extFolder"><b>${uiText('Распакованное расширение')}</b><small>${uiText('Укажите путь к папке с manifest.json.')}</small></label>
+                  <input id="extFolder" type="text" maxlength="4096" placeholder="${uiText('Путь к папке')}" spellcheck="false">
+                  <button type="button" class="btn" data-act="extension-load">${uiText('Загрузить из папки')}</button>
                 </div>
               </div>
             </details>
@@ -404,107 +409,107 @@ function createPanels(ax) {
         </div>`,
       proxy: `
         <div class="card">
-          <div class="srow col" data-kw="прокси proxy warp варп vpn впн socks socks5 usque masque cloudflare обход блокировок свой"><span class="sl"><b>Через что</b><small id="pxNote"></small></span>
-            <span class="seg" id="pxSeg"><button data-px="warp">WARP от Cloudflare</button><button data-px="custom">Свой прокси</button></span></div>
-          <label class="srow" data-kw="включить выключить warp варп прокси proxy vpn впн cloudflare щит"><span class="sl"><b id="pxSwitchName">Включить WARP</b><small id="pxStatus" role="status"></small></span><input type="checkbox" class="tg" id="pxSwitch"></label>
-          <div class="srow" id="warpKeepRow" hidden data-kw="щит кнопка прокси warp убрать спрятать панель"><span class="sl"><b>Щит на панели</b><small>WARP выключили щитом, и щит остался, чтобы им же включить WARP снова</small></span><span class="sc"><button class="btn" data-act="warp-unkeep">Убрать щит</button></span></div>
+          <div class="srow col" data-kw="прокси proxy warp варп vpn впн socks socks5 usque masque cloudflare обход блокировок свой"><span class="sl"><b>${uiText('Через что')}</b><small id="pxNote"></small></span>
+            <span class="seg" id="pxSeg"><button data-px="warp">${uiText('WARP от Cloudflare')}</button><button data-px="custom">${uiText('Свой прокси')}</button></span></div>
+          <label class="srow" data-kw="включить выключить warp варп прокси proxy vpn впн cloudflare щит"><span class="sl"><b id="pxSwitchName">${uiText('Включить WARP')}</b><small id="pxStatus" role="status"></small></span><input type="checkbox" class="tg" id="pxSwitch"></label>
+          <div class="srow" id="warpKeepRow" hidden data-kw="щит кнопка прокси warp убрать спрятать панель"><span class="sl"><b>${uiText('Щит на панели')}</b><small>${uiText('WARP выключили щитом, и щит остался, чтобы им же включить WARP снова')}</small></span><span class="sc"><button class="btn" data-act="warp-unkeep">${uiText('Убрать щит')}</button></span></div>
           <div class="srow col" id="warpInstall" hidden>
-            <span class="sl"><small>Нажимая «Установить и включить», вы принимаете <button class="netc-a" data-act="warp-terms">условия Cloudflare</button> и <button class="netc-a" data-act="warp-privacy">политику конфиденциальности</button>.</small></span>
-            <button class="btn primary" data-act="warp-install">Установить и включить</button>
+            <span class="sl"><small>${uiText('Нажимая «Установить и включить», вы принимаете')} <button class="netc-a" data-act="warp-terms">${uiText('условия Cloudflare')}</button> ${uiText('и')} <button class="netc-a" data-act="warp-privacy">${uiText('политику конфиденциальности')}</button>.</small></span>
+            <button class="btn primary" data-act="warp-install">${uiText('Установить и включить')}</button>
           </div>
-          <div class="srow" id="warpCancel" hidden><button class="btn" data-act="warp-cancel">Отменить установку</button></div>
-          <div class="srow col" id="pxCustomRow" data-kw="свой прокси адрес socks5 http usque 18080"><span class="sl"><b>Адрес своего прокси</b><small>SOCKS5 или HTTP без логина и пароля. Например, свой usque: <code>usque socks -b 127.0.0.1 -p 18080</code></small></span>
-            <span class="inline"><input type="text" id="pxIn" placeholder="socks5://127.0.0.1:18080" spellcheck="false" maxlength="512"><button class="btn primary" data-act="px-apply">Применить</button></span></div>
-          ${row('IPv6 через WARP', 'Включите, если нужен сайт, доступный только по IPv6.', toggle('data-bkey', 'warp_ipv6'), 'id="warpV6Row" data-kw="ipv6 warp варп"')}
+          <div class="srow" id="warpCancel" hidden><button class="btn" data-act="warp-cancel">${uiText('Отменить установку')}</button></div>
+          <div class="srow col" id="pxCustomRow" data-kw="свой прокси адрес socks5 http usque 18080"><span class="sl"><b>${uiText('Адрес своего прокси')}</b><small>${uiText('SOCKS5 или HTTP без логина и пароля. Например, свой usque:')} <code>usque socks -b 127.0.0.1 -p 18080</code></small></span>
+            <span class="inline"><input type="text" id="pxIn" placeholder="socks5://127.0.0.1:18080" spellcheck="false" maxlength="512"><button class="btn primary" data-act="px-apply">${uiText('Применить')}</button></span></div>
+          ${row(uiText('IPv6 через WARP'), uiText('Включите, если нужен сайт, доступный только по IPv6.'), toggle('data-bkey', 'warp_ipv6'), 'id="warpV6Row" data-kw="ipv6 warp варп"')}
         </div>
-        <h4>Сайты напрямую</h4><div class="card">
-          ${row('Не пускать через прокси', 'Эти сайты и их поддомены пойдут напрямую — полезно для российских сайтов, которые не работают через VPN. Сайт увидит ваш IP, а DNS спросит системный резолвер.', '', 'data-kw="исключения blacklist whitelist напрямую без прокси vpn russian сайты домены"')}
-          <div class="srow" data-kw="добавить сайт напрямую домен"><span class="inline"><input type="text" id="pxBypassIn" placeholder="yandex.ru" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="px-bypass-add">Добавить</button></span></div>
+        <h4>${uiText('Сайты напрямую')}</h4><div class="card">
+          ${row(uiText('Не пускать через прокси'), uiText('Эти сайты и их поддомены пойдут напрямую — полезно для российских сайтов, которые не работают через VPN. Сайт увидит ваш IP, а DNS спросит системный резолвер.'), '', 'data-kw="исключения blacklist whitelist напрямую без прокси vpn russian сайты домены"')}
+          <div class="srow" data-kw="добавить сайт напрямую домен"><span class="inline"><input type="text" id="pxBypassIn" placeholder="yandex.ru" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="px-bypass-add">${uiText('Добавить')}</button></span></div>
           <div class="ns-list" id="pxBypassList"></div>
         </div>
-        <div class="note">${icon('net')}<span>Прокси включается и выключается здесь или щитом на панели. Выключили WARP щитом — щит остаётся на месте, выключили здесь — щит прячется. Правый клик по щиту показывает состояние подключения. Через прокси идут вкладки и панель ИИ, а остальные программы на компьютере — напрямую, как и локальная сеть (роутер, localhost). Свой прокси в первый раз подключится после перезапуска Axiom — он произойдёт сам.</span></div>`,
+        <div class="note">${icon('net')}<span>${uiText('Прокси включается и выключается здесь или щитом на панели. Выключили WARP щитом — щит остаётся на месте, выключили здесь — щит прячется. Правый клик по щиту показывает состояние подключения. Через прокси идут вкладки и панель ИИ, а остальные программы на компьютере — напрямую, как и локальная сеть (роутер, localhost). Свой прокси в первый раз подключится после перезапуска Axiom — он произойдёт сам.')}</span></div>`,
       memory: `
         <div class="card">
-          ${row('Диспетчер задач', 'Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Там же — усыпить тяжёлую вкладку. Сколько занимает вкладка, видно и при наведении на неё', '<button class="btn" data-act="tasks">Открыть · Shift+Esc</button>', 'data-kw="диспетчер задач память оперативка процессор нагрузка мегабайты тормозит жрёт shift esc"')}
+          ${row(uiText('Диспетчер задач'), uiText('Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Там же — усыпить тяжёлую вкладку. Сколько занимает вкладка, видно и при наведении на неё'), `<button class="btn" data-act="tasks">${uiText('Открыть · Shift+Esc')}</button>`, 'data-kw="диспетчер задач память оперативка процессор нагрузка мегабайты тормозит жрёт shift esc"')}
         </div>
         <div class="card">
-          ${row('Фоновых вкладок в памяти', '<span id="liveOut"></span>', range(`min="1" max="${LIVE_MAX + 1}" step="1" data-bkey="live_tabs"`), 'data-kw="живые вкладки лимит без ограничения сколько"')}
-          ${row('Усыплять вкладки', '<span id="sleepOut"></span>', range('min="0" max="120" step="5" data-bkey="sleep_minutes"'), 'data-kw="сон спящие таймер минуты"')}
+          ${row(uiText('Фоновых вкладок в памяти'), '<span id="liveOut"></span>', range(`min="1" max="${LIVE_MAX + 1}" step="1" data-bkey="live_tabs"`), 'data-kw="живые вкладки лимит без ограничения сколько"')}
+          ${row(uiText('Усыплять вкладки'), '<span id="sleepOut"></span>', range('min="0" max="120" step="5" data-bkey="sleep_minutes"'), 'data-kw="сон спящие таймер минуты"')}
         </div>
-        <h4>Сайты без сна</h4><div class="card">
-          ${row('Не усыплять на сайтах', 'Их вкладки не засыпают, как отмеченные кружкой. youtube.com — это и www.youtube.com, и m.youtube.com', '', 'data-kw="не усыплять никогда всегда сайты домены список исключения сон"')}
-          <div class="srow" data-kw="не усыплять сайт добавить домен"><span class="inline"><input type="text" id="nsIn" placeholder="youtube.com" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="ns-add">Добавить</button></span></div>
+        <h4>${uiText('Сайты без сна')}</h4><div class="card">
+          ${row(uiText('Не усыплять на сайтах'), uiText('Их вкладки не засыпают, как отмеченные кружкой. youtube.com — это и www.youtube.com, и m.youtube.com'), '', 'data-kw="не усыплять никогда всегда сайты домены список исключения сон"')}
+          <div class="srow" data-kw="не усыплять сайт добавить домен"><span class="inline"><input type="text" id="nsIn" placeholder="youtube.com" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="ns-add">${uiText('Добавить')}</button></span></div>
           <div class="ns-list" id="nsList"></div>
         </div>
-        <div class="note">${icon('moon')}<span>Спящая вкладка полностью выгружается из памяти — остаются адрес, заголовок и место прокрутки. Не засыпают вкладки, где играет звук или остался недописанный текст, те, что вы отметили кружкой в адресной строке, и вкладки сайтов из списка выше. Фоновые вкладки сразу переходят в экономный режим.</span></div>`,
+        <div class="note">${icon('moon')}<span>${uiText('Спящая вкладка полностью выгружается из памяти — остаются адрес, заголовок и место прокрутки. Не засыпают вкладки, где играет звук или остался недописанный текст, те, что вы отметили кружкой в адресной строке, и вкладки сайтов из списка выше. Фоновые вкладки сразу переходят в экономный режим.')}</span></div>`,
       data: `
         <div class="card imp-card">
           <div class="imp-head"><div class="hero-ic">${icon('download')}</div>
-            <div class="hero-t"><b>Перенести из другого браузера</b><small>Закладки и история последнего профиля. Браузер можно не закрывать.</small></div></div>
+            <div class="hero-t"><b>${uiText('Перенести из другого браузера')}</b><small>${uiText('Закладки и история последнего профиля. Браузер можно не закрывать.')}</small></div></div>
           <div id="impList"></div></div>
         <div class="card">
-          ${row('История', 'Все страницы, которые вы открывали, с поиском и удалением. Из неё берутся подсказки адресной строки и плитки новой вкладки<span id="histExt"></span>', '<button class="btn" data-act="history">Открыть историю</button>', 'data-kw="история посещений журнал удалить очистить ctrl+h"')}
-          ${row('Загрузки', 'Все скачанные файлы с поиском: открыть, показать в папке, скачать заново, убрать из списка или удалить в корзину', '<button class="btn" data-act="downloads">Открыть загрузки</button>', 'data-kw="загрузки скачанные файлы скачивания download корзина удалить ctrl+j"')}
-          <div class="srow" id="dlDirRow" data-kw="папка загрузок куда сохранять скачивать скачивание загрузки путь download folder сменить изменить"><span class="sl"><b>Папка загрузок</b><small id="dlDirNote"></small></span><span class="sc"><button class="btn ghost" data-act="dl-dir-reset" id="dlDirReset" hidden>Как в системе</button><button class="btn" data-act="dl-dir">Изменить…</button></span></div>
-          ${row('Убирать метки слежки из ссылок', 'utm_*, fbclid, gclid, yclid и другие: сайт не узнает, откуда вы пришли. Формы и кнопку «Назад» это не трогает.', toggle('data-bkey', 'strip_tracking'), 'data-kw="utm приватность трекинг метки слежка"')}
+          ${row(uiText('История'), `${uiText('Все страницы, которые вы открывали, с поиском и удалением. Из неё берутся подсказки адресной строки и плитки новой вкладки')}<span id="histExt"></span>`, `<button class="btn" data-act="history">${uiText('Открыть историю')}</button>`, 'data-kw="история посещений журнал удалить очистить ctrl+h"')}
+          ${row(uiText('Загрузки'), uiText('Все скачанные файлы с поиском: открыть, показать в папке, скачать заново, убрать из списка или удалить в корзину'), `<button class="btn" data-act="downloads">${uiText('Открыть загрузки')}</button>`, 'data-kw="загрузки скачанные файлы скачивания download корзина удалить ctrl+j"')}
+          <div class="srow" id="dlDirRow" data-kw="папка загрузок куда сохранять скачивать скачивание загрузки путь download folder сменить изменить"><span class="sl"><b>${uiText('Папка загрузок')}</b><small id="dlDirNote"></small></span><span class="sc"><button class="btn ghost" data-act="dl-dir-reset" id="dlDirReset" hidden>${uiText('Как в системе')}</button><button class="btn" data-act="dl-dir">${uiText('Изменить…')}</button></span></div>
+          ${row(uiText('Убирать метки слежки из ссылок'), uiText('utm_*, fbclid, gclid, yclid и другие: сайт не узнает, откуда вы пришли. Формы и кнопку «Назад» это не трогает.'), toggle('data-bkey', 'strip_tracking'), 'data-kw="utm приватность трекинг метки слежка"')}
         </div>
-        <h4>Подмена для сайтов</h4><div class="card">
+        <h4>${uiText('Подмена для сайтов')}</h4><div class="card">
           <div class="srow col" data-kw="user agent юзер агент useragent ua браузер подмена маскировка мобильная версия"><span class="sl"><b>User-Agent</b><small id="uaNote"></small></span>${pickChips(AGENTS, 'data-ua', 'User-Agent')}<code class="ua-str" id="uaStr"></code></div>
-          <div class="srow" id="uaCustomRow" data-kw="свой user agent строка"><span class="inline"><input type="text" id="uaCustomIn" placeholder="Mozilla/5.0 (…)" spellcheck="false" maxlength="512"><button class="btn primary" data-act="ua-custom">Применить</button></span></div>
+          <div class="srow" id="uaCustomRow" data-kw="свой user agent строка"><span class="inline"><input type="text" id="uaCustomIn" placeholder="Mozilla/5.0 (…)" spellcheck="false" maxlength="512"><button class="btn primary" data-act="ua-custom">${uiText('Применить')}</button></span></div>
           <div class="srow col" id="refRow" data-kw="referer реферер referrer рефер откуда пришли подмена ссылка картинки хотлинк"><span class="sl"><b>Referer</b><small id="refNote"></small></span>${pickChips(REFERERS, 'data-ref', 'Referer')}</div>
-          <div class="srow" id="refCustomRow" data-kw="свой referer адрес"><span class="inline"><input type="text" id="refCustomIn" placeholder="https://www.google.com/" spellcheck="false"><button class="btn primary" data-act="ref-custom">Применить</button></span></div>
+          <div class="srow" id="refCustomRow" data-kw="свой referer адрес"><span class="inline"><input type="text" id="refCustomIn" placeholder="https://www.google.com/" spellcheck="false"><button class="btn primary" data-act="ref-custom">${uiText('Применить')}</button></span></div>
         </div>
         <div class="note">${icon('globe')}<span id="idNote"></span></div>
-        <div class="note">${icon('lock')}<span>Пароли и входы на сайты не переносятся: браузеры шифруют их так, что прочитать их может только сам браузер. Войдите на нужные сайты один раз — Axiom предложит сохранить пароль.</span></div>`,
+        <div class="note">${icon('lock')}<span>${uiText('Пароли и входы на сайты не переносятся: браузеры шифруют их так, что прочитать их может только сам браузер. Войдите на нужные сайты один раз — Axiom предложит сохранить пароль.')}</span></div>`,
       system: `
-        <h4>Запуск</h4><div class="card">
-          ${row('Восстанавливать вкладки', 'Открывать вкладки, которые были при закрытии. Выключите — Axiom начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Axiom и аварийного закрытия вкладки вернутся всегда', toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
-          ${row('Открывать развёрнутым', 'Окно Axiom при запуске — на весь экран, как бы его ни закрыли', toggle('data-bkey', 'start_maximized'), 'data-kw="развёрнутым развернуть на весь экран полноэкранный максимизировать окно при запуске размер окна"')}
+        <h4>${uiText('Запуск')}</h4><div class="card">
+          ${row(uiText('Восстанавливать вкладки'), uiText('Открывать вкладки, которые были при закрытии. Выключите — Axiom начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Axiom и аварийного закрытия вкладки вернутся всегда'), toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
+          ${row(uiText('Открывать развёрнутым'), uiText('Окно Axiom при запуске — на весь экран, как бы его ни закрыли'), toggle('data-bkey', 'start_maximized'), 'data-kw="развёрнутым развернуть на весь экран полноэкранный максимизировать окно при запуске размер окна"')}
         </div>
         <div class="card">
-          <div class="srow" id="instRow"><span class="sl"><b>Установка</b><small id="instNote"></small></span><span class="sc"><button class="btn primary" data-act="install" id="instBtn">Установить</button></span></div>
-          <div class="srow"><span class="sl"><b>Браузер по умолчанию</b><small id="defNote"></small></span><span class="sc"><button class="btn" data-act="default" id="defBtn">Открыть параметры</button></span></div>
-          ${row('Отрисовка страниц', 'Если страницы мигают, когда двигаете окно, или Axiom закрывается сам (чаще на NVIDIA). «Без DMA-BUF» и «Без ускорения» — крайние меры: страницы рисует процессор, и на видео (например, YouTube) Axiom может вылетать. После трёх вылетов подряд вернётся «Авто». Применится после перезапуска Axiom', '<select data-bkey="gpu"><option value="auto">Авто</option><option value="no_dmabuf">Без DMA-BUF (может вылетать на видео)</option><option value="no_compositing">Без ускорения (может вылетать на видео)</option><option value="off">Ничего не менять</option></select>', 'id="gpuRow" hidden data-kw="nvidia мигание видеокарта wayland hyprland dmabuf видео вылет краш youtube"')}
-          ${row('Интерфейс без видеокарты', 'Панель, вкладки и островок рисует процессор: Axiom занимает меньше оперативной памяти. Страницы по-прежнему рисует видеокарта. Анимации интерфейса могут стать менее плавными. Применится после перезапуска Axiom', toggle('data-bkey', 'ui_cpu'), 'id="uiCpuRow" hidden data-kw="память оперативка озу ram видеокарта gpu ускорение интерфейс"')}
+          <div class="srow" id="instRow"><span class="sl"><b>${uiText('Установка')}</b><small id="instNote"></small></span><span class="sc"><button class="btn primary" data-act="install" id="instBtn">${uiText('Установить')}</button></span></div>
+          <div class="srow"><span class="sl"><b>${uiText('Браузер по умолчанию')}</b><small id="defNote"></small></span><span class="sc"><button class="btn" data-act="default" id="defBtn">${uiText('Открыть параметры')}</button></span></div>
+          ${row(uiText('Отрисовка страниц'), uiText('Если страницы мигают, когда двигаете окно, или Axiom закрывается сам (чаще на NVIDIA). «Без DMA-BUF» и «Без ускорения» — крайние меры: страницы рисует процессор, и на видео (например, YouTube) Axiom может вылетать. После трёх вылетов подряд вернётся «Авто». Применится после перезапуска Axiom'), `<select data-bkey="gpu"><option value="auto">${uiText('Авто')}</option><option value="no_dmabuf">${uiText('Без DMA-BUF (может вылетать на видео)')}</option><option value="no_compositing">${uiText('Без ускорения (может вылетать на видео)')}</option><option value="off">${uiText('Ничего не менять')}</option></select>`, 'id="gpuRow" hidden data-kw="nvidia мигание видеокарта wayland hyprland dmabuf видео вылет краш youtube"')}
+          ${row(uiText('Интерфейс без видеокарты'), uiText('Панель, вкладки и островок рисует процессор: Axiom занимает меньше оперативной памяти. Страницы по-прежнему рисует видеокарта. Анимации интерфейса могут стать менее плавными. Применится после перезапуска Axiom'), toggle('data-bkey', 'ui_cpu'), 'id="uiCpuRow" hidden data-kw="память оперативка озу ram видеокарта gpu ускорение интерфейс"')}
         </div>
         <div class="card">
-          <div class="srow" id="updRow"><span class="sl"><b>Обновления</b><small id="updNote"></small></span><span class="sc"><button class="btn ghost" data-act="notes" id="notesSet">Что нового</button><button class="btn" data-act="update" id="updSet">Проверить</button></span></div>
-          ${row('Проверять автоматически', 'Раз в несколько часов Axiom узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
-          ${row('Бета-версии', 'Открытый бета-тест без заявки. В ранних сборках возможны ошибки. Выключите, чтобы получать только следующие стабильные версии.', toggle('data-bkey', 'beta'), 'id="betaRow" hidden data-kw="бета тест beta ранние сборки"')}
+          <div class="srow" id="updRow"><span class="sl"><b>${uiText('Обновления')}</b><small id="updNote"></small></span><span class="sc"><button class="btn ghost" data-act="notes" id="notesSet">${uiText('Что нового')}</button><button class="btn" data-act="update" id="updSet">${uiText('Проверить')}</button></span></div>
+          ${row(uiText('Проверять автоматически'), uiText('Раз в несколько часов Axiom узнаёт у GitHub номер последней версии'), toggle('data-bkey', 'check_updates'))}
+          ${row(uiText('Бета-версии'), uiText('Открытый бета-тест без заявки. В ранних сборках возможны ошибки. Выключите, чтобы получать только следующие стабильные версии.'), toggle('data-bkey', 'beta'), 'id="betaRow" hidden data-kw="бета тест beta ранние сборки"')}
         </div>
         <div class="card">
-          ${row('Статистика использования', 'Раз в час Axiom сообщает разработчику номер версии, систему и запускали ли его сегодня, на этой неделе, в этом месяце. Без адресов, истории и номера браузера — по этим данным не узнать, кто вы', toggle('data-bkey', 'usage_stats'), 'data-kw="статистика телеметрия пинг счётчик приватность конфиденциальность данные"')}
-          ${row('Что отправляет Axiom', 'Всё, что браузер отправляет сам, куда и как это выключить', '<button class="btn" data-act="privacy">Политика конфиденциальности</button>', 'data-kw="приватность конфиденциальность политика данные privacy телеметрия"')}
-          ${row('Отправлять отчёты об ошибках', 'Автоматически отправлять разработчику отчёт, если Axiom вылетит. Без адресов страниц и личных данных.', toggle('data-bkey', 'crash_reports'), 'data-kw="отчёт ошибка вылет краш crash баг падение"')}
-          <div class="srow" data-kw="баг ошибка отчёт проблема жалоба не работает ответ разработчика сообщения скриншот снимок экрана фото видео файл"><span class="sl"><b>Сообщить о проблеме</b><small>Что-то сломалось или ведёт себя странно — расскажите, это уйдёт разработчику</small></span><span class="sc"><button class="btn" data-act="bug-open" id="bugOpen">Сообщить о проблеме</button></span></div>
+          ${row(uiText('Статистика использования'), uiText('Раз в час Axiom сообщает разработчику номер версии, систему и запускали ли его сегодня, на этой неделе, в этом месяце. Без адресов, истории и номера браузера — по этим данным не узнать, кто вы'), toggle('data-bkey', 'usage_stats'), 'data-kw="статистика телеметрия пинг счётчик приватность конфиденциальность данные"')}
+          ${row(uiText('Что отправляет Axiom'), uiText('Всё, что браузер отправляет сам, куда и как это выключить'), `<button class="btn" data-act="privacy">${uiText('Политика конфиденциальности')}</button>`, 'data-kw="приватность конфиденциальность политика данные privacy телеметрия"')}
+          ${row(uiText('Отправлять отчёты об ошибках'), uiText('Автоматически отправлять разработчику отчёт, если Axiom вылетит. Без адресов страниц и личных данных.'), toggle('data-bkey', 'crash_reports'), 'data-kw="отчёт ошибка вылет краш crash баг падение"')}
+          <div class="srow" data-kw="баг ошибка отчёт проблема жалоба не работает ответ разработчика сообщения скриншот снимок экрана фото видео файл"><span class="sl"><b>${uiText('Сообщить о проблеме')}</b><small>${uiText('Что-то сломалось или ведёт себя странно — расскажите, это уйдёт разработчику')}</small></span><span class="sc"><button class="btn" data-act="bug-open" id="bugOpen">${uiText('Сообщить о проблеме')}</button></span></div>
           <div class="bug-box" id="bugBox" hidden>
-            <textarea id="bugText" maxlength="4000" placeholder="Что не работает?"></textarea>
+            <textarea id="bugText" maxlength="4000" placeholder="${uiText('Что не работает?')}"></textarea>
             <div class="bug-files" id="bugFiles" hidden></div>
-            <div class="bug-attach"><button class="btn" data-act="bug-attach">${icon('clip')}Приложить файлы</button><small id="bugFilesNote">Снимки экрана, фото, видео, текст — до ${BUG_MAX_FILES} файлов и ${BUG_MAX_MB} МБ. Можно перетащить сюда или вставить снимок через Ctrl+V</small></div>
+            <div class="bug-attach"><button class="btn" data-act="bug-attach">${icon('clip')}${uiText('Приложить файлы')}</button><small id="bugFilesNote">${uiText('Снимки экрана, фото, видео, текст — до')} ${BUG_MAX_FILES} ${uiText('файлов и')} ${BUG_MAX_MB} ${uiText('МБ. Можно перетащить сюда или вставить снимок через Ctrl+V')}</small></div>
             <input type="file" id="bugPick" multiple hidden accept="${BUG_ACCEPT}">
-            <label class="bug-log"><input type="checkbox" class="tg" id="bugLog" checked><span class="sl"><b>Приложить журнал</b><small id="bugLogNote">Последние записи Axiom о его работе</small></span></label>
-            <div class="btns"><button class="btn primary" data-act="bug-send" id="bugSend">Отправить</button><button class="btn ghost" data-act="bug-cancel">Отмена</button><small class="bug-hint">Если разработчик ответит, ответ появится здесь же, в Axiom</small></div>
+            <label class="bug-log"><input type="checkbox" class="tg" id="bugLog" checked><span class="sl"><b>${uiText('Приложить журнал')}</b><small id="bugLogNote">${uiText('Последние записи Axiom о его работе')}</small></span></label>
+            <div class="btns"><button class="btn primary" data-act="bug-send" id="bugSend">${uiText('Отправить')}</button><button class="btn ghost" data-act="bug-cancel">${uiText('Отмена')}</button><small class="bug-hint">${uiText('Если разработчик ответит, ответ появится здесь же, в Axiom')}</small></div>
           </div>
           <div class="msgs" id="msgList" hidden></div>
         </div>
         <div class="note">${icon('monitor')}<span id="sysNote"></span></div>
-        <div class="about" data-kw="поддержать автора донат донейшен donationalerts помочь деньги спасибо задонатить"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>Axiom</b><small id="verNote"></small></span><button class="btn donate" data-act="donate" title="Axiom бесплатный. Нравится — поддержите автора на DonationAlerts">${icon('heart')}Поддержать автора</button></div>`,
+        <div class="about" data-kw="поддержать автора донат донейшен donationalerts помочь деньги спасибо задонатить"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>Axiom</b><small id="verNote"></small></span><button class="btn donate" data-act="donate" title="${uiText('Axiom бесплатный. Нравится — поддержите автора на DonationAlerts')}">${icon('heart')}${uiText('Поддержать автора')}</button></div>`,
       helper: helper.sectionHtml(),
       keys: `<div class="card keys">${KEYS.map(([k, v]) => `<div class="krow"><span>${v}</span><span>${kbd(k)}</span></div>`).join('')}</div>`,
     };
 
     sheet.innerHTML = `<div class="sheet-card">
       <nav class="snav">
-        <div class="snav-head"><i class="ax-mark"></i><span><b>Настройки</b><small>Axiom</small></span></div>
-        <label class="sfind">${icon('search')}<input id="setFind" type="text" placeholder="Найти настройку" spellcheck="false"></label>
+        <div class="snav-head"><i class="ax-mark"></i><span><b>${uiText('Настройки')}</b><small>Axiom</small></span></div>
+        <label class="sfind">${icon('search')}<input id="setFind" type="text" placeholder="${uiText('Найти настройку')}" spellcheck="false"></label>
         ${SECTIONS.map((s) => `<button class="snav-b" data-sec="${s.id}">${icon(s.icon)}<span>${s.title}</span></button>`).join('')}
         <span class="grow"></span>
-        <span class="snav-foot">${kbd('Esc')} закрыть</span>
+        <span class="snav-foot">${kbd('Esc')} ${uiText('закрыть')}</span>
       </nav>
       <div class="sbody">
-        <header class="shead"><span><h2 id="secTitle"></h2><p id="secDesc"></p></span><button class="ib" data-act="close" title="Закрыть (Esc)">${icon('x')}</button></header>
+        <header class="shead"><span><h2 id="secTitle"></h2><p id="secDesc"></p></span><button class="ib" data-act="close" title="${uiText('Закрыть (Esc)')}">${icon('x')}</button></header>
         <div class="sscroll" id="sscroll">${[...SECTIONS.slice(1), SECTIONS[0]].map((s) => `<section class="ssec" data-sec="${s.id}"><h3 class="ssec-t">${s.title}</h3>${S[s.id]}</section>`).join('')}
-          <div class="nothing" id="nothing">Ничего не нашлось. Нажмите Enter — помощник поищет по смыслу</div></div>
+          <div class="nothing" id="nothing">${uiText('Ничего не нашлось. Нажмите Enter — помощник поищет по смыслу')}</div></div>
       </div></div>`;
     built = true;
     bindSheet();
@@ -536,7 +541,7 @@ function createPanels(ax) {
     q = q.trim().toLowerCase();
     if (!q) { $$('.srow,.card,h4,.lcards,.presets,.pvw,.note,.krow,.about', sheet).forEach((e) => e.classList.remove('miss')); show(section); return; }
     sheet.classList.add('searching');
-    $('#secTitle').textContent = 'Поиск';
+    $('#secTitle').textContent = uiText('Поиск');
     $('#secDesc').textContent = `«${q}»`;
     let any = false;
     // В data-kw — слова, которых нет в тексте строки, но которыми её ищут.
@@ -562,7 +567,7 @@ function createPanels(ax) {
     const ds = document.getElementById('dsBtn');
     if (ds) {
       const name = searchEngineName(ax.B);
-      ds.title = ax.B.double_search ? `Двойной поиск включён: ${name} + ИИ` : `Двойной поиск выключен: только ${name}`;
+      ds.title = ax.B.double_search ? `${uiText('Двойной поиск включён:')} ${name} ${uiText('+ ИИ')}` : `${uiText('Двойной поиск выключен: только')} ${name}`;
     }
     if (built) {
       const sys = ax.system();
@@ -570,20 +575,20 @@ function createPanels(ax) {
       if (section === 'extensions') syncExtensions();
       syncHistoryNote();
       $('#instRow').hidden = !sys.can_install;
-      $('#instNote').textContent = sys.installed ? 'Установлен в профиль пользователя, есть в меню «Пуск»' : 'Сейчас запущена переносная копия. Установка скопирует Axiom в профиль и добавит в «Пуск».';
-      $('#instBtn').textContent = sys.installed ? 'Обновить регистрацию' : 'Установить';
-      $('#defNote').textContent = sys.default_browser ? 'Axiom — браузер по умолчанию' : 'Сейчас по умолчанию другой браузер';
-      $('#defBtn').textContent = win ? 'Открыть параметры' : 'Сделать основным';
+      $('#instNote').textContent = sys.installed ? uiText('Установлен в профиль пользователя, есть в меню «Пуск»') : uiText('Сейчас запущена переносная копия. Установка скопирует Axiom в профиль и добавит в «Пуск».');
+      $('#instBtn').textContent = sys.installed ? uiText('Обновить регистрацию') : uiText('Установить');
+      $('#defNote').textContent = sys.default_browser ? uiText('Axiom — браузер по умолчанию') : uiText('Сейчас по умолчанию другой браузер');
+      $('#defBtn').textContent = win ? uiText('Открыть параметры') : uiText('Сделать основным');
       $('#sysNote').textContent = win
-        ? 'Windows не разрешает программам самим становиться браузером по умолчанию: Axiom откроет нужную страницу параметров, там достаточно выбрать Axiom.'
-        : 'Axiom установлен пакетом (apt или pacman) и обновляется вместе с системой. Браузер по умолчанию меняется через xdg-settings.';
+        ? uiText('Windows не разрешает программам самим становиться браузером по умолчанию: Axiom откроет нужную страницу параметров, там достаточно выбрать Axiom.')
+        : uiText('Axiom установлен пакетом (apt или pacman) и обновляется вместе с системой. Браузер по умолчанию меняется через xdg-settings.');
       syncUpdate(sys);
-      $('#verNote').textContent = `Версия ${sys.version || ''} · Rust + ${win ? 'WebView2' : sys.platform === 'linux' ? 'WebKitGTK' : 'WebKit'}`;
+      $('#verNote').textContent = `${uiText('Версия')} ${sys.version || ''} · Rust + ${win ? 'WebView2' : sys.platform === 'linux' ? 'WebKitGTK' : 'WebKit'}`;
       syncImportList(sys.browsers || []);
       const pv = $('#pvw');
       if (pv) { pv.dataset.l = ax.A.layout; pv.dataset.bar = ax.A.barPos === 'bottom' ? 'bottom' : 'top'; }
       $('#cssCut').hidden = !ax.cssCut();
-      $('#siteScheme').textContent = ax.A.mode === 'system' ? 'Как в системе' : document.documentElement.dataset.mode === 'light' ? 'Светлая' : 'Тёмная';
+      $('#siteScheme').textContent = ax.A.mode === 'system' ? uiText('Как в системе') : document.documentElement.dataset.mode === 'light' ? uiText('Светлая') : uiText('Тёмная');
       $('#forceDarkRow').hidden = sys.platform !== 'windows';
       $('#gpuRow').hidden = sys.platform !== 'linux';
       // Настройки островка — пока он включён: выключенного нет совсем.
@@ -597,7 +602,7 @@ function createPanels(ax) {
       // Папка загрузок: своя — путём и кнопкой «Как в системе».
       const dlDir = ax.B.download_dir || '';
       const dlNote = $('#dlDirNote');
-      if (dlNote) dlNote.textContent = dlDir || 'Системная папка «Загрузки». Выберите другую — например, на другом диске';
+      if (dlNote) dlNote.textContent = dlDir || uiText('Системная папка «Загрузки». Выберите другую — например, на другом диске');
       const dlReset = $('#dlDirReset');
       if (dlReset) dlReset.hidden = !dlDir;
       ax.translate.syncSheet();
@@ -618,16 +623,16 @@ function createPanels(ax) {
     $('#betaRow').hidden = !u?.beta_available;
     $('#updRow').classList.toggle('has', !!u?.latest);
     if (u?.latest) {
-      b.textContent = 'Обновить';
-      $('#updNote').textContent = `Доступна версия ${u.latest}, у вас ${u.current}`;
+      b.textContent = uiText('Обновить');
+      $('#updNote').textContent = `${uiText('Доступна версия')} ${u.latest}${uiText(', у вас')} ${u.current}`;
       return;
     }
-    b.textContent = checking ? 'Проверяю…' : 'Проверить';
+    b.textContent = checking ? uiText('Проверяю…') : uiText('Проверить');
     const current = u?.current || sys.version || '';
-    $('#updNote').textContent = checking ? 'Спрашиваю у GitHub…'
-      : u?.checked === 'ok' ? `У вас последняя версия — ${current}`
-      : u?.checked === 'failed' ? `Не удалось проверить: ${u.check_error}`
-      : `Установлена версия ${current}`;
+    $('#updNote').textContent = checking ? uiText('Спрашиваю у GitHub…')
+      : u?.checked === 'ok' ? `${uiText('У вас последняя версия —')} ${current}`
+      : u?.checked === 'failed' ? `${uiText('Не удалось проверить:')} ${u.check_error}`
+      : `${uiText('Установлена версия')} ${current}`;
   }
 
   function syncScope(box) {
@@ -651,7 +656,7 @@ function createPanels(ax) {
     $$('input[type=range]', box).forEach(syncRange);
     $$('[data-out]', box).forEach((el) => {
       const k = el.dataset.out;
-      el.textContent = k === 'speed' ? (ax.speed() ? `×${ax.speed()}` : 'выкл') : k === 'fontSize' ? `${A[k]}px` : String(A[k]);
+      el.textContent = k === 'speed' ? (ax.speed() ? `×${ax.speed()}` : uiText('выкл')) : k === 'fontSize' ? `${A[k]}px` : String(A[k]);
     });
     syncProxy(box);
     $$('[data-preset]', box).forEach((b) => b.classList.toggle('on', b.dataset.preset === A.preset));
@@ -666,12 +671,12 @@ function createPanels(ax) {
     const bp = $('#bpos', box);
     if (bp && !bp.classList.contains('drag')) bp.dataset.bar = A.barPos === 'bottom' ? 'bottom' : 'top';
     const so = $('#sleepOut', box);
-    if (so) { const m = +B.sleep_minutes; so.textContent = m ? `Через ${m} мин без активности` : 'Никогда'; }
+    if (so) { const m = +B.sleep_minutes; so.textContent = m ? `${uiText('Через')} ${m} ${uiText('мин без активности')}` : uiText('Никогда'); }
     const lo = $('#liveOut', box);
     if (lo) {
       const n = +B.live_tabs;
-      lo.textContent = n ? `Не больше ${n}, лишние засыпают сразу`
-        : +B.sleep_minutes ? 'Без ограничения: вкладки засыпают только по таймеру' : 'Без ограничения';
+      lo.textContent = n ? `${uiText('Не больше')} ${n}${uiText(', лишние засыпают сразу')}`
+        : +B.sleep_minutes ? uiText('Без ограничения: вкладки засыпают только по таймеру') : uiText('Без ограничения');
     }
     syncSleepSites(box);
     const home = $('#homeUrl', box);
@@ -702,7 +707,7 @@ function createPanels(ax) {
       thumb.style.backgroundImage = has ? `url("wallpaper.jpg?v=${Math.round(+A.bgImage)}")` : '';
       thumb.classList.toggle('none', !has);
       $('#wpClear', box).hidden = !has;
-      $('#wpPick', box).textContent = has ? 'Заменить…' : 'Выбрать…';
+      $('#wpPick', box).textContent = has ? uiText('Заменить…') : uiText('Выбрать…');
     }
     $$('[data-order]', box).forEach(renderOrder);
   }
@@ -787,7 +792,7 @@ function createPanels(ax) {
   let wpSend = null;
   async function pickWallpaper(file) {
     if (!file) return;
-    if (!/^image\//.test(file.type)) { ax.toast('Это не картинка'); return; }
+    if (!/^image\//.test(file.type)) { ax.toast(uiText('Это не картинка')); return; }
     const btn = $('#wpPick');
     btn?.classList.add('busy');
     const url = URL.createObjectURL(file);
@@ -811,7 +816,7 @@ function createPanels(ax) {
       blob = null;
     }
     URL.revokeObjectURL(url);
-    if (!blob) { btn?.classList.remove('busy'); ax.toast('Эту картинку не открыть'); return; }
+    if (!blob) { btn?.classList.remove('busy'); ax.toast(uiText('Эту картинку не открыть')); return; }
     wpSend = { bytes: new Uint8Array(await blob.arrayBuffer()), sent: 0, expect: 0 };
     sendWallpaperChunk();
   }
@@ -857,28 +862,28 @@ function createPanels(ax) {
     if (key === nsKey) return;
     nsKey = key;
     el.innerHTML = list.length
-      ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-ns-rm="${esc(s)}" title="Снова усыплять на этом сайте">${icon('x')}</button>`)).join('')
-      : row('Пока ни одного сайта', 'Или правой кнопкой по вкладке — «Не усыплять на этом сайте»', '');
+      ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-ns-rm="${esc(s)}" title="${uiText('Снова усыплять на этом сайте')}">${icon('x')}</button>`)).join('')
+      : row(uiText('Пока ни одного сайта'), uiText('Или правой кнопкой по вкладке — «Не усыплять на этом сайте»'), '');
   }
   function addSleepSite() {
     const input = $('#nsIn');
     const v = input.value.trim();
     const site = sleepSite(v);
     input.classList.toggle('bad', !site);
-    if (!site) { ax.toast(v ? 'Не похоже на адрес сайта' : 'Впишите сайт, например youtube.com'); input.focus(); return; }
+    if (!site) { ax.toast(v ? uiText('Не похоже на адрес сайта') : uiText('Впишите сайт, например youtube.com')); input.focus(); return; }
     const list = sleepSites(ax.B);
     const has = list.find((s) => site === s || site.endsWith(`.${s}`));
     if (has) {
       input.value = '';
-      ax.toast(has === site ? `${site} уже в списке` : `${site} и так не засыпает: в списке есть ${has}`);
+      ax.toast(has === site ? `${site} ${uiText('уже в списке')}` : `${site} ${uiText('и так не засыпает: в списке есть')} ${has}`);
       return;
     }
-    if (list.length >= MAX_SLEEP_SITES) { ax.toast(`Не больше ${MAX_SLEEP_SITES} сайтов: уберите лишние`); return; }
+    if (list.length >= MAX_SLEEP_SITES) { ax.toast(`${uiText('Не больше')} ${MAX_SLEEP_SITES} ${uiText('сайтов: уберите лишние')}`); return; }
     ax.B.no_sleep_sites = [...list, site];
     input.value = '';
     ax.saveSettings(true);
     ax.refresh();
-    ax.toast(`Вкладки ${site} не будут засыпать`);
+    ax.toast(`${uiText('Вкладки')} ${site} ${uiText('не будут засыпать')}`);
   }
   function removeSleepSite(site) {
     ax.B.no_sleep_sites = sleepSites(ax.B).filter((s) => s !== site);
@@ -897,8 +902,8 @@ function createPanels(ax) {
     if (key === bpKey) return;
     bpKey = key;
     el.innerHTML = list.length
-      ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-pxb-rm="${esc(s)}" title="Снова через прокси">${icon('x')}</button>`)).join('')
-      : row('Пока ни одного сайта', 'Например: yandex.ru, vk.com, gosuslugi.ru', '');
+      ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-pxb-rm="${esc(s)}" title="${uiText('Снова через прокси')}">${icon('x')}</button>`)).join('')
+      : row(uiText('Пока ни одного сайта'), uiText('Например: yandex.ru, vk.com, gosuslugi.ru'), '');
   }
   function addBypassSite() {
     const input = $('#pxBypassIn');
@@ -906,7 +911,7 @@ function createPanels(ax) {
     const site = sleepSite(v);
     input.classList.toggle('bad', !site);
     if (!site) {
-      ax.toast(v ? 'Не похоже на адрес сайта' : 'Впишите сайт, например yandex.ru');
+      ax.toast(v ? uiText('Не похоже на адрес сайта') : uiText('Впишите сайт, например yandex.ru'));
       input.focus();
       return;
     }
@@ -914,18 +919,18 @@ function createPanels(ax) {
     const has = list.find((s) => site === s || site.endsWith(`.${s}`));
     if (has) {
       input.value = '';
-      ax.toast(has === site ? `${site} уже идёт напрямую` : `${site} уже покрыт: ${has}`);
+      ax.toast(has === site ? `${site} ${uiText('уже идёт напрямую')}` : `${site} ${uiText('уже покрыт:')} ${has}`);
       return;
     }
     if (list.length >= 200) {
-      ax.toast('Не больше 200 сайтов: уберите лишние');
+      ax.toast(uiText('Не больше 200 сайтов: уберите лишние'));
       return;
     }
     ax.B.proxy_bypass = [...list, site];
     input.value = '';
     ax.saveSettings(true);
     ax.refresh();
-    ax.toast(`${site} теперь идёт напрямую, мимо прокси`);
+    ax.toast(`${site} ${uiText('теперь идёт напрямую, мимо прокси')}`);
   }
   function removeBypassSite(site) {
     ax.B.proxy_bypass = bypassSites(ax.B).filter((s) => s !== site);
@@ -992,8 +997,8 @@ function createPanels(ax) {
     $('#refRow', box).hidden = !spoof;
     $('#refCustomRow', box).hidden = !spoof || !ref.custom;
     $('#idNote', box).textContent = spoof
-      ? 'Только для вкладок: панель ИИ и сам Axiom не меняются. Новые запросы идут с подменой сразу, открытые страницы получат новый User-Agent после обновления. Если сайт перестал пускать или показывать картинки — верните «Как есть».'
-      : 'Только для вкладок: панель ИИ и сам Axiom не меняются. Открытые страницы получат новый User-Agent после обновления.';
+      ? uiText('Только для вкладок: панель ИИ и сам Axiom не меняются. Новые запросы идут с подменой сразу, открытые страницы получат новый User-Agent после обновления. Если сайт перестал пускать или показывать картинки — верните «Как есть».')
+      : uiText('Только для вкладок: панель ИИ и сам Axiom не меняются. Открытые страницы получат новый User-Agent после обновления.');
     for (const [id, v] of [['uaCustomIn', B.user_agent_custom], ['refCustomIn', B.referer_custom]]) {
       const input = $(`#${id}`, box);
       if (document.activeElement !== input && !input.classList.contains('bad')) input.value = v || '';
@@ -1018,26 +1023,26 @@ function createPanels(ax) {
     const v = input.value.trim();
     const ok = agentOk(v);
     input.classList.toggle('bad', !ok);
-    if (!ok) { ax.toast(v ? 'Только латиница, цифры и знаки, до 512' : 'Впишите строку User-Agent'); input.focus(); return; }
+    if (!ok) { ax.toast(v ? uiText('Только латиница, цифры и знаки, до 512') : uiText('Впишите строку User-Agent')); input.focus(); return; }
     Object.assign(ax.B, { user_agent_custom: v, user_agent: 'custom' });
     uaOpen = true;
     ax.saveSettings(true);
     ax.refresh();
     input.blur();
-    ax.toast('Свой User-Agent применён');
+    ax.toast(uiText('Свой User-Agent применён'));
   }
   function applyCustomReferer() {
     const input = $('#refCustomIn');
     const v = input.value.trim();
     const ok = refererOk(v);
     input.classList.toggle('bad', !ok);
-    if (!ok) { ax.toast('Нужен адрес сайта, например https://www.google.com/'); input.focus(); return; }
+    if (!ok) { ax.toast(uiText('Нужен адрес сайта, например https://www.google.com/')); input.focus(); return; }
     Object.assign(ax.B, { referer_custom: v, referer: 'custom' });
     refOpen = true;
     ax.saveSettings(true);
     ax.refresh();
     input.blur();
-    ax.toast('Свой Referer применён');
+    ax.toast(uiText('Свой Referer применён'));
   }
 
   function pickEngine(id) {
@@ -1070,7 +1075,7 @@ function createPanels(ax) {
       } catch {
         input.classList.add('bad');
         input.focus();
-        ax.toast('Нужен адрес сайта без логина и пароля, например https://example.com');
+        ax.toast(uiText('Нужен адрес сайта без логина и пароля, например https://example.com'));
         return;
       }
     }
@@ -1079,7 +1084,7 @@ function createPanels(ax) {
     input.blur();
     ax.saveSettings(true);
     sync();
-    ax.toast(url ? 'Сайт откроется в новой вкладке' : 'Возвращена страница Axiom');
+    ax.toast(url ? uiText('Сайт откроется в новой вкладке') : uiText('Возвращена страница Axiom'));
   }
   function applyCustomSearch() {
     const input = $('#seCustomIn');
@@ -1087,7 +1092,7 @@ function createPanels(ax) {
     const ok = searchTemplateOk(v);
     input.classList.toggle('bad', !ok);
     if (!ok) {
-      ax.toast(!v.includes('%s') ? 'Поставьте %s на место запроса' : 'Нужен адрес сайта, начиная с https://');
+      ax.toast(!v.includes('%s') ? uiText('Поставьте %s на место запроса') : uiText('Нужен адрес сайта, начиная с https://'));
       input.focus();
       return;
     }
@@ -1095,7 +1100,7 @@ function createPanels(ax) {
     customOpen = true;
     setEngine('custom');
     input.blur();
-    ax.toast(`Поиск: ${searchEngineName(ax.B)}`);
+    ax.toast(`${uiText('Поиск:')} ${searchEngineName(ax.B)}`);
   }
 
   // ---------- общие обработчики для листа и приветствия ----------
@@ -1143,14 +1148,15 @@ function createPanels(ax) {
       ax.B[el.dataset.bkey] = el.dataset.bkey === 'live_tabs' ? rangeToLive(v) : v;
       ax.saveSettings();
       ax.refresh();
-      if (el.dataset.bkey === 'gpu' && (el.value === 'no_dmabuf' || el.value === 'no_compositing')) ax.toast('Перезапустите Axiom, чтобы применить. Начнёт вылетать на видео — верните «Авто»');
-      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey)) ax.toast('Перезапустите Axiom, чтобы применить');
+      if (el.dataset.bkey === 'gpu' && (el.value === 'no_dmabuf' || el.value === 'no_compositing')) ax.toast(uiText('Перезапустите Axiom, чтобы применить. Начнёт вылетать на видео — верните «Авто»'));
+      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey)) ax.toast(uiText('Перезапустите Axiom, чтобы применить'));
     }
   }
 
   function onClick(e) {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.uiLanguage) { ax.setUiLanguage(b.dataset.uiLanguage); return; }
     if (b.dataset.sec) { $('#setFind').value = ''; filter(''); show(b.dataset.sec); return; }
     if (b.dataset.preset) {
       const p = ax.PRESETS[b.dataset.preset];
@@ -1209,12 +1215,12 @@ function createPanels(ax) {
         break;
       case 'px-apply': applyProxy(); break;
       // Своя картинка фона остаётся у владельца: в тексте темы её нет. Как и щит WARP.
-      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, netBtnKept: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
+      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, netBtnKept: undefined }, null, 2)); ax.toast(uiText('Тема скопирована')); break;
       case 'import-toggle': { const box = $('.import-box', sheet); box.hidden = !box.hidden; break; }
       case 'import-apply': importTheme(); break;
       case 'reset':
         if (+ax.A.bgImage > 0) ax.send({ cmd: 'wallpaper_clear' });
-        ax.swap(() => { ax.resetAppearance(); }, e); ax.saveSettings(); ax.toast('Настройки вида сброшены'); break;
+        ax.swap(() => { ax.resetAppearance(); }, e); ax.saveSettings(); ax.toast(uiText('Настройки вида сброшены')); break;
       case 'col-clear': ax.setA(b.dataset.k, ''); break;
       case 'wp-pick': $('#wpFile', sheet).click(); break;
       case 'wp-clear':
@@ -1268,7 +1274,7 @@ function createPanels(ax) {
     const text = input.value.trim();
     // Ctrl+Enter, пока отчёт ещё уходит, не шлёт его второй раз.
     if ($('#bugSend').classList.contains('busy')) return;
-    if (!text) { ax.toast('Опишите, что не работает'); input.focus(); return; }
+    if (!text) { ax.toast(uiText('Опишите, что не работает')); input.focus(); return; }
     $('#bugSend').classList.add('busy');
     // Файлы ещё переписываются в Axiom — отчёт уйдёт, как только они допишутся.
     if (bugFiles.some((f) => f.state === 'wait' || f.state === 'copy')) { bugSendLater = true; return; }
@@ -1299,16 +1305,16 @@ function createPanels(ax) {
     for (const file of list) {
       const kind = bugKind(file);
       let why = '';
-      if (bugFiles.length >= BUG_MAX_FILES) why = `Не больше ${BUG_MAX_FILES} файлов`;
-      else if (kind === 'heic') why = 'HEIC не открыть в браузере — сохраните фото как JPG или PNG';
-      else if (!kind) why = `«${file.name}» не приложить: подойдут фото, снимки экрана, видео и текст`;
-      else if (!file.size) why = `«${file.name}» пустой`;
-      else if (total + file.size > BUG_MAX_MB * 1024 * 1024) why = `Файлы вместе — не больше ${BUG_MAX_MB} МБ`;
+      if (bugFiles.length >= BUG_MAX_FILES) why = `${uiText('Не больше')} ${BUG_MAX_FILES} ${uiText('файлов')}`;
+      else if (kind === 'heic') why = uiText('HEIC не открыть в браузере — сохраните фото как JPG или PNG');
+      else if (!kind) why = `«${file.name}${uiText('» не приложить: подойдут фото, снимки экрана, видео и текст')}`;
+      else if (!file.size) why = `«${file.name}${uiText('» пустой')}`;
+      else if (total + file.size > BUG_MAX_MB * 1024 * 1024) why = `${uiText('Файлы вместе — не больше')} ${BUG_MAX_MB} ${uiText('МБ')}`;
       if (why) { ax.toast(why); if (bugFiles.length >= BUG_MAX_FILES) break; continue; }
       // Место по кругу: ответ про убранный файл не спутать с новым на том же месте.
       while (bugFiles.some((f) => f.slot === bugSlot)) bugSlot = (bugSlot + 1) % BUG_SLOTS;
       // Снимок из буфера обмена приходит как image.png.
-      const name = /^image\.(png|jpe?g|gif|webp)$/i.test(file.name) ? `Снимок экрана.${file.name.split('.').pop()}` : file.name;
+      const name = /^image\.(png|jpe?g|gif|webp)$/i.test(file.name) ? `${uiText('Снимок экрана.')}${file.name.split('.').pop()}` : file.name;
       bugFiles.push({ slot: bugSlot, file, name, size: file.size, kind, sent: 0, state: 'wait', url: kind === 'text' ? '' : URL.createObjectURL(file) });
       bugSlot = (bugSlot + 1) % BUG_SLOTS;
       total += file.size;
@@ -1353,7 +1359,7 @@ function createPanels(ax) {
     try {
       bytes = new Uint8Array(await f.file.slice(f.sent, f.sent + BUG_CHUNK).arrayBuffer());
     } catch {
-      onReportFile({ slot: f.slot, error: `«${f.name}» не прочитать — может, его переместили` });
+      onReportFile({ slot: f.slot, error: `«${f.name}${uiText('» не прочитать — может, его переместили')}` });
       return;
     }
     if (bugCopying !== f) return;
@@ -1393,17 +1399,17 @@ function createPanels(ax) {
     wrap.innerHTML = bugFiles.map((f) => `<div class="bug-file" data-slot="${f.slot}">
         <span class="th">${bugThumb(f)}</span>
         <span class="nm"><b title="${esc(f.name)}">${esc(f.name)}</b><small></small></span>
-        <button class="ib sm" data-act="bug-unattach" data-slot="${f.slot}" title="Убрать">${icon('x')}</button>
+        <button class="ib sm" data-act="bug-unattach" data-slot="${f.slot}" title="${uiText('Убрать')}">${icon('x')}</button>
         <span class="bar"><i></i></span></div>`).join('')
-      + (bugFiles.length ? '<p class="bug-files-note">У фото и видео Axiom уберёт место съёмки и данные камеры. То, что видно на самом снимке, уйдёт как есть.</p>' : '');
+      + (bugFiles.length ? `<p class="bug-files-note">${uiText('У фото и видео Axiom уберёт место съёмки и данные камеры. То, что видно на самом снимке, уйдёт как есть.')}</p>` : '');
     for (const f of bugFiles) renderBugFile(f);
     const note = $('#bugFilesNote');
     if (note) {
       const left = BUG_MAX_FILES - bugFiles.length;
       const used = bugFiles.reduce((n, x) => n + x.size, 0);
       note.textContent = bugFiles.length
-        ? `${bugFiles.length} из ${BUG_MAX_FILES}, ${size(used)} из ${BUG_MAX_MB} МБ${left ? '' : ' — больше не добавить'}`
-        : `Снимки экрана, фото, видео, текст — до ${BUG_MAX_FILES} файлов и ${BUG_MAX_MB} МБ. Можно перетащить сюда или вставить снимок через Ctrl+V`;
+        ? `${bugFiles.length} ${uiText('из')} ${BUG_MAX_FILES}, ${size(used)} ${uiText('из')} ${BUG_MAX_MB} ${uiText('МБ')}${left ? '' : ` ${uiText('— больше не добавить')}`}`
+        : `${uiText('Снимки экрана, фото, видео, текст — до')} ${BUG_MAX_FILES} ${uiText('файлов и')} ${BUG_MAX_MB} ${uiText('МБ. Можно перетащить сюда или вставить снимок через Ctrl+V')}`;
     }
   }
   function renderBugFile(f) {
@@ -1440,15 +1446,15 @@ function createPanels(ax) {
       attach(files);
     });
   }
-  const size = (n) => (n < 1024 ? `${n} Б` : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} КБ` : `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} МБ`);
+  const size = (n) => (n < 1024 ? `${n} ${uiText('Б')}` : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} ${uiText('КБ')}` : `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} ${uiText('МБ')}`);
   function onReportInfo(m) {
     const note = $('#bugLogNote');
     if (!note) return;
     const n = Math.max(0, +m.log || 0);
     // Журнал WARP Rust прикладывает сам, если WARP включали недавно.
     note.textContent = n
-      ? `${size(n)} — последние записи Axiom о его работе${m.warp ? ' и журнал WARP' : ''}, без адресов страниц и личных данных`
-      : 'Журнал пока пуст';
+      ? `${size(n)} ${uiText('— последние записи Axiom о его работе')}${m.warp ? ` ${uiText('и журнал WARP')}` : ''}${uiText(', без адресов страниц и личных данных')}`
+      : uiText('Журнал пока пуст');
   }
   // «Написать ещё» из ответа разработчика: открыть форму, когда откроются настройки.
   let wantBug = false;
@@ -1463,10 +1469,10 @@ function createPanels(ax) {
     if (!box || shape === msgsShape) return;
     msgsShape = shape;
     box.hidden = !list.length;
-    const day = (sec) => new Date(sec * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-    box.innerHTML = list.length ? `<div class="msgs-t">Ваши сообщения</div>${list.map((m) => (m.answer
+    const day = (sec) => new Date(sec * 1000).toLocaleDateString(uiLocale, { day: 'numeric', month: 'long' });
+    box.innerHTML = list.length ? `<div class="msgs-t">${uiText('Ваши сообщения')}</div>${list.map((m) => (m.answer
       ? `<div class="msg">${ax.answers.card(m)}</div>`
-      : `<div class="msg"><div class="ans-quote"><small>Вы писали ${day(m.at)} · ответа пока нет</small><p>${esc(m.text)}</p></div></div>`)).join('')}` : '';
+      : `<div class="msg"><div class="ans-quote"><small>${uiText('Вы писали')} ${day(m.at)} ${uiText('· ответа пока нет')}</small><p>${esc(m.text)}</p></div></div>`)).join('')}` : '';
   }
 
   function onReported(m) {
@@ -1511,28 +1517,28 @@ function createPanels(ax) {
     $('#warpInstall', box).hidden = !warp || !['absent', 'failed'].includes(s);
     $('#warpCancel', box).hidden = !warp || s !== 'installing';
     $('#warpKeepRow', box).hidden = !warp || !PX.ready || PX.on || ax.A.netBtnKept !== true;
-    $('#pxSwitchName', box).textContent = warp ? 'Включить WARP' : 'Включить прокси';
+    $('#pxSwitchName', box).textContent = warp ? uiText('Включить WARP') : uiText('Включить прокси');
     const control = $('#pxSwitch', box);
     control.checked = fresh && PX.on;
     control.disabled = !fresh || !PX.ready || s === 'restart' || s === 'restarting';
     const via = warp ? 'Cloudflare' : PX.addr.replace(/^[a-z0-9]+:[/][/]/i, '');
     $('#pxStatus', box).textContent = !fresh ? ''
-      : s === 'failed' ? (PX.error || 'Установка WARP не удалась')
-      : s === 'absent' ? 'Выключен. Для первого подключения установите WARP'
-      : s === 'installing' ? 'Установка WARP…'
-      : s === 'unset' ? 'Впишите адрес своего прокси ниже'
-      : s === 'restarting' ? 'Axiom перезапускается, чтобы подключить прокси'
-      : s === 'restart' ? 'Перезапустите Axiom, чтобы подключить прокси'
-      : !PX.on ? 'Выключен: вкладки идут напрямую'
-      : s === 'up' ? `Включён: вкладки и панель ИИ идут через ${via}`
-      : s === 'down' ? (warp ? 'Включён, но не подключается — страницы не открываются' : 'Включён, но прокси не отвечает — страницы не открываются')
-      : 'Включён, подключается…';
+      : s === 'failed' ? (PX.error || uiText('Установка WARP не удалась'))
+      : s === 'absent' ? uiText('Выключен. Для первого подключения установите WARP')
+      : s === 'installing' ? uiText('Установка WARP…')
+      : s === 'unset' ? uiText('Впишите адрес своего прокси ниже')
+      : s === 'restarting' ? uiText('Axiom перезапускается, чтобы подключить прокси')
+      : s === 'restart' ? uiText('Перезапустите Axiom, чтобы подключить прокси')
+      : !PX.on ? uiText('Выключен: вкладки идут напрямую')
+      : s === 'up' ? `${uiText('Включён: вкладки и панель ИИ идут через')} ${via}`
+      : s === 'down' ? (warp ? uiText('Включён, но не подключается — страницы не открываются') : uiText('Включён, но прокси не отвечает — страницы не открываются'))
+      : uiText('Включён, подключается…');
     const input = $('#pxIn', box);
     if (document.activeElement !== input) input.value = ax.B.proxy_custom || '';
     syncBypass(box);
-    $('#pxNote', box).textContent = PX.env ? `Сейчас действует AXIOM_PROXY: ${PX.addr} — настройки применятся без неё`
-      : picked === 'warp' ? 'Бесплатно и вписывать ничего не нужно: сайты видят адрес Cloudflare, а не ваш'
-      : 'Свой SOCKS5- или HTTP-прокси: впишите его адрес ниже';
+    $('#pxNote', box).textContent = PX.env ? `${uiText('Сейчас действует AXIOM_PROXY:')} ${PX.addr} ${uiText('— настройки применятся без неё')}`
+      : picked === 'warp' ? uiText('Бесплатно и вписывать ничего не нужно: сайты видят адрес Cloudflare, а не ваш')
+      : uiText('Свой SOCKS5- или HTTP-прокси: впишите его адрес ниже');
   }
 
   let extensions = null;
@@ -1564,7 +1570,7 @@ function createPanels(ax) {
   // Историю заменило расширение: Ctrl+H открывает его страницу, а кнопка здесь — свою.
   function syncHistoryNote() {
     const ext = extensions?.find((item) => item.enabled && item.replaces_history);
-    $('#histExt', sheet).textContent = ext ? `. Ctrl+H сейчас открывает вместо неё расширение «${ext.name}»` : '';
+    $('#histExt', sheet).textContent = ext ? `${uiText('. Ctrl+H сейчас открывает вместо неё расширение «')}${ext.name}»` : '';
   }
   function renderExtensions(error) {
     const status = $('#extStatus', sheet);
@@ -1582,8 +1588,8 @@ function createPanels(ax) {
         row.innerHTML = `
           <label class="ext-toggle"><input type="checkbox" class="tg" data-extension-toggle="${esc(item.id)}"> <span></span></label>
           <div class="ext-actions">
-            <button type="button" class="btn" data-act="extension-open" data-extension-id="${esc(item.id)}">Открыть</button>
-            <button type="button" class="btn" data-act="extension-remove" data-extension-id="${esc(item.id)}">Удалить</button>
+            <button type="button" class="btn" data-act="extension-open" data-extension-id="${esc(item.id)}">${uiText('Открыть')}</button>
+            <button type="button" class="btn" data-act="extension-remove" data-extension-id="${esc(item.id)}">${uiText('Удалить')}</button>
           </div>`;
         list.append(row);
       }
@@ -1599,9 +1605,9 @@ function createPanels(ax) {
     }
     for (const row of rows.values()) row.remove();
     if (extensions?.length === 0 && !$('.ext-empty', list)) {
-      list.insertAdjacentHTML('beforeend', '<div class="srow ext-empty">Расширений пока нет</div>');
+      list.insertAdjacentHTML('beforeend', `<div class="srow ext-empty">${uiText('Расширений пока нет')}</div>`);
     }
-    status.textContent = error || (busy ? 'Обновляю список расширений…' : '');
+    status.textContent = error || (busy ? uiText('Обновляю список расширений…') : '');
     status.hidden = !status.textContent;
   }
 
@@ -1624,8 +1630,8 @@ function createPanels(ax) {
 
   function importTheme() {
     let obj;
-    try { obj = JSON.parse($('#themeJson').value); } catch { ax.toast('Это не JSON'); return; }
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { ax.toast('Нужен объект темы'); return; }
+    try { obj = JSON.parse($('#themeJson').value); } catch { ax.toast(uiText('Это не JSON')); return; }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { ax.toast(uiText('Нужен объект темы')); return; }
     // Чужой CSS с загрузкой извне мог бы выдать заголовки вкладок через селекторы атрибутов:
     // такой не берём вовсе (а при применении любого CSS загрузки и так вырезаются).
     const css = typeof obj.customCss === 'string' && obj.customCss.trim() ? obj.customCss : '';
@@ -1635,8 +1641,8 @@ function createPanels(ax) {
     ax.saveSettings();
     $('.import-box', sheet).hidden = true;
     // Свой CSS меняет вид самого браузера: о нём стоит знать, даже если он безобиден.
-    ax.toast(external ? 'Тема применена без своего CSS: в нём загрузка извне'
-      : css ? 'Тема применена вместе со своим CSS — проверьте его, если тема не ваша' : 'Тема применена');
+    ax.toast(external ? uiText('Тема применена без своего CSS: в нём загрузка извне')
+      : css ? uiText('Тема применена вместе со своим CSS — проверьте его, если тема не ваша') : uiText('Тема применена'));
   }
 
   // ---------- перенос из других браузеров ----------
@@ -1646,7 +1652,7 @@ function createPanels(ax) {
   function startImport(id) {
     if (importState.busy || !browsers().some((b) => b.id === id)) return;
     importState.busy = id;
-    importState.res[id] = { ok: true, text: 'Переносим…' };
+    importState.res[id] = { ok: true, text: uiText('Переносим…') };
     ax.send({ cmd: 'import', browser: id });
     sync();
     syncOnbImport();
@@ -1660,11 +1666,11 @@ function createPanels(ax) {
     $('#impList').innerHTML = list.length
       ? list.map((b, i) => {
         const res = importState.res[b.id];
-        const sub = [b.profile ? `<small>Профиль «${esc(b.profile)}»</small>` : '', res ? `<small class="imp-res${res.ok ? '' : ' bad'}">${esc(res.text)}</small>` : ''].join('');
+        const sub = [b.profile ? `<small>${uiText('Профиль «')}${esc(b.profile)}»</small>` : '', res ? `<small class="imp-res${res.ok ? '' : ' bad'}">${esc(res.text)}</small>` : ''].join('');
         return `<div class="srow imp-row">${mark(b)}<span class="sl"><b>${esc(b.name)}</b>${sub}</span>
-          <span class="sc"><button class="btn${i === 0 ? ' primary' : ''}${importState.busy === b.id ? ' busy' : ''}" data-act="import" data-browser="${esc(b.id)}">Перенести</button></span></div>`;
+          <span class="sc"><button class="btn${i === 0 ? ' primary' : ''}${importState.busy === b.id ? ' busy' : ''}" data-act="import" data-browser="${esc(b.id)}">${uiText('Перенести')}</button></span></div>`;
       }).join('')
-      : `<div class="srow"><span class="sl"><b>Других браузеров не нашлось</b><small>Axiom переносит закладки и историю из Chrome, Edge, Яндекс Браузера, Opera, Brave, Vivaldi, Firefox и Zen.</small></span></div>`;
+      : `<div class="srow"><span class="sl"><b>${uiText('Других браузеров не нашлось')}</b><small>${uiText('Axiom переносит закладки и историю из Chrome, Edge, Яндекс Браузера, Opera, Brave, Vivaldi, Firefox и Zen.')}</small></span></div>`;
   }
 
   function bindSheet() {
@@ -1846,71 +1852,71 @@ function createPanels(ax) {
   function buildOnb() {
     onb.innerHTML = `
       <div class="onb-top" data-drag><span class="grow" data-drag></span>
-        <button class="ib" data-win="minimize" title="Свернуть">${icon('min')}</button>
-        <button class="ib" data-win="close" title="Закрыть">${icon('x')}</button></div>
+        <button class="ib" data-win="minimize" title="${uiText('Свернуть')}">${icon('min')}</button>
+        <button class="ib" data-win="close" title="${uiText('Закрыть')}">${icon('x')}</button></div>
       <div class="onb-glow"></div>
       <div class="onb-card">
         <section class="step" data-step="hello">
           <div class="onb-logo">${logoSvg(112, 'onb', true)}</div>
           <h1>Axiom</h1>
-          <p class="lead">Лёгкий браузер. Минимум памяти, никакого лишнего шума<br>и ИИ на расстоянии одного сочетания клавиш.</p>
-          <div class="onb-actions"><button class="btn primary big" data-onb="next">Начать ${icon('arrowR')}</button></div>
+          <p class="lead">${uiText('Лёгкий браузер. Минимум памяти, никакого лишнего шума')}<br>${uiText('и ИИ на расстоянии одного сочетания клавиш.')}</p>
+          <div class="onb-actions">${languageButtons()}<button class="btn primary big" data-onb="next">${uiText('Начать')} ${icon('arrowR')}</button></div>
         </section>
         <section class="step" data-step="look">
-          <h2>Как будет выглядеть?</h2><p class="lead">Всё это можно поменять потом в настройках.</p>
+          <h2>${uiText('Как будет выглядеть?')}</h2><p class="lead">${uiText('Всё это можно поменять потом в настройках.')}</p>
           <div class="presets onb-presets">${presetCards(true)}</div>
           <div class="lcards compact">${layoutCards()}</div>
         </section>
         <section class="step" data-step="data">
           <div class="step-ic">${icon('download')}</div>
-          <h2 id="onbImpTitle">Перенести из другого браузера?</h2>
+          <h2 id="onbImpTitle">${uiText('Перенести из другого браузера?')}</h2>
           <p class="lead" id="onbImpLead"></p>
           <div class="onb-pick" id="onbPick"></div>
-          <div class="onb-list" id="onbImpList"><span>${icon('check')}Закладки со всеми папками</span><span>${icon('check')}История — для подсказок и плиток</span><span class="muted">${icon('lock')}Пароли и входы — нет: браузеры не отдают их другим программам</span></div>
+          <div class="onb-list" id="onbImpList"><span>${icon('check')}${uiText('Закладки со всеми папками')}</span><span>${icon('check')}${uiText('История — для подсказок и плиток')}</span><span class="muted">${icon('lock')}${uiText('Пароли и входы — нет: браузеры не отдают их другим программам')}</span></div>
           <div class="onb-result" id="onbImport"></div>
-          <div class="onb-actions"><button class="btn primary big" data-act="import" id="onbImpBtn">Перенести</button><button class="btn ghost big" data-onb="next" id="onbImpSkip">Пропустить</button></div>
+          <div class="onb-actions"><button class="btn primary big" data-act="import" id="onbImpBtn">${uiText('Перенести')}</button><button class="btn ghost big" data-onb="next" id="onbImpSkip">${uiText('Пропустить')}</button></div>
         </section>
         <section class="step" data-step="ai">
           <div class="step-ic">${icon('sparkles')}</div>
-          <h2>Поиск и ИИ</h2>
-          <p class="lead">Запрос из адресной строки уходит в <span class="se-name">DuckDuckGo</span>, а рядом сразу отвечает Google AI Mode. Поисковую систему можно сменить в настройках.</p>
+          <h2>${uiText('Поиск и ИИ')}</h2>
+          <p class="lead">${uiText('Запрос из адресной строки уходит в')} <span class="se-name">DuckDuckGo</span>${uiText(', а рядом сразу отвечает Google AI Mode. Поисковую систему можно сменить в настройках.')}</p>
           <div class="card onb-cardw">
-            ${row('Двойной поиск', 'Можно переключать кнопкой ✦ в адресной строке', toggle('data-bkey', 'double_search'))}
+            ${row(uiText('Двойной поиск'), uiText('Можно переключать кнопкой ✦ в адресной строке'), toggle('data-bkey', 'double_search'))}
           </div>
         </section>
         <section class="step" data-step="system">
           <div class="step-ic">${icon('monitor')}</div>
-          <h2>Сделать основным?</h2>
-          <p class="lead">Ссылки из Telegram, почты и других программ будут открываться в Axiom.</p>
+          <h2>${uiText('Сделать основным?')}</h2>
+          <p class="lead">${uiText('Ссылки из Telegram, почты и других программ будут открываться в Axiom.')}</p>
           <div class="card onb-cardw">
-            <div class="srow" id="onbInstRow"><span class="sl"><b>Установить в систему</b><small id="onbInst"></small></span><span class="sc"><button class="btn primary" data-act="install" id="onbInstBtn">Установить</button></span></div>
-            <div class="srow"><span class="sl"><b>Браузер по умолчанию</b><small id="onbDef"></small></span><span class="sc"><button class="btn" data-act="default" id="onbDefBtn">Выбрать</button></span></div>
+            <div class="srow" id="onbInstRow"><span class="sl"><b>${uiText('Установить в систему')}</b><small id="onbInst"></small></span><span class="sc"><button class="btn primary" data-act="install" id="onbInstBtn">${uiText('Установить')}</button></span></div>
+            <div class="srow"><span class="sl"><b>${uiText('Браузер по умолчанию')}</b><small id="onbDef"></small></span><span class="sc"><button class="btn" data-act="default" id="onbDefBtn">${uiText('Выбрать')}</button></span></div>
           </div>
         </section>
         <section class="step" data-step="privacy">
           <div class="step-ic">${icon('shield')}</div>
-          <h2>Что Axiom отправляет</h2>
-          <p class="lead">Ваши страницы, история и закладки остаются на компьютере. Сам Axiom отправляет только это — и всё можно выключить.</p>
+          <h2>${uiText('Что Axiom отправляет')}</h2>
+          <p class="lead">${uiText('Ваши страницы, история и закладки остаются на компьютере. Сам Axiom отправляет только это — и всё можно выключить.')}</p>
           <div class="card onb-cardw">
-            ${row('Статистика использования', 'Раз в час: версия, система и запускали ли Axiom сегодня. Без адресов и номера браузера', toggle('data-bkey', 'usage_stats'))}
-            ${row('Отчёты об ошибках', 'Если Axiom вылетит: что сломалось и конец журнала, без адресов страниц', toggle('data-bkey', 'crash_reports'))}
-            ${row('Проверять обновления', 'Раз в несколько часов Axiom узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
-            ${row('Подсказки поиска', 'Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы', toggle('data-bkey', 'search_suggest'))}
-            ${row('Списки фильтров рекламы', 'Раз в 4 дня Axiom скачивает свежие EasyList и RuAdList — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
+            ${row(uiText('Статистика использования'), uiText('Раз в час: версия, система и запускали ли Axiom сегодня. Без адресов и номера браузера'), toggle('data-bkey', 'usage_stats'))}
+            ${row(uiText('Отчёты об ошибках'), uiText('Если Axiom вылетит: что сломалось и конец журнала, без адресов страниц'), toggle('data-bkey', 'crash_reports'))}
+            ${row(uiText('Проверять обновления'), uiText('Раз в несколько часов Axiom узнаёт у GitHub номер последней версии'), toggle('data-bkey', 'check_updates'))}
+            ${row(uiText('Подсказки поиска'), uiText('Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы'), toggle('data-bkey', 'search_suggest'))}
+            ${row(uiText('Списки фильтров рекламы'), uiText('Раз в 4 дня Axiom скачивает свежие EasyList и RuAdList — только сами списки, ничего о вас'), toggle('data-bkey', 'adblock_updates'))}
           </div>
-          <p class="onb-small">Подробно — в Настройки → Система → «Политика конфиденциальности»</p>
+          <p class="onb-small">${uiText('Подробно — в Настройки → Система → «Политика конфиденциальности»')}</p>
         </section>
         <section class="step" data-step="done">
           <div class="done-mark">${icon('check')}</div>
-          <h2>Готово</h2>
-          <p class="lead"><kbd>Ctrl</kbd><kbd>K</kbd> — панель ИИ, <kbd>Ctrl</kbd><kbd>,</kbd> — настройки.<br>Приятного сёрфинга.</p>
-          <div class="onb-actions"><button class="btn primary big" data-onb="finish">Начать пользоваться</button></div>
+          <h2>${uiText('Готово')}</h2>
+          <p class="lead"><kbd>Ctrl</kbd><kbd>K</kbd> ${uiText('— панель ИИ,')} <kbd>Ctrl</kbd><kbd>,</kbd> ${uiText('— настройки.')}<br>${uiText('Приятного сёрфинга.')}</p>
+          <div class="onb-actions"><button class="btn primary big" data-onb="finish">${uiText('Начать пользоваться')}</button></div>
         </section>
       </div>
       <div class="onb-nav">
-        <button class="btn ghost" data-onb="back">${icon('arrowL')} Назад</button>
+        <button class="btn ghost" data-onb="back">${icon('arrowL')} ${uiText('Назад')}</button>
         <span class="dots">${STEPS.map((_, i) => `<i data-dot="${i}"></i>`).join('')}</span>
-        <button class="btn" data-onb="next">Далее ${icon('arrowR')}</button>
+        <button class="btn" data-onb="next">${uiText('Далее')} ${icon('arrowR')}</button>
       </div>`;
     onbBuilt = true;
     onb.addEventListener('input', onInput);
@@ -1957,26 +1963,26 @@ function createPanels(ax) {
     const sys = ax.system();
     const win = sys.platform === 'windows';
     $('#onbInstRow').hidden = !sys.can_install;
-    $('#onbInst').textContent = sys.installed ? 'Готово: Axiom в профиле и в меню «Пуск»' : 'Скопирует Axiom в профиль и добавит в меню «Пуск»';
+    $('#onbInst').textContent = sys.installed ? uiText('Готово: Axiom в профиле и в меню «Пуск»') : uiText('Скопирует Axiom в профиль и добавит в меню «Пуск»');
     const btn = $('#onbInstBtn');
     btn.classList.remove('busy');
-    btn.innerHTML = sys.installed ? `${icon('check')} Установлен` : 'Установить';
+    btn.innerHTML = sys.installed ? `${icon('check')} ${uiText('Установлен')}` : uiText('Установить');
     btn.disabled = !!sys.installed;
     $('#onbDef').textContent = sys.default_browser
-      ? 'Axiom уже браузер по умолчанию'
-      : win ? 'Windows откроет параметры — выберите там Axiom' : 'Одна кнопка — и ссылки откроются в Axiom';
-    $('#onbDefBtn').textContent = win ? 'Выбрать' : 'Сделать основным';
+      ? uiText('Axiom уже браузер по умолчанию')
+      : win ? uiText('Windows откроет параметры — выберите там Axiom') : uiText('Одна кнопка — и ссылки откроются в Axiom');
+    $('#onbDefBtn').textContent = win ? uiText('Выбрать') : uiText('Сделать основным');
   }
   function syncOnbImport() {
     if (!onbBuilt) return;
     const list = browsers();
     if (!list.some((b) => b.id === onbPick)) onbPick = list[0]?.id || '';
     const one = list.length === 1 ? list[0] : null;
-    $('#onbImpTitle').textContent = !list.length ? 'Других браузеров не нашлось'
-      : one ? `Перенести из ${one.from}?` : 'Откуда перенести?';
-    $('#onbImpLead').textContent = !list.length ? 'Начнём с чистого листа: закладки и история появятся сами, пока вы пользуетесь Axiom.'
-      : one ? 'Закладки и история переедут за пару секунд. Браузер можно не закрывать.'
-        : 'Нашли несколько браузеров — выберите, где ваши закладки. Браузер можно не закрывать.';
+    $('#onbImpTitle').textContent = !list.length ? uiText('Других браузеров не нашлось')
+      : one ? `${uiText('Перенести из')} ${one.from}?` : uiText('Откуда перенести?');
+    $('#onbImpLead').textContent = !list.length ? uiText('Начнём с чистого листа: закладки и история появятся сами, пока вы пользуетесь Axiom.')
+      : one ? uiText('Закладки и история переедут за пару секунд. Браузер можно не закрывать.')
+        : uiText('Нашли несколько браузеров — выберите, где ваши закладки. Браузер можно не закрывать.');
     const pick = $('#onbPick');
     pick.hidden = list.length < 2;
     pick.innerHTML = list.length < 2 ? '' : list.map((b) => {
@@ -1987,10 +1993,10 @@ function createPanels(ax) {
     const btn = $('#onbImpBtn');
     btn.hidden = !list.length;
     btn.classList.toggle('busy', !!importState.busy);
-    $('#onbImpSkip').textContent = list.length ? 'Пропустить' : 'Далее';
+    $('#onbImpSkip').textContent = list.length ? uiText('Пропустить') : uiText('Далее');
     const res = importState.res[onbPick];
     // В настройках профиль подписан у браузера, здесь — в самом результате.
-    $('#onbImport').textContent = res ? res.text + (res.profile ? ` (профиль «${res.profile}»)` : '') : '';
+    $('#onbImport').textContent = res ? res.text + (res.profile ? ` ${uiText('(профиль «')}${res.profile}»)` : '') : '';
     $('#onbImport').classList.toggle('on', !!res);
     $('#onbImport').classList.toggle('bad', !!res && !res.ok);
   }
@@ -2000,15 +2006,15 @@ function createPanels(ax) {
     const from = browsers().find((b) => b.id === m.browser)?.from || m.name;
     importState.busy = '';
     importState.res[m.browser] = m.ok
-      ? { ok: true, done: true, profile: m.profile, text: `Перенесено: ${m.bookmarks} ${plural(m.bookmarks, 'закладка', 'закладки', 'закладок')} и ${m.history} ${plural(m.history, 'страница', 'страницы', 'страниц')} истории` }
-      : { ok: false, text: `Не получилось: ${m.error}` };
-    ax.toast(m.ok ? `Данные из ${from} перенесены` : 'Импорт не удался');
+      ? { ok: true, done: true, profile: m.profile, text: `${uiText('Перенесено:')} ${m.bookmarks} ${uiPlural(m.bookmarks, 'закладка', 'закладки', 'закладок')} ${uiText('и')} ${m.history} ${uiPlural(m.history, 'страница', 'страницы', 'страниц')} ${uiText('истории')}` }
+      : { ok: false, text: `${uiText('Не получилось:')} ${m.error}` };
+    ax.toast(m.ok ? `${uiText('Данные из')} ${from} ${uiText('перенесены')}` : uiText('Импорт не удался'));
     sync();
     syncOnbImport();
   }
   function onInstalled(m) {
     $$('[data-act=install]').forEach((b) => b.classList.remove('busy'));
-    ax.toast(m.ok ? 'Axiom установлен' : `Не удалось установить: ${m.error}`);
+    ax.toast(m.ok ? uiText('Axiom установлен') : `${uiText('Не удалось установить:')} ${m.error}`);
   }
   // Только для разработки (#import:браузер): начать перенос, когда придёт список браузеров.
   let pendingImport = '';
@@ -2022,13 +2028,5 @@ function createPanels(ax) {
       pendingImport = '';
     }
   }
-
-  function plural(n, one, few, many) {
-    const a = n % 10, b = n % 100;
-    if (a === 1 && b !== 11) return one;
-    if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
-    return many;
-  }
-
-  return { open, hide, leave, close, isOpen, sync, helperPanel, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, bugSoon };
+  return { open, hide, leave, close, isOpen, currentSection: () => section, sync, helperPanel, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, bugSoon };
 }

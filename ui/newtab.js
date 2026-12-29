@@ -27,8 +27,8 @@ function createNewtab(ax) {
     clearTimeout(minute);
     if (!shown || (clock.hidden && date.hidden)) return;
     const now = new Date();
-    if (!clock.hidden) clock.textContent = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    if (!date.hidden) date.textContent = now.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (!clock.hidden) clock.textContent = now.toLocaleTimeString(uiLocale, { hour: '2-digit', minute: '2-digit' });
+    if (!date.hidden) date.textContent = now.toLocaleDateString(uiLocale, { weekday: 'long', day: 'numeric', month: 'long' });
     minute = setTimeout(tick, 60050 - (Date.now() % 60000));
   }
 
@@ -108,17 +108,17 @@ function createNewtab(ax) {
     const host = site.title || site.url;
     el.classList.toggle('pinned', !!site.pinned);
     el.querySelector('.tl').textContent = host;
-    el.querySelector('.tile-go').title = site.pinned ? `${site.url}\nЗакреплён` : site.url;
+    el.querySelector('.tile-go').title = site.pinned ? `${site.url}\n${uiText('Закреплён')}` : site.url;
     const x = el.querySelector('.tile-x');
     // У закреплённой плитки крестик только открепляет: частый сайт останется среди частых.
-    x.title = site.pinned ? 'Открепить' : 'Убрать с новой вкладки';
-    x.setAttribute('aria-label', site.pinned ? `Открепить ${host}` : `Убрать ${host} с новой вкладки`);
+    x.title = site.pinned ? uiText('Открепить') : uiText('Убрать с новой вкладки');
+    x.setAttribute('aria-label', site.pinned ? `${uiText('Открепить')} ${host}` : `${uiText('Убрать')} ${host} ${uiText('с новой вкладки')}`);
   }
 
   // Плитка «+»: добавить свой сайт по адресу. Стоит последней, пока закреплены не все.
   const addEl = document.createElement('div');
   addEl.className = 'tile tile-add';
-  addEl.innerHTML = `<button class="tile-go" title="Добавить сайт на новую вкладку"><span class="plate">${icon('plus')}</span><span class="tl">Добавить</span></button>`;
+  addEl.innerHTML = `<button class="tile-go" title="${uiText('Добавить сайт на новую вкладку')}"><span class="plate">${icon('plus')}</span><span class="tl">${uiText('Добавить')}</span></button>`;
   const pinnedCount = () => sites.filter((s) => s.pinned).length;
   const siteOf = (tile) => sites.find((s) => s.url === tile?.dataset.url);
   const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
@@ -221,7 +221,7 @@ function createNewtab(ax) {
     const undoCmd = pinned
       ? { cmd: 'pin_site', url, title: customTitle(s), at: sites.filter((x) => x.pinned).indexOf(s) }
       : { cmd: 'hide_site', url, hidden: false };
-    showUndo(`${ax.esc(name)} ${pinned ? 'откреплён' : 'убран с новой вкладки'}`, () => ax.send(undoCmd));
+    showUndo(`${ax.esc(name)} ${pinned ? uiText('откреплён') : uiText('убран с новой вкладки')}`, () => ax.send(undoCmd));
   }
   // «Не показывать частые сайты»: все плитки из истории тают разом, остаются закреплённые и «+».
   // Включить их снова — «Вернуть» или «Настройки → Главная → Часто посещаемые сайты».
@@ -230,11 +230,11 @@ function createNewtab(ax) {
     gone.forEach((el) => el.classList.add('out'));
     setTimeout(() => ax.setFrequent(false), ax.ms(180));
     setTimeout(() => gone.forEach((el) => { if (el.isConnected) el.classList.remove('out'); }), ax.ms(180) + 1500);
-    showUndo('Частые сайты скрыты', () => ax.setFrequent(true));
+    showUndo(uiText('Частые сайты скрыты'), () => ax.setFrequent(true));
   }
   function showUndo(html, fn) {
     undoFn = fn;
-    undoEl.innerHTML = `<span>${html}</span><button data-undo>Вернуть</button>`;
+    undoEl.innerHTML = `<span>${html}</span><button data-undo>${uiText('Вернуть')}</button>`;
     undoEl.classList.add('on');
     undoLater(9000);
   }
@@ -263,7 +263,7 @@ function createNewtab(ax) {
   menu.className = 'dlp tabm ntm';
   menu.id = 'ntm';
   menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Плитка');
+  menu.setAttribute('aria-label', uiText('Плитка'));
   document.getElementById('app').append(menu);
   let menuTile = null;
   let menuSel = -1;
@@ -274,17 +274,17 @@ function createNewtab(ax) {
   const menuSettling = () => performance.now() - menuAt < 400;
 
   function menuItems(s) {
-    const head = { a: 'tab', ic: 'popout', t: 'Открыть в новой вкладке', k: 'Средняя кнопка' };
+    const head = { a: 'tab', ic: 'popout', t: uiText('Открыть в новой вкладке'), k: uiText('Средняя кнопка') };
     if (s.pinned) {
-      return [head, null, { a: 'edit', ic: 'pen', t: 'Изменить…' }, { a: 'unpin', ic: 'untack', t: 'Открепить' }];
+      return [head, null, { a: 'edit', ic: 'pen', t: uiText('Изменить…') }, { a: 'unpin', ic: 'untack', t: uiText('Открепить') }];
     }
     return [
       head,
       null,
-      { a: 'pin', ic: 'tack', t: 'Закрепить', off: pinnedCount() >= MAX_TILES },
-      { a: 'hide', ic: 'x', t: 'Убрать с новой вкладки' },
+      { a: 'pin', ic: 'tack', t: uiText('Закрепить'), off: pinnedCount() >= MAX_TILES },
+      { a: 'hide', ic: 'x', t: uiText('Убрать с новой вкладки') },
       null,
-      { a: 'nofreq', ic: 'clock', t: 'Не показывать частые сайты' },
+      { a: 'nofreq', ic: 'clock', t: uiText('Не показывать частые сайты') },
     ];
   }
 
@@ -419,13 +419,13 @@ function createNewtab(ax) {
     if (tile && !s?.pinned) return;
     editing = s;
     edAnchor = tile || addEl;
-    ed.setAttribute('aria-label', s ? 'Изменить сайт' : 'Добавить сайт');
+    ed.setAttribute('aria-label', s ? uiText('Изменить сайт') : uiText('Добавить сайт'));
     ed.innerHTML = `<div class="trp-head"><span class="trp-ic">${icon(s ? 'pen' : 'tack')}</span>`
-      + `<span class="trp-t"><b>${s ? 'Изменить сайт' : 'Добавить сайт'}</b><small>Закреплённые сайты стоят первыми, что бы ни было в истории</small></span></div>`
-      + '<label class="ntp-f"><span>Адрес</span><input type="text" data-f="url" placeholder="example.com" spellcheck="false" autocomplete="off"></label>'
-      + '<label class="ntp-f"><span>Название</span><input type="text" data-f="title" placeholder="Необязательно" maxlength="80" spellcheck="false" autocomplete="off"></label>'
+      + `<span class="trp-t"><b>${s ? uiText('Изменить сайт') : uiText('Добавить сайт')}</b><small>${uiText('Закреплённые сайты стоят первыми, что бы ни было в истории')}</small></span></div>`
+      + `<label class="ntp-f"><span>${uiText('Адрес')}</span><input type="text" data-f="url" placeholder="example.com" spellcheck="false" autocomplete="off"></label>`
+      + `<label class="ntp-f"><span>${uiText('Название')}</span><input type="text" data-f="title" placeholder="${uiText('Необязательно')}" maxlength="80" spellcheck="false" autocomplete="off"></label>`
       + '<div class="ntp-err" role="alert" hidden></div>'
-      + `<div class="xap-acts"><button class="btn ghost" data-x="cancel">Отмена</button><button class="btn primary" data-x="ok">${s ? 'Сохранить' : 'Добавить'}</button></div>`;
+      + `<div class="xap-acts"><button class="btn ghost" data-x="cancel">${uiText('Отмена')}</button><button class="btn primary" data-x="ok">${s ? uiText('Сохранить') : uiText('Добавить')}</button></div>`;
     const url = ed.querySelector('[data-f=url]');
     url.value = s ? s.url : '';
     ed.querySelector('[data-f=title]').value = s ? customTitle(s) : '';
@@ -467,7 +467,7 @@ function createNewtab(ax) {
     const url = urlIn.value.trim();
     if (!looksLikeSite(url)) {
       urlIn.classList.add('bad');
-      err.textContent = url ? 'Это не похоже на адрес сайта — например, example.com' : 'Впишите адрес сайта';
+      err.textContent = url ? uiText('Это не похоже на адрес сайта — например, example.com') : uiText('Впишите адрес сайта');
       err.hidden = false;
       placeEditor();
       urlIn.focus();
@@ -507,8 +507,8 @@ function createNewtab(ax) {
   // Ссылка в углу: тихая, пока на неё не навели, как подписи под плитками.
   const histBtn = document.createElement('button');
   histBtn.className = 'nt-hist';
-  histBtn.title = 'История (Ctrl+H)';
-  histBtn.innerHTML = `${icon('clock')}<span>История</span>`;
+  histBtn.title = uiText('История (Ctrl+H)');
+  histBtn.innerHTML = `${icon('clock')}<span>${uiText('История')}</span>`;
   histBtn.addEventListener('click', () => ax.openHistory());
   $('#newtab').append(histBtn);
 
@@ -518,8 +518,8 @@ function createNewtab(ax) {
   const helpBtn = document.createElement('button');
   helpBtn.className = 'nt-help';
   helpBtn.id = 'ntHelp';
-  helpBtn.title = 'Помощник: скажите своими словами, что сделать';
-  helpBtn.innerHTML = `${icon('chat')}<span>Помощник</span>`;
+  helpBtn.title = uiText('Помощник: скажите своими словами, что сделать');
+  helpBtn.innerHTML = `${icon('chat')}<span>${uiText('Помощник')}</span>`;
   helpBtn.addEventListener('click', () => ax.toggleHelper());
   $('#newtab').append(helpBtn);
 
@@ -530,7 +530,7 @@ function createNewtab(ax) {
   if (!incognito) {
     const edit = document.createElement('button');
     edit.className = 'nt-customize';
-    edit.title = 'Настроить главную страницу';
+    edit.title = uiText('Настроить главную страницу');
     edit.setAttribute('aria-label', edit.title);
     edit.innerHTML = icon('pen');
     edit.addEventListener('click', () => ax.openSettings('home'));
@@ -539,9 +539,9 @@ function createNewtab(ax) {
   if (incognito) {
     const note = document.createElement('div');
     note.className = 'nt-incog';
-    note.innerHTML = `<span class="nt-incog-h">${icon('incognito')}<b>Инкогнито</b></span>`
-      + '<p>Axiom не запомнит сайты из этого окна: их не будет в истории и подсказках, а вкладки не вернутся после перезапуска. Cookies и данные сайтов пропадут, когда закроется последнее окно инкогнито.</p>'
-      + '<p>Скачанные файлы и закладки останутся. Сайты, провайдер и администратор сети по-прежнему видят, куда вы заходите.</p>';
+    note.innerHTML = `<span class="nt-incog-h">${icon('incognito')}<b>${uiText('Инкогнито')}</b></span>`
+      + `<p>${uiText('Axiom не запомнит сайты из этого окна: их не будет в истории и подсказках, а вкладки не вернутся после перезапуска. Cookies и данные сайтов пропадут, когда закроется последнее окно инкогнито.')}</p>`
+      + `<p>${uiText('Скачанные файлы и закладки останутся. Сайты, провайдер и администратор сети по-прежнему видят, куда вы заходите.')}</p>`;
     tilesEl.after(note);
   }
 
@@ -564,11 +564,11 @@ function createNewtab(ax) {
     if (key === emptyKey) return;
     emptyKey = key;
     const imp = b
-      ? `<button class="nt-imp${importing ? ' busy' : ''}" data-browser="${ax.esc(b.id)}">${icon('download')}<span>${importing ? 'Переносим…' : `Перенести закладки из ${ax.esc(b.from || b.name)}`}</span></button>`
-        + (browsers.length > 1 && !importing ? '<button class="nt-alt" data-more>Из другого браузера</button>' : '')
+      ? `<button class="nt-imp${importing ? ' busy' : ''}" data-browser="${ax.esc(b.id)}">${icon('download')}<span>${importing ? uiText('Переносим…') : `${uiText('Перенести закладки из')} ${ax.esc(b.from || b.name)}`}</span></button>`
+        + (browsers.length > 1 && !importing ? `<button class="nt-alt" data-more>${uiText('Из другого браузера')}</button>` : '')
       : '';
     emptyEl.innerHTML = `${imp}${importNote ? `<div class="nt-note">${ax.esc(importNote)}</div>` : ''}`
-      + `<div class="nt-keys"><span><kbd>${mod}</kbd><kbd>K</kbd>спросить ИИ</span><span><kbd>${mod}</kbd><kbd>L</kbd>адресная строка</span></div>`;
+      + `<div class="nt-keys"><span><kbd>${mod}</kbd><kbd>K</kbd>${uiText('спросить ИИ')}</span><span><kbd>${mod}</kbd><kbd>L</kbd>${uiText('адресная строка')}</span></div>`;
   }
   emptyEl.addEventListener('click', (e) => {
     const imp = e.target.closest('.nt-imp');
@@ -632,9 +632,9 @@ function createNewtab(ax) {
     importing = '';
     if (mine) {
       // Если в истории что-то было, вместо этого блока появятся плитки.
-      if (!m.ok) importNote = `Не получилось: ${String(m.error || 'неизвестная ошибка').slice(0, 140)}`;
-      else if (m.bookmarks) importNote = `Перенесено закладок: ${m.bookmarks}. Они в подсказках адресной строки`;
-      else importNote = m.history ? '' : 'Переносить нечего: в браузере нет закладок и истории';
+      if (!m.ok) importNote = `${uiText('Не получилось:')} ${String(m.error || uiText('неизвестная ошибка')).slice(0, 140)}`;
+      else if (m.bookmarks) importNote = `${uiText('Перенесено закладок:')} ${m.bookmarks}${uiText('. Они в подсказках адресной строки')}`;
+      else importNote = m.history ? '' : uiText('Переносить нечего: в браузере нет закладок и истории');
     }
     emptyKey = '';
     if (shown) renderEmpty(!incognito && looksEmpty());

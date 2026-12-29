@@ -10,9 +10,9 @@ function createHistory(ax) {
   const PAGE = 200;
   const MAX = 1000;
   const RANGES = [
-    { id: 'hour', name: 'За последний час' },
-    { id: 'today', name: 'За сегодня' },
-    { id: 'all', name: 'За всё время' },
+    { id: 'hour', name: uiText('За последний час') },
+    { id: 'today', name: uiText('За сегодня') },
+    { id: 'all', name: uiText('За всё время') },
   ];
 
   const page = document.createElement('div');
@@ -20,16 +20,16 @@ function createHistory(ax) {
   page.id = 'hist';
   page.innerHTML = `<div class="hist-in">
       <header class="hist-head">
-        <span class="hist-t"><h2>История</h2><p>Страницы, которые вы открывали. Из неё же берутся подсказки адресной строки и плитки новой вкладки.</p></span>
-        <button class="btn" id="histClearBtn" aria-expanded="false">${icon('trash')}<span>Очистить историю</span></button>
+        <span class="hist-t"><h2>${uiText('История')}</h2><p>${uiText('Страницы, которые вы открывали. Из неё же берутся подсказки адресной строки и плитки новой вкладки.')}</p></span>
+        <button class="btn" id="histClearBtn" aria-expanded="false">${icon('trash')}<span>${uiText('Очистить историю')}</span></button>
       </header>
       <div class="hist-clear" id="histClear" hidden>
-        <div class="hc-t"><b>Очистить историю</b><small>Страницы пропадут из истории, подсказок адресной строки и плиток новой вкладки. Отменить это нельзя.</small></div>
-        <span class="seg" role="radiogroup" aria-label="За какое время">${RANGES.map((r) => `<button role="radio" data-range="${r.id}">${r.name}</button>`).join('')}</span>
-        <div class="btns"><button class="btn danger" data-h="clear-go">Удалить</button><button class="btn ghost" data-h="clear-cancel">Отмена</button></div>
+        <div class="hc-t"><b>${uiText('Очистить историю')}</b><small>${uiText('Страницы пропадут из истории, подсказок адресной строки и плиток новой вкладки. Отменить это нельзя.')}</small></div>
+        <span class="seg" role="radiogroup" aria-label="${uiText('За какое время')}">${RANGES.map((r) => `<button role="radio" data-range="${r.id}">${r.name}</button>`).join('')}</span>
+        <div class="btns"><button class="btn danger" data-h="clear-go">${uiText('Удалить')}</button><button class="btn ghost" data-h="clear-cancel">${uiText('Отмена')}</button></div>
       </div>
       <div class="hist-bar" id="histBar">
-        <label class="hist-find">${icon('search')}<input id="histFind" type="text" spellcheck="false" autocomplete="off" placeholder="Искать в истории" aria-label="Искать в истории"><span class="hist-n" id="histN"></span><button class="ib sm" data-h="find-clear" title="Очистить поиск (Esc)" hidden>${icon('x')}</button></label>
+        <label class="hist-find">${icon('search')}<input id="histFind" type="text" spellcheck="false" autocomplete="off" placeholder="${uiText('Искать в истории')}" aria-label="${uiText('Искать в истории')}"><span class="hist-n" id="histN"></span><button class="ib sm" data-h="find-clear" title="${uiText('Очистить поиск (Esc)')}" hidden>${icon('x')}</button></label>
       </div>
       <div class="hist-list" id="histList" role="list"></div>
       <div class="hist-empty" id="histEmpty" hidden></div>
@@ -69,22 +69,16 @@ function createHistory(ax) {
     const now = new Date();
     // round: в день перевода часов сутки короче или длиннее.
     const ago = Math.round((startOfDay(now) - startOfDay(d)) / DAY);
-    if (ago === 0) return 'Сегодня';
-    if (ago === 1) return 'Вчера';
-    const weekday = d.toLocaleDateString('ru-RU', { weekday: 'long' });
-    const date = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+    if (ago === 0) return uiText('Сегодня');
+    if (ago === 1) return uiText('Вчера');
+    const weekday = d.toLocaleDateString(uiLocale, { weekday: 'long' });
+    const date = d.toLocaleDateString(uiLocale, { day: 'numeric', month: 'long' });
     return `${cap(weekday)}, ${date}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
   }
-  const timeOf = (d) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const timeOf = (d) => d.toLocaleTimeString(uiLocale, { hour: '2-digit', minute: '2-digit' });
 
-  function plural(n, one, few, many) {
-    const a = n % 10, b = n % 100;
-    if (a === 1 && b !== 11) return one;
-    if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
-    return many;
-  }
-  const num = (n) => n.toLocaleString('ru-RU');
-  const pages = (n) => `${num(n)} ${plural(n, 'страница', 'страницы', 'страниц')}`;
+  const num = (n) => n.toLocaleString(uiLocale);
+  const pages = (n) => `${num(n)} ${uiPlural(n, 'страница', 'страницы', 'страниц')}`;
 
   // ---------- строки ----------
   const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -110,7 +104,7 @@ function createHistory(ax) {
     const fav = ax.favHtml(e.url).replace('<img ', '<img loading="lazy" ');
     return `<span class="hr-time">${timeOf(new Date(e.last * 1000))}</span>${fav}`
       + `<span class="hr-main"><span class="hr-title">${marked(title)}</span><span class="hr-host">${marked(hostOf(e.url))}</span></span>`
-      + `<button class="ib sm hr-x" data-h="delete" title="Удалить из истории" aria-label="Удалить «${ax.esc(title)}» из истории">${icon('x')}</button>`;
+      + `<button class="ib sm hr-x" data-h="delete" title="${uiText('Удалить из истории')}" aria-label="${uiText('Удалить «')}${ax.esc(title)}${uiText('» из истории')}">${icon('x')}</button>`;
   }
   function makeRow(e) {
     const el = document.createElement('div');
@@ -218,15 +212,15 @@ function createHistory(ax) {
     clearBtn.hidden = none;
     $('#histBar', page).hidden = none;
     if (none && !clearBox.hidden) toggleClear(false);
-    $('#histN', page).textContent = q && found ? `Найдено: ${num(found)}` : '';
-    input.placeholder = total ? `Искать в ${num(total)} ${plural(total, 'странице', 'страницах', 'страницах')}` : 'Искать в истории';
+    $('#histN', page).textContent = q && found ? `${uiText('Найдено:')} ${num(found)}` : '';
+    input.placeholder = total ? `${uiText('Искать в')} ${num(total)} ${uiPlural(total, 'странице', 'страницах', 'страницах')}` : uiText('Искать в истории');
     empty.hidden = !(none || nothing);
     if (none) {
-      empty.innerHTML = `<span class="hero-ic">${icon('clock')}</span><b>История пуста</b><span>Здесь появятся страницы, которые вы откроете.</span>`;
+      empty.innerHTML = `<span class="hero-ic">${icon('clock')}</span><b>${uiText('История пуста')}</b><span>${uiText('Здесь появятся страницы, которые вы откроете.')}</span>`;
     } else if (nothing) {
-      empty.innerHTML = `<span class="hero-ic">${icon('search')}</span><b>Ничего не нашлось</b><span>В истории нет страниц, где есть «${ax.esc(q)}»</span>`;
+      empty.innerHTML = `<span class="hero-ic">${icon('search')}</span><b>${uiText('Ничего не нашлось')}</b><span>${uiText('В истории нет страниц, где есть «')}${ax.esc(q)}»</span>`;
     }
-    more.textContent = hasMore ? 'Загружаем…' : '';
+    more.textContent = hasMore ? uiText('Загружаем…') : '';
   }
 
   // Подгрузка при прокрутке: метка внизу списка подошла к экрану.
@@ -339,9 +333,9 @@ function createHistory(ax) {
     const go = $('[data-h=clear-go]', clearBox);
     const n = counted?.range === range ? counted.count : null;
     go.disabled = !n;
-    go.textContent = n === null ? 'Удалить'
-      : !n ? 'За это время ничего нет'
-      : `Удалить ${num(n)} ${plural(n, 'страницу', 'страницы', 'страниц')}`;
+    go.textContent = n === null ? uiText('Удалить')
+      : !n ? uiText('За это время ничего нет')
+      : `${uiText('Удалить')} ${num(n)} ${uiPlural(n, 'страницу', 'страницы', 'страниц')}`;
   }
   function onCount(m) {
     if (m.since !== asked) return;
@@ -354,7 +348,7 @@ function createHistory(ax) {
     // Срок — на момент нажатия: панель могла простоять открытой несколько минут.
     ax.send({ cmd: 'history_clear', since: since(range) });
     toggleClear(false);
-    ax.toast(range === 'all' ? 'История очищена' : `Удалено из истории: ${pages(n)}`);
+    ax.toast(range === 'all' ? uiText('История очищена') : `${uiText('Удалено из истории:')} ${pages(n)}`);
     // Rust разбирает сообщения по порядку: этот запрос уже увидит очищенную историю.
     refresh = false;
     page.scrollTop = 0;

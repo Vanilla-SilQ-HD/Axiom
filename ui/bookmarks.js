@@ -21,10 +21,10 @@ function createBookmarks(ax) {
   menu.className = 'dlp tabm bmm';
   menu.id = 'bmm';
   menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Закладки');
+  menu.setAttribute('aria-label', uiText('Закладки'));
   document.getElementById('app').append(menu);
 
-  const BAR = 'Панель закладок';
+  const BAR = uiText('Панель закладок');
   let items = [];
   let tree = { kids: [] };
   let shown = false;
@@ -47,7 +47,7 @@ function createBookmarks(ax) {
   }
   function build(raw) {
     const root = { folder: true, name: BAR, kids: [], map: new Map(), path: [BAR] };
-    const other = { folder: true, name: 'Другие закладки', kids: [], map: new Map(), path: [] };
+    const other = { folder: true, name: uiText('Другие закладки'), kids: [], map: new Map(), path: [] };
     raw.forEach((b, i) => {
       if (!b || typeof b.url !== 'string' || !/^https?:\/\//i.test(b.url)) return;
       let parts = String(b.folder || '').split(' / ').map((p) => p.trim()).filter(Boolean);
@@ -103,7 +103,7 @@ function createBookmarks(ax) {
         el.classList.toggle('cut', i >= fit);
       });
       more.classList.toggle('off', fit >= els.length);
-      more.title = fit < els.length ? `Ещё ${els.length - fit}` : '';
+      more.title = fit < els.length ? `${uiText('Ещё')} ${els.length - fit}` : '';
     });
   }
   new ResizeObserver(measure).observe(list);
@@ -121,23 +121,23 @@ function createBookmarks(ax) {
 
   function folderRows(f) {
     const out = [];
-    if (stack.length > 1) out.push({ back: true, t: stack[stack.length - 2].name || 'Назад' });
+    if (stack.length > 1) out.push({ back: true, t: stack[stack.length - 2].name || uiText('Назад') });
     for (const n of f.kids) out.push({ node: n });
     if (!f.kids.length) out.push({ empty: true });
     return out;
   }
   function itemRows(n) {
     return [
-      { a: 'here', ic: 'arrowR', t: 'Открыть' },
-      { a: 'tab', ic: 'plus', t: 'Открыть в новой вкладке', k: 'Shift+клик' },
-      { a: 'background', ic: 'popout', t: 'Открыть в фоновой вкладке', k: 'Ctrl+клик' },
+      { a: 'here', ic: 'arrowR', t: uiText('Открыть') },
+      { a: 'tab', ic: 'plus', t: uiText('Открыть в новой вкладке'), k: uiText('Shift+клик') },
+      { a: 'background', ic: 'popout', t: uiText('Открыть в фоновой вкладке'), k: uiText('Ctrl+клик') },
       null,
-      { a: 'copy', ic: 'copy', t: 'Копировать адрес' },
-      { a: 'remove', ic: 'trash', t: 'Удалить закладку', url: n.url },
+      { a: 'copy', ic: 'copy', t: uiText('Копировать адрес') },
+      { a: 'remove', ic: 'trash', t: uiText('Удалить закладку'), url: n.url },
     ];
   }
   function barRows() {
-    return [{ a: 'hide', ic: 'x', t: 'Скрыть панель закладок', k: 'Ctrl+Shift+B' }];
+    return [{ a: 'hide', ic: 'x', t: uiText('Скрыть панель закладок'), k: 'Ctrl+Shift+B' }];
   }
 
   // Меню закладки: над чем открыто.
@@ -145,7 +145,7 @@ function createBookmarks(ax) {
   function paint() {
     menu.innerHTML = rows.map((r, i) => {
       if (!r) return '<i class="tm-sep" role="separator"></i>';
-      if (r.empty) return '<div class="bm-empty">Пусто</div>';
+      if (r.empty) return `<div class="bm-empty">${uiText('Пусто')}</div>`;
       if (r.back) return `<button class="tm-i bm-back" data-i="${i}" role="menuitem"><span class="tm-ic">${icon('back')}</span><span class="tm-t">${ax.esc(r.t)}</span></button>`;
       if (r.node) {
         const n = r.node;
@@ -267,7 +267,7 @@ function createBookmarks(ax) {
     close();
     if (r.a === 'hide') { ax.setShown(false); return; }
     if (!n) return;
-    if (r.a === 'copy') { ax.copyText(n.url); ax.toast('Адрес скопирован'); }
+    if (r.a === 'copy') { ax.copyText(n.url); ax.toast(uiText('Адрес скопирован')); }
     else if (r.a === 'remove') ax.send({ cmd: 'bookmark_remove', url: n.url });
     else ax.send({ cmd: 'bookmark_open', url: n.url, how: r.a });
   }
@@ -280,7 +280,7 @@ function createBookmarks(ax) {
   // ---------- события панели ----------
   const nodeOf = (el) => tree.kids[+el.dataset.i];
   // «»» — то, что не влезло: те же места на панели, что и у видимых.
-  const moreFolder = () => ({ folder: true, name: 'Ещё', kids: tree.kids.slice(fit), path: tree.path });
+  const moreFolder = () => ({ folder: true, name: uiText('Ещё'), kids: tree.kids.slice(fit), path: tree.path });
   // Фокус остаётся, где был (адресная строка не теряет набранное).
   bar.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   bar.addEventListener('auxclick', (e) => {

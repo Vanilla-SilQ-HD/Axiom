@@ -545,6 +545,9 @@ pub enum UiCmd {
     SaveSettings {
         settings: SettingsIn,
     },
+    SetUiLanguage {
+        language: crate::ui::Language,
+    },
     ThemeColors {
         window: String,
         page: String,

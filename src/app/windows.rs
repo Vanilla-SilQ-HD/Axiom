@@ -371,7 +371,15 @@ impl App {
             theme: self.settings.colors.theme(),
             force_dark: self.force_dark,
         };
-        let ui = build_ui(&window, &mut self.context, &self.events, look, id, private)?;
+        let ui = build_ui(
+            &window,
+            &mut self.context,
+            &self.events,
+            look,
+            id,
+            private,
+            self.settings.ui_language,
+        )?;
         // Интерфейс нового окна — так же, как первого (см. `App::new`).
         #[cfg(target_os = "linux")]
         if self.settings.ui_cpu {

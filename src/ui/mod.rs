@@ -21,6 +21,14 @@ pub const ORIGIN: &str = "axiom://localhost/";
 #[cfg(windows)]
 pub const PROFILE: &str = "ui";
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    Ru,
+    En,
+}
+
 pub fn url() -> String {
     // Только для разработки: открыть нужный экран сразу (`AXIOM_UI_HASH=settings:look`).
     #[cfg(debug_assertions)]
@@ -34,14 +42,17 @@ pub fn url() -> String {
 
 /// Интерфейс окна: у окна инкогнито — с пометкой, чтобы он с первого кадра выглядел
 /// как окно инкогнито (см. `ui/app.js`).
-pub fn url_for(private: bool) -> String {
+pub fn url_for(private: bool, language: Language) -> String {
     let url = url();
-    if !private {
-        return url;
-    }
+    let query = match (private, language) {
+        (false, Language::Ru) => return url,
+        (true, Language::Ru) => "incognito",
+        (false, Language::En) => "lang=en",
+        (true, Language::En) => "incognito&lang=en",
+    };
     match url.split_once('#') {
-        Some((page, hash)) => format!("{page}?incognito#{hash}"),
-        None => format!("{url}?incognito"),
+        Some((page, hash)) => format!("{page}?{query}#{hash}"),
+        None => format!("{url}?{query}"),
     }
 }
 
@@ -89,6 +100,11 @@ const ASSETS: &[Asset] = &[
         path: "/app.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/app.js"),
+    },
+    Asset {
+        path: "/i18n.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/i18n.js"),
     },
     Asset {
         path: "/icons.js",
@@ -300,9 +316,11 @@ mod tests {
     #[test]
     fn origin_check() {
         assert!(is_ui_origin(&url()));
-        assert!(is_ui_origin(&url_for(true)));
-        assert!(url_for(true).contains("index.html?incognito"));
-        assert!(!url_for(false).contains("incognito"));
+        assert!(is_ui_origin(&url_for(true, Language::En)));
+        assert!(url_for(true, Language::Ru).contains("index.html?incognito"));
+        assert!(url_for(true, Language::En).contains("index.html?incognito&lang=en"));
+        assert!(url_for(false, Language::En).contains("index.html?lang=en"));
+        assert!(!url_for(false, Language::Ru).contains("incognito"));
         assert!(!is_ui_origin("https://evil.example/axiom.localhost/"));
         assert!(!is_ui_origin("https://axiom.localhost.evil.example/"));
     }

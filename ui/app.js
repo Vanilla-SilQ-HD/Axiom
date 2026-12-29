@@ -23,6 +23,14 @@
   // Все загрузки: тоже без webview, страницу рисует ui/dlpage.js.
   const DOWNLOADS = 'axiom://downloads';
   const isDownloads = (t) => !!t && t.url === DOWNLOADS;
+  const TAB_NAMES = {
+    [NEWTAB]: uiText('Новая вкладка'),
+    [SETTINGS]: uiText('Настройки'),
+    [HISTORY]: uiText('История'),
+    [DOWNLOADS]: uiText('Загрузки'),
+    [TASKS]: uiText('Диспетчер задач'),
+  };
+  const tabTitle = (tab) => Object.hasOwn(TAB_NAMES, tab.url) ? TAB_NAMES[tab.url] : tab.title || tab.url;
   // Во вкладке открыта страница сайта, а не служебный экран Axiom.
   const isPage = (t) => !!t && t.url !== NEWTAB && t.url !== SETTINGS && t.url !== HISTORY && t.url !== TASKS && t.url !== DOWNLOADS;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -41,12 +49,12 @@
 
   // ---------- темы ----------
   const PRESETS = {
-    graphite: { name: 'Графит', mode: 'dark', hue: 265, tint: 0.012, accent: '#8b9cff', oled: false },
-    paper: { name: 'Бумага', mode: 'light', hue: 85, tint: 0.006, accent: '#2f6bff', oled: false },
-    moss: { name: 'Мох', mode: 'dark', hue: 155, tint: 0.03, accent: '#7fd1a0', oled: false },
-    sand: { name: 'Песок', mode: 'light', hue: 70, tint: 0.035, accent: '#c8553d', oled: false },
-    void: { name: 'Пустота', mode: 'dark', hue: 0, tint: 0, accent: '#ffffff', oled: true },
-    dusk: { name: 'Сумерки', mode: 'dark', hue: 305, tint: 0.04, accent: '#d7a6ff', oled: false },
+    graphite: { name: uiText('Графит'), mode: 'dark', hue: 265, tint: 0.012, accent: '#8b9cff', oled: false },
+    paper: { name: uiText('Бумага'), mode: 'light', hue: 85, tint: 0.006, accent: '#2f6bff', oled: false },
+    moss: { name: uiText('Мох'), mode: 'dark', hue: 155, tint: 0.03, accent: '#7fd1a0', oled: false },
+    sand: { name: uiText('Песок'), mode: 'light', hue: 70, tint: 0.035, accent: '#c8553d', oled: false },
+    void: { name: uiText('Пустота'), mode: 'dark', hue: 0, tint: 0, accent: '#ffffff', oled: true },
+    dusk: { name: uiText('Сумерки'), mode: 'dark', hue: 305, tint: 0.04, accent: '#d7a6ff', oled: false },
   };
   const ACCENTS = ['#8b9cff', '#2f6bff', '#7fd1a0', '#c8553d', '#f0b429', '#ff7aa2', '#ffffff'];
   const FONTS = {
@@ -55,7 +63,7 @@
     mono: '"JetBrains Mono","Cascadia Code","Cascadia Mono",ui-monospace,"SF Mono",Consolas,monospace',
     serif: '"Iowan Old Style","Charter","Georgia",ui-serif,serif',
   };
-  const WINDOW_ICONS = { classic: 'Классика', porcelain: 'Фарфор', aurora: 'Сияние', sunset: 'Закат', polar: 'Полярная ночь' };
+  const WINDOW_ICONS = { classic: uiText('Классика'), porcelain: uiText('Фарфор'), aurora: uiText('Сияние'), sunset: uiText('Закат'), polar: uiText('Полярная ночь') };
   // Маркер ставит Rust до загрузки интерфейса только в бета-сборке.
   const betaBuild = window.axiomBeta === true;
   if (betaBuild) {
@@ -303,8 +311,8 @@
   });
   function setBookmarksBar(on) {
     setA('bookmarksBar', !!on);
-    if (on && !bm.count()) toast('Закладок пока нет: добавьте страницу звёздочкой (Ctrl+D)');
-    else toast(on ? 'Панель закладок показана' : 'Панель закладок скрыта — вернуть: Ctrl+Shift+B');
+    if (on && !bm.count()) toast(uiText('Закладок пока нет: добавьте страницу звёздочкой (Ctrl+D)'));
+    else toast(on ? uiText('Панель закладок показана') : uiText('Панель закладок скрыта — вернуть: Ctrl+Shift+B'));
   }
   // ---------- узкое окно: кнопки справа, которым не хватило места, — в «»» (ui/barfit.js) ----------
   const bf = createBarFit({ esc, ms, setOverlay, barDown: () => barDown(), layout: () => A.layout });
@@ -762,7 +770,12 @@
         referer_custom: String(B.referer_custom || ''),
       },
     });
-    if (now) run(); else saveTimer = setTimeout(run, 350);
+    if (now) {
+      saveTimer = null;
+      run();
+    } else {
+      saveTimer = setTimeout(() => { saveTimer = null; run(); }, 350);
+    }
   }
 
   function setA(key, value) {
@@ -813,7 +826,7 @@
   const grpEls = new Map();
   // Пока вкладку тащат, полоса не перестраивается: тащимая не должна прыгать назад.
   let tabsLater = false;
-  const tabsWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'вкладка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'вкладки' : 'вкладок');
+  const tabsWord = (n) => uiPlural(n, 'вкладка', 'вкладки', 'вкладок');
   const strip = $('#tablist');
   const backStep = $('#tabsBack');
   const nextStep = $('#tabsNext');
@@ -920,9 +933,9 @@
     el.querySelector('.tgrp-n').textContent = g.name;
     el.querySelector('.tgrp-c').textContent = count;
     el.setAttribute('aria-expanded', String(!g.collapsed));
-    const what = g.name ? `«${g.name}»` : 'Группа без названия';
-    el.title = `${what} — ${count} ${tabsWord(count)}\nЩелчок — ${g.collapsed ? 'развернуть' : 'свернуть'}, правый щелчок — название, цвет и другое`;
-    el.setAttribute('aria-label', `${g.name ? `Группа «${g.name}»` : 'Группа без названия'}, ${count} ${tabsWord(count)}`);
+    const what = g.name ? `«${g.name}»` : uiText('Группа без названия');
+    el.title = `${what} — ${count} ${tabsWord(count)}\n${uiText('Щелчок —')} ${g.collapsed ? uiText('развернуть') : uiText('свернуть')}${uiText(', правый щелчок — название, цвет и другое')}`;
+    el.setAttribute('aria-label', `${g.name ? `${uiText('Группа «')}${g.name}»` : uiText('Группа без названия')}, ${count} ${tabsWord(count)}`);
     return el;
   }
   function placeTabs(list) {
@@ -960,7 +973,7 @@
         el.className = 'tab in';
         el.dataset.id = t.id;
         el.setAttribute('role', 'tab');
-        el.innerHTML = `<span class="favslot"></span><span class="tt"></span><span class="tmem" aria-hidden="true"></span><button class="ta" hidden></button><button class="tx" title="Закрыть (Ctrl+W)">${icon('x')}</button>`;
+        el.innerHTML = `<span class="favslot"></span><span class="tt"></span><span class="tmem" aria-hidden="true"></span><button class="ta" hidden></button><button class="tx" title="${uiText('Закрыть (Ctrl+W)')}">${icon('x')}</button>`;
         el.addEventListener('animationend', () => el.classList.remove('in'), { once: true });
         tabEls.set(t.id, el);
       }
@@ -987,11 +1000,11 @@
       // Пара разделённого вида — одной плашкой: левая (svl) и правая (svr) рядом.
       el.classList.toggle('svl', !!pair && left);
       el.classList.toggle('svr', !!pair && !left);
-      const title = t.title || (t.url === NEWTAB ? 'Новая вкладка' : t.url);
+      const title = tabTitle(t);
       const label = el.querySelector('.tt');
       if (label.textContent !== title) label.textContent = title;
-      const pairTitle = pair ? pair.title || (pair.url === NEWTAB ? 'Новая вкладка' : pair.url) : '';
-      el.title = (t.sleeping ? `${title} — спит` : awake ? `${title} — не засыпает` : title) + (pair ? `\nРядом с «${pairTitle}»` : '');
+      const pairTitle = pair ? tabTitle(pair) : '';
+      el.title = (t.sleeping ? `${title} ${uiText('— спит')}` : awake ? `${title} ${uiText('— не засыпает')}` : title) + (pair ? `\n${uiText('Рядом с «')}${pairTitle}»` : '');
       renderTabSound(el, t);
       const origin = parseUrl(t.url)?.origin;
       const key = origin && origin !== 'null' ? origin : t.url;
@@ -1016,11 +1029,11 @@
       b.hidden = !state;
       b.innerHTML = state ? icon(state) : '';
     }
-    const what = t.muted ? 'Включить звук (Ctrl+M)' : 'Выключить звук (Ctrl+M)';
-    const title = `${what}\nГромкость ${vol}% — колесо мыши`;
+    const what = t.muted ? uiText('Включить звук (Ctrl+M)') : uiText('Выключить звук (Ctrl+M)');
+    const title = `${what}\n${uiText('Громкость')} ${vol}${uiText('% — колесо мыши')}`;
     if (b.title !== title) {
       b.title = title;
-      b.setAttribute('aria-label', `${what}, громкость ${vol}%`);
+      b.setAttribute('aria-label', `${what}${uiText(', громкость')} ${vol}%`);
     }
   }
 
@@ -1267,7 +1280,7 @@
   // цвета) и «+». Сбоку — внизу панели всегда, сверху — перед вкладками, когда пространств
   // больше одного. Щелчок — открыть пространство, правый щелчок — его меню (ui/tabmenu.js),
   // колесо — соседнее, вкладку можно бросить на кнопку — она уйдёт в то пространство.
-  const spaceTitle = (sp) => sp.name || 'Без названия';
+  const spaceTitle = (sp) => sp.name || uiText('Без названия');
   function spaceIcon(sp) {
     if (sp.icon) return `<span class="sp-ic">${esc(sp.icon)}</span>`;
     const letter = (spaceTitle(sp).trim()[0] || '?').toUpperCase();
@@ -1285,7 +1298,7 @@
       list.dataset.key = key;
       list.innerHTML = S.spaces.map((sp) => {
         const on = sp.id === S.space;
-        const title = `${esc(spaceTitle(sp))}${on ? ' — открыто' : ''}\nЩелчок — открыть, правый щелчок — название, значок и цвет. Ctrl+Alt+← и → — соседнее`;
+        const title = `${esc(spaceTitle(sp))}${on ? ` ${uiText('— открыто')}` : ''}\n${uiText('Щелчок — открыть, правый щелчок — название, значок и цвет. Ctrl+Alt+← и → — соседнее')}`;
         return `<button class="sp${on ? ' on' : ''}" data-s="${sp.id}" data-gc="${esc(sp.color)}" role="tab" aria-selected="${on}" aria-label="${esc(spaceTitle(sp))}" title="${title}">${spaceIcon(sp)}</button>`;
       }).join('');
       tm.sync();
@@ -1301,7 +1314,7 @@
       head.dataset.s = cur.id;
       head.querySelector('.sp-ic').outerHTML = spaceIcon(cur);
       head.querySelector('.sp-n').textContent = spaceTitle(cur);
-      head.title = `${spaceTitle(cur)}\nПравый щелчок — название, значок и цвет`;
+      head.title = `${spaceTitle(cur)}\n${uiText('Правый щелчок — название, значок и цвет')}`;
     }
     // Сменили пространство — вкладки въезжают с той стороны, где оно в переключателе.
     if (shownSpace != null && S.space != null && S.space !== shownSpace && spacesOn() && speed()) {
@@ -1374,8 +1387,8 @@
     if (!free) setPeek(false, true);
     const pin = $('#sidePin');
     pin.innerHTML = icon(free ? 'tack' : 'panelFree');
-    pin.title = free ? 'Закрепить панель' : 'Открепить панель: она спрячется и будет выезжать, когда мышь у левого края окна';
-    pin.setAttribute('aria-label', free ? 'Закрепить панель' : 'Открепить панель');
+    pin.title = free ? uiText('Закрепить панель') : uiText('Открепить панель: она спрячется и будет выезжать, когда мышь у левого края окна');
+    pin.setAttribute('aria-label', free ? uiText('Закрепить панель') : uiText('Открепить панель'));
     pin.setAttribute('aria-pressed', String(free));
   }
   function setPeek(on, now = false) {
@@ -1704,7 +1717,7 @@
     star.hidden = !pageOpen;
     star.classList.toggle('on', !!t?.bookmarked);
     star.setAttribute('aria-pressed', String(!!t?.bookmarked));
-    star.title = t?.bookmarked ? 'В закладках — убрать (Ctrl+D)' : 'Добавить в закладки (Ctrl+D)';
+    star.title = t?.bookmarked ? uiText('В закладках — убрать (Ctrl+D)') : uiText('Добавить в закладки (Ctrl+D)');
     tr.render(t, S.tabs);
     pm.renderOmni(t);
     ab.renderOmni(t);
@@ -1827,8 +1840,8 @@
     const low = q.toLowerCase();
     const url = looksLikeUrl(q);
     const items = [];
-    if (url) items.push({ kind: 'go', ic: 'globe', title: q, sub: 'Перейти', input: q });
-    items.push({ kind: 'search', ic: 'search', title: q, sub: B.double_search ? `${searchEngineName(B)} + ИИ` : searchEngineName(B), input: q });
+    if (url) items.push({ kind: 'go', ic: 'globe', title: q, sub: uiText('Перейти'), input: q });
+    items.push({ kind: 'search', ic: 'search', title: q, sub: B.double_search ? `${searchEngineName(B)} ${uiText('+ ИИ')}` : searchEngineName(B), input: q });
     // Запросы: сначала свои прошлые, потом системы. Ответ на прежний текст, пока
     // не пришёл новый, годится только там, где он продолжает набранное.
     const seen = new Set([low]);
@@ -1854,7 +1867,7 @@
     if (lead >= 0) items.push(...sites.splice(lead, 1));
     for (const s of queries) items.push({ kind: 'search', ic: s.past ? 'clock' : 'search', title: s.text, sub: '', input: s.text, fill: s.text, q: true });
     items.push(...sites);
-    items.push({ kind: 'ai', ic: 'sparkles', title: 'Спросить ИИ', sub: q, input: q, kbd: 'Ctrl+Enter' });
+    items.push({ kind: 'ai', ic: 'sparkles', title: uiText('Спросить ИИ'), sub: q, input: q, kbd: 'Ctrl+Enter' });
     sugItems = items;
     sugSel = Math.min(Math.max(sugSel, 0), items.length - 1);
     $('#sug').innerHTML = items.map((it, i) =>
@@ -1970,14 +1983,14 @@
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
     const name = searchEngineName(B);
-    b.title = on ? `Двойной поиск включён: ${name} + ИИ` : `Двойной поиск выключен: только ${name}`;
+    b.title = on ? `${uiText('Двойной поиск включён:')} ${name} ${uiText('+ ИИ')}` : `${uiText('Двойной поиск выключен: только')} ${name}`;
   }
   $('#dsBtn').addEventListener('click', () => {
     B.double_search = !B.double_search;
     renderDs();
     // Пока в строке набирают запрос, сообщение закрыло бы текст: видно и по кнопке, и по подсказкам.
     if (document.activeElement === inp) { if (sugQ) renderSug(); }
-    else toast(B.double_search ? 'Двойной поиск включён' : 'Двойной поиск выключен');
+    else toast(B.double_search ? uiText('Двойной поиск включён') : uiText('Двойной поиск выключен'));
     panels.sync();
     saveSettings(true);
   });
@@ -1993,7 +2006,7 @@
     b.hidden = !isPage(t);
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
-    b.title = site ? 'Сайт не засыпает — снова усыплять на этом сайте' : on ? 'Вкладка не засыпает — разрешить сон' : 'Не усыплять вкладку';
+    b.title = site ? uiText('Сайт не засыпает — снова усыплять на этом сайте') : on ? uiText('Вкладка не засыпает — разрешить сон') : uiText('Не усыплять вкладку');
   }
   $('#awakeBtn').addEventListener('click', () => {
     const t = activeTab();
@@ -2007,7 +2020,7 @@
     hideSug();
     omni.classList.add('find');
     omni.classList.remove('empty');
-    inp.placeholder = 'Найти на странице';
+    inp.placeholder = uiText('Найти на странице');
     inp.value = '';
     setIc('search');
     inp.focus();
@@ -2015,7 +2028,7 @@
   function exitFind() {
     mode = 'url';
     omni.classList.remove('find', 'nf');
-    inp.placeholder = 'Поиск или адрес';
+    inp.placeholder = uiText('Поиск или адрес');
     send({ cmd: 'find', q: '', backwards: false });
     // Ctrl+L из поиска на странице: в поле снова адрес (или набранное), а не запрос поиска.
     if (document.activeElement === inp) fillField();
@@ -2056,11 +2069,11 @@
     if (S.aiOpen) chatOnly = false;
     const open = panelOpen();
     $('#aiBtn').classList.toggle('on', open);
-    $('#aiBtn').title = open ? 'Закрыть панель ИИ (Ctrl+K)' : 'ИИ: спросить или попросить сделать (Ctrl+K)';
+    $('#aiBtn').title = open ? uiText('Закрыть панель ИИ (Ctrl+K)') : uiText('ИИ: спросить или попросить сделать (Ctrl+K)');
     const help = $('#ntHelp');
     if (help) {
       help.classList.toggle('on', open);
-      help.title = open ? 'Закрыть панель ИИ' : 'Помощник: скажите своими словами, что сделать';
+      help.title = open ? uiText('Закрыть панель ИИ') : uiText('Помощник: скажите своими словами, что сделать');
     }
     // В Настройках Google спрятан (его прячет и Rust): вся панель — помощнику.
     $('#ai').classList.toggle('g', googleShown());
@@ -2315,6 +2328,11 @@
     openDownloads: () => openDownloads(),
     applyAppearance,
     saveSettings,
+    setUiLanguage(language) {
+      if (language === uiLanguage) return;
+      if (saveTimer) saveSettings(true);
+      send({ cmd: 'set_ui_language', language });
+    },
     refresh() { renderDs(); panels.sync(); },
     resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth, netBtnKept: A.netBtnKept }; applyAppearance(); },
   });
@@ -2437,7 +2455,7 @@
     button.hidden = SYS.platform !== 'windows' || !storeInstall(activeTab()?.url);
     button.disabled = extensionInstallBusy;
     button.classList.toggle('busy', extensionInstallBusy);
-    $('#chromeExtensionLabel').textContent = extensionInstallBusy ? 'Загрузка…' : 'Установить в Axiom';
+    $('#chromeExtensionLabel').textContent = extensionInstallBusy ? uiText('Загрузка…') : uiText('Установить в Axiom');
   }
   $('#chromeExtensionInstall').addEventListener('click', () => {
     const install = storeInstall(activeTab()?.url);
@@ -2449,14 +2467,14 @@
     $('#extensionPromptName').textContent = info.name;
     // Расширение для Firefox на API, которых в движке Chromium нет.
     const unsupported = info.unsupported || [];
-    $('#extensionPromptUnsupported').textContent = unsupported.length ? `Не заработает в Axiom: ${unsupported.join(', ')}.` : '';
+    $('#extensionPromptUnsupported').textContent = unsupported.length ? `${uiText('Не заработает в Axiom:')} ${unsupported.join(', ')}.` : '';
     $('#extensionPromptUnsupported').hidden = !unsupported.length;
     const hosts = info.hosts || [];
     const permissions = info.permissions || [];
     const allSites = hosts.includes('<all_urls>') || hosts.includes('*://*/*');
     $('#extensionPromptAccess').hidden = !hosts.length && !permissions.length;
     $('#extensionPromptAccess').open = !!hosts.length;
-    $('#extensionPromptHosts').textContent = allSites ? 'Доступ к страницам всех сайтов' : hosts.join(', ');
+    $('#extensionPromptHosts').textContent = allSites ? uiText('Доступ к страницам всех сайтов') : hosts.join(', ');
     $('#extensionPromptHosts').hidden = !hosts.length;
     $('#extensionPromptPermissions').textContent = permissions.join(', ');
     $('#extensionPromptPermissions').hidden = !permissions.length;
@@ -2493,6 +2511,17 @@
   const handlers = {
     settings(m) {
       const s = m.settings || {};
+      const language = s.ui_language === 'en' ? 'en' : 'ru';
+      if (language !== uiLanguage) {
+        const page = new URL(location.href);
+        if (language === 'en') page.searchParams.set('lang', 'en');
+        else page.searchParams.delete('lang');
+        page.hash = panels.isOpen() ? `settings:${panels.currentSection()}` : '';
+        if (covering()) send({ cmd: 'overlay', open: false });
+        // Перезагружается служебный webview. Сайты и сессия живут в Rust.
+        location.replace(page.href);
+        return;
+      }
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
       B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       B.home_page = typeof s.home_page === 'string' ? s.home_page : '';
@@ -2591,7 +2620,7 @@
     window(m) {
       S.maximized = !!m.maximized;
       app.classList.toggle('max', S.maximized);
-      $('[data-win=maximize]').title = S.maximized ? 'Восстановить' : 'Развернуть';
+      $('[data-win=maximize]').title = S.maximized ? uiText('Восстановить') : uiText('Развернуть');
       renderCaps();
     },
     system(m) { SYS = { ...SYS, ...(m.status || {}) }; panels.onSystem(); newtab.onSystem(); renderChromeInstall(); $('#extensionsBtn').hidden = SYS.platform !== 'windows'; configureIsland(); },

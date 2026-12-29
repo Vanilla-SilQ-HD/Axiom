@@ -331,7 +331,15 @@ impl App {
         // Интерфейс с доступом к командам браузера — в своём профиле без расширений, но в
         // общем со вкладками окружении (см. `ui::PROFILE`).
         let ui = retry_busy(&paths.root, || {
-            build_ui(&window, &mut context, &events, ui_look, FIRST_WIN, false)
+            build_ui(
+                &window,
+                &mut context,
+                &events,
+                ui_look,
+                FIRST_WIN,
+                false,
+                settings.ui_language,
+            )
         })?;
         // Прежние версии держали интерфейс в отдельном окружении — его папка не нужна.
         #[cfg(windows)]
@@ -1019,6 +1027,7 @@ impl App {
                 });
             }
             UiCmd::SaveSettings { settings } => self.save_settings(settings),
+            UiCmd::SetUiLanguage { language } => self.set_ui_language(language),
             // Окно инкогнито всегда своего цвета: тему человека оно не меняет.
             UiCmd::ThemeColors { .. } if self.win().private => {}
             UiCmd::ThemeColors {
@@ -2406,6 +2415,28 @@ impl App {
         }
     }
 
+    fn set_ui_language(&mut self, language: ui::Language) {
+        if self.settings.ui_language == language {
+            return;
+        }
+        let previous = std::mem::replace(&mut self.settings.ui_language, language);
+        if let Err(err) = self.settings.save(&self.paths) {
+            self.settings.ui_language = previous;
+            eprintln!("язык интерфейса не сохранён: {err:#}");
+            self.send(&ToUi::Toast {
+                text: match previous {
+                    ui::Language::Ru => "Не удалось сохранить язык интерфейса",
+                    ui::Language::En => "Could not save the interface language",
+                },
+            });
+            return;
+        }
+        self.send(&ToUi::Settings {
+            settings: &self.settings,
+        });
+        self.settings_to_other_windows();
+    }
+
     fn save_settings(&mut self, mut incoming: ipc::SettingsIn) {
         let old_choice = self.settings.proxy_choice();
         let rejected = match incoming
@@ -3638,6 +3669,7 @@ fn build_ui(
     look: Look,
     win: WinId,
     private: bool,
+    language: ui::Language,
 ) -> Result<WebView> {
     let ipc_events = events.clone();
     // Linux: интерфейсы всех окон — в одном окружении WebKitGTK, а протокол
@@ -3659,7 +3691,7 @@ fn build_ui(
         builder.with_custom_protocol("axiom".into(), |_id, request| ui::serve(&request))
     };
     let builder = builder
-        .with_url(ui::url_for(private))
+        .with_url(ui::url_for(private, language))
         .with_bounds(full_bounds(window))
         .with_devtools(cfg!(debug_assertions))
         .with_hotkeys_zoom(false)

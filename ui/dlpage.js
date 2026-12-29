@@ -10,10 +10,10 @@ function createDlPage(ax) {
   const $ = (s, r = document) => r.querySelector(s);
   // «Очистить список»: что убрать (файлы остаются на диске).
   const PRUNE = [
-    { id: 'failed', name: 'Отменённые и неудачные' },
-    { id: 'missing', name: 'Файлов нет на диске' },
-    { id: 'done', name: 'Скачанные' },
-    { id: 'all', name: 'Все' },
+    { id: 'failed', name: uiText('Отменённые и неудачные') },
+    { id: 'missing', name: uiText('Файлов нет на диске') },
+    { id: 'done', name: uiText('Скачанные') },
+    { id: 'all', name: uiText('Все') },
   ];
 
   const page = document.createElement('div');
@@ -21,35 +21,35 @@ function createDlPage(ax) {
   page.id = 'dpg';
   page.innerHTML = `<div class="dpg-in">
       <header class="dpg-head">
-        <span class="dpg-t"><h2>Загрузки</h2><p>Файлы, скачанные в Axiom. Убранное из списка остаётся на диске, удалённые файлы уходят в корзину.</p></span>
+        <span class="dpg-t"><h2>${uiText('Загрузки')}</h2><p>${uiText('Файлы, скачанные в Axiom. Убранное из списка остаётся на диске, удалённые файлы уходят в корзину.')}</p></span>
         <span class="dpg-hb">
-          <button class="btn" data-p="folder" title="Открыть папку «Загрузки»">${icon('folder')}<span>Папка</span></button>
-          <button class="btn" id="dpgPruneBtn" title="Очистить список — файлы останутся на диске" aria-expanded="false" aria-controls="dpgPrune">${icon('trash')}<span>Очистить список</span></button>
+          <button class="btn" data-p="folder" title="${uiText('Открыть папку «Загрузки»')}">${icon('folder')}<span>${uiText('Папка')}</span></button>
+          <button class="btn" id="dpgPruneBtn" title="${uiText('Очистить список — файлы останутся на диске')}" aria-expanded="false" aria-controls="dpgPrune">${icon('trash')}<span>${uiText('Очистить список')}</span></button>
         </span>
       </header>
       <div class="dpg-panel" id="dpgPrune" hidden>
-        <div class="dpg-pt"><b>Очистить список</b><small>Строки пропадут из списка, а сами файлы останутся на диске.</small></div>
-        <span class="seg" role="radiogroup" aria-label="Что убрать">${PRUNE.map((p) => `<button role="radio" data-what="${p.id}">${p.name}</button>`).join('')}</span>
-        <div class="btns"><button class="btn danger" data-p="prune-go">Убрать</button><button class="btn ghost" data-p="prune-cancel">Отмена</button></div>
+        <div class="dpg-pt"><b>${uiText('Очистить список')}</b><small>${uiText('Строки пропадут из списка, а сами файлы останутся на диске.')}</small></div>
+        <span class="seg" role="radiogroup" aria-label="${uiText('Что убрать')}">${PRUNE.map((p) => `<button role="radio" data-what="${p.id}">${p.name}</button>`).join('')}</span>
+        <div class="btns"><button class="btn danger" data-p="prune-go">${uiText('Убрать')}</button><button class="btn ghost" data-p="prune-cancel">${uiText('Отмена')}</button></div>
       </div>
       <div class="dpg-bar" id="dpgBar">
         <div class="dpg-tools">
-          <label class="dpg-all" title="Выбрать все (Ctrl+A)"><input type="checkbox" class="dpg-ck" id="dpgAll" aria-label="Выбрать все"></label>
-          <label class="dpg-find">${icon('search')}<input id="dpgFind" type="text" spellcheck="false" autocomplete="off" placeholder="Искать в загрузках" aria-label="Искать по имени файла и сайту"><span class="dpg-n" id="dpgN"></span><button class="ib sm" data-p="find-clear" title="Очистить поиск (Esc)" hidden>${icon('x')}</button></label>
+          <label class="dpg-all" title="${uiText('Выбрать все (Ctrl+A)')}"><input type="checkbox" class="dpg-ck" id="dpgAll" aria-label="${uiText('Выбрать все')}"></label>
+          <label class="dpg-find">${icon('search')}<input id="dpgFind" type="text" spellcheck="false" autocomplete="off" placeholder="${uiText('Искать в загрузках')}" aria-label="${uiText('Искать по имени файла и сайту')}"><span class="dpg-n" id="dpgN"></span><button class="ib sm" data-p="find-clear" title="${uiText('Очистить поиск (Esc)')}" hidden>${icon('x')}</button></label>
         </div>
         <div class="dpg-sel" id="dpgSel" hidden>
           <span class="dpg-sel-n" id="dpgSelN" role="status"></span>
           <span class="grow"></span>
-          <button class="btn" data-p="sel-remove" title="Убрать выбранные из списка (Delete) — файлы останутся" aria-label="Убрать из списка">${icon('x')}<span>Убрать из списка</span></button>
-          <button class="btn" data-p="sel-trash" aria-label="Удалить файлы">${icon('trash')}<span>Удалить файлы</span></button>
-          <button class="ib sm" data-p="sel-none" title="Снять выбор (Esc)" aria-label="Снять выбор">${icon('x')}</button>
+          <button class="btn" data-p="sel-remove" title="${uiText('Убрать выбранные из списка (Delete) — файлы останутся')}" aria-label="${uiText('Убрать из списка')}">${icon('x')}<span>${uiText('Убрать из списка')}</span></button>
+          <button class="btn" data-p="sel-trash" aria-label="${uiText('Удалить файлы')}">${icon('trash')}<span>${uiText('Удалить файлы')}</span></button>
+          <button class="ib sm" data-p="sel-none" title="${uiText('Снять выбор (Esc)')}" aria-label="${uiText('Снять выбор')}">${icon('x')}</button>
         </div>
         <div class="dpg-panel dpg-confirm" id="dpgConfirm" role="alertdialog" aria-labelledby="dpgConfirmT" aria-describedby="dpgConfirmS" hidden>
           <div class="dpg-pt"><b id="dpgConfirmT"></b><small id="dpgConfirmS"></small></div>
-          <div class="btns"><button class="btn danger" data-p="trash-go">${icon('trash')}<span>В корзину</span></button><button class="btn ghost" data-p="trash-cancel">Отмена</button></div>
+          <div class="btns"><button class="btn danger" data-p="trash-go">${icon('trash')}<span>${uiText('В корзину')}</span></button><button class="btn ghost" data-p="trash-cancel">${uiText('Отмена')}</button></div>
         </div>
       </div>
-      <div class="dpg-list" id="dpgList" role="list" aria-label="Загрузки"></div>
+      <div class="dpg-list" id="dpgList" role="list" aria-label="${uiText('Загрузки')}"></div>
       <div class="dpg-empty" id="dpgEmpty" hidden></div>
     </div>`;
   $('#content').append(page);
@@ -89,29 +89,23 @@ function createDlPage(ax) {
     const now = new Date();
     // round: в день перевода часов сутки короче или длиннее.
     const ago = Math.round((startOfDay(now) - startOfDay(d)) / DAY);
-    if (ago === 0) return 'Сегодня';
-    if (ago === 1) return 'Вчера';
-    const weekday = d.toLocaleDateString('ru-RU', { weekday: 'long' });
-    const date = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+    if (ago === 0) return uiText('Сегодня');
+    if (ago === 1) return uiText('Вчера');
+    const weekday = d.toLocaleDateString(uiLocale, { weekday: 'long' });
+    const date = d.toLocaleDateString(uiLocale, { day: 'numeric', month: 'long' });
     return `${cap(weekday)}, ${date}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
   }
-  const timeOf = (sec) => new Date(sec * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  const whenOf = (sec) => new Date(sec * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const timeOf = (sec) => new Date(sec * 1000).toLocaleTimeString(uiLocale, { hour: '2-digit', minute: '2-digit' });
+  const whenOf = (sec) => new Date(sec * 1000).toLocaleString(uiLocale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   function took(sec) {
-    if (!(sec >= 1)) return 'меньше чем за секунду';
-    if (sec < 60) return `за ${Math.round(sec)} с`;
-    if (sec < 3600) return `за ${Math.round(sec / 60)} мин`;
-    return `за ${Math.floor(sec / 3600)} ч ${Math.round((sec % 3600) / 60)} мин`;
+    if (!(sec >= 1)) return uiText('меньше чем за секунду');
+    if (sec < 60) return `${uiText('за')} ${Math.round(sec)} ${uiText('с')}`;
+    if (sec < 3600) return `${uiText('за')} ${Math.round(sec / 60)} ${uiText('мин')}`;
+    return `${uiText('за')} ${Math.floor(sec / 3600)} ${uiText('ч')} ${Math.round((sec % 3600) / 60)} ${uiText('мин')}`;
   }
-  function plural(n, one, few, many) {
-    const a = n % 10, b = n % 100;
-    if (a === 1 && b !== 11) return one;
-    if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
-    return many;
-  }
-  const num = (n) => n.toLocaleString('ru-RU');
-  const files = (n) => `${num(n)} ${plural(n, 'файл', 'файла', 'файлов')}`;
-  const rows = (n) => `${num(n)} ${plural(n, 'строку', 'строки', 'строк')}`;
+  const num = (n) => n.toLocaleString(uiLocale);
+  const files = (n) => `${num(n)} ${uiPlural(n, 'файл', 'файла', 'файлов')}`;
+  const rows = (n) => `${num(n)} ${uiPlural(n, 'строку', 'строки', 'строк')}`;
   const hostOf = (url) => {
     try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; }
   };
@@ -150,18 +144,18 @@ function createDlPage(ax) {
     const parts = (...p) => p.filter(Boolean).join(' · ');
     switch (d.status) {
       case 'active':
-        if (d.ask) return ax.esc(d.disguised ? 'Внутри программа, хотя имя у файла обычное' : 'Этот тип файла может навредить компьютеру');
+        if (d.ask) return ax.esc(d.disguised ? uiText('Внутри программа, хотя имя у файла обычное') : uiText('Этот тип файла может навредить компьютеру'));
         return ax.esc(ax.dl.progress(d));
       case 'done': return parts(ax.esc(ax.dl.size(d.total ?? d.received)), site && marked(site));
-      case 'cancelled': return parts(d.error && ax.esc(d.error), site && marked(site)) || 'Загрузку отменили';
-      default: return parts(ax.esc(d.error || 'Не удалось скачать'), site && marked(site));
+      case 'cancelled': return parts(d.error && ax.esc(d.error), site && marked(site)) || uiText('Загрузку отменили');
+      default: return parts(ax.esc(d.error || uiText('Не удалось скачать')), site && marked(site));
     }
   }
   function pill(d) {
-    if (d.ask) return '<span class="dr-pill warn">Ждёт решения</span>';
-    if (d.status === 'done' && !d.exists) return '<span class="dr-pill">Файла нет на диске</span>';
-    if (d.status === 'cancelled') return '<span class="dr-pill">Отменено</span>';
-    if (d.status === 'failed') return '<span class="dr-pill bad">Ошибка</span>';
+    if (d.ask) return `<span class="dr-pill warn">${uiText('Ждёт решения')}</span>`;
+    if (d.status === 'done' && !d.exists) return `<span class="dr-pill">${uiText('Файла нет на диске')}</span>`;
+    if (d.status === 'cancelled') return `<span class="dr-pill">${uiText('Отменено')}</span>`;
+    if (d.status === 'failed') return `<span class="dr-pill bad">${uiText('Ошибка')}</span>`;
     return '';
   }
   function actsHtml(d) {
@@ -169,26 +163,26 @@ function createDlPage(ax) {
     const out = [];
     if (d.status === 'active') {
       if (d.ask) return '';
-      out.push(b('show', 'folder', 'Показать в папке'));
+      out.push(b('show', 'folder', uiText('Показать в папке')));
       out.push(ax.dl.controls(d));
       return out.join('');
     }
-    if (openable(d)) out.push(b('show', 'folder', 'Показать в папке'));
+    if (openable(d)) out.push(b('show', 'folder', uiText('Показать в папке')));
     if (web(d)) {
-      out.push(b('copy', 'copy', 'Копировать ссылку'));
-      out.push(b('retry', 'reload', openable(d) ? 'Скачать ещё раз' : 'Скачать заново'));
+      out.push(b('copy', 'copy', uiText('Копировать ссылку')));
+      out.push(b('retry', 'reload', openable(d) ? uiText('Скачать ещё раз') : uiText('Скачать заново')));
     }
-    out.push(b('remove', 'x', 'Убрать из списка'));
+    out.push(b('remove', 'x', uiText('Убрать из списка')));
     return out.join('');
   }
   function tip(d) {
     const lines = [d.name];
     if (web(d)) lines.push(d.url.length > 300 ? `${d.url.slice(0, 300)}…` : d.url);
-    if (d.page && d.page !== d.url) lines.push(`Со страницы ${d.page.length > 300 ? `${d.page.slice(0, 300)}…` : d.page}`);
-    if (d.status === 'done' && d.ended) lines.push(`Скачан ${whenOf(d.ended)}, ${took(d.ended - d.at)}`);
-    else lines.push(`Начат ${whenOf(d.at)}`);
-    if (openable(d)) lines.push('Открыть — щелчок по имени или Enter');
-    if (openable(d) && canDrag) lines.push('Перетащите файл в папку или в другую программу');
+    if (d.page && d.page !== d.url) lines.push(`${uiText('Со страницы')} ${d.page.length > 300 ? `${d.page.slice(0, 300)}…` : d.page}`);
+    if (d.status === 'done' && d.ended) lines.push(`${uiText('Скачан')} ${whenOf(d.ended)}, ${took(d.ended - d.at)}`);
+    else lines.push(`${uiText('Начат')} ${whenOf(d.at)}`);
+    if (openable(d)) lines.push(uiText('Открыть — щелчок по имени или Enter'));
+    if (openable(d) && canDrag) lines.push(uiText('Перетащите файл в папку или в другую программу'));
     return lines.join('\n');
   }
   function rowClass(d) {
@@ -202,11 +196,11 @@ function createDlPage(ax) {
     const barHtml = ax.dl.progressBar(d);
     // «Удалить» — та же отмена: файл не сохраняется (как в списке у кнопки).
     const ask = d.ask
-      ? '<span class="dl-ask"><button class="btn" data-a="cancel">Удалить</button><button class="btn ghost" data-a="keep">Сохранить всё равно</button></span>'
+      ? `<span class="dl-ask"><button class="btn" data-a="cancel">${uiText('Удалить')}</button><button class="btn ghost" data-a="keep">${uiText('Сохранить всё равно')}</button></span>`
       : '';
     const drag = openable(d) && canDrag ? ` data-drag-file="${d.id}"` : '';
     return `<div class="${rowClass(d)}" data-id="${d.id}"${drag} tabindex="0" role="listitem" title="${ax.esc(tip(d))}">`
-      + `<input type="checkbox" class="dpg-ck" tabindex="-1" aria-label="Выбрать «${ax.esc(d.name)}»"${selected.has(d.id) ? ' checked' : ''}>`
+      + `<input type="checkbox" class="dpg-ck" tabindex="-1" aria-label="${uiText('Выбрать «')}${ax.esc(d.name)}»"${selected.has(d.id) ? ' checked' : ''}>`
       + `<span class="dl-ext" style="--f:${fill}">${ext ? ax.esc(ext) : icon('file')}</span>`
       + `<span class="dr-main"><span class="dr-top"><span class="dr-name">${marked(d.name)}</span>${pill(d)}</span>`
       + `<span class="dr-sub">${subHtml(d)}</span>${barHtml}${ask}</span>`
@@ -287,14 +281,14 @@ function createDlPage(ax) {
     bar.hidden = none;
     pruneBtn.hidden = !items.some((d) => d.status !== 'active');
     if (pruneBtn.hidden && !pruneBox.hidden) togglePrune(false);
-    $('#dpgN', page).textContent = q && visible.length ? `Найдено: ${num(visible.length)}` : '';
-    input.placeholder = none ? 'Искать в загрузках'
-      : `Искать в ${num(items.length)} ${plural(items.length, 'загрузке', 'загрузках', 'загрузках')} — по имени файла и сайту`;
+    $('#dpgN', page).textContent = q && visible.length ? `${uiText('Найдено:')} ${num(visible.length)}` : '';
+    input.placeholder = none ? uiText('Искать в загрузках')
+      : `${uiText('Искать в')} ${num(items.length)} ${uiPlural(items.length, 'загрузке', 'загрузках', 'загрузках')} ${uiText('— по имени файла и сайту')}`;
     empty.hidden = !(none || nothing);
     if (none) {
-      empty.innerHTML = `<span class="hero-ic">${icon('download')}</span><b>Загрузок пока нет</b><span>Здесь появятся файлы, которые вы скачаете.</span>`;
+      empty.innerHTML = `<span class="hero-ic">${icon('download')}</span><b>${uiText('Загрузок пока нет')}</b><span>${uiText('Здесь появятся файлы, которые вы скачаете.')}</span>`;
     } else if (nothing) {
-      empty.innerHTML = `<span class="hero-ic">${icon('search')}</span><b>Ничего не нашлось</b><span>Нет загрузок, где в имени файла или сайте есть «${ax.esc(q)}»</span>`;
+      empty.innerHTML = `<span class="hero-ic">${icon('search')}</span><b>${uiText('Ничего не нашлось')}</b><span>${uiText('Нет загрузок, где в имени файла или сайте есть «')}${ax.esc(q)}»</span>`;
     }
     syncSel();
     if (!pruneBox.hidden) syncPrune();
@@ -342,13 +336,13 @@ function createDlPage(ax) {
     allCk.checked = visible.length > 0 && n === visible.length;
     allCk.indeterminate = n > 0 && n < visible.length;
     allCk.disabled = visible.length === 0;
-    $('#dpgSelN', page).textContent = n ? `Выбрано: ${num(n)}${n < visible.length ? ` из ${num(visible.length)}` : ''}` : '';
+    $('#dpgSelN', page).textContent = n ? `${uiText('Выбрано:')} ${num(n)}${n < visible.length ? ` ${uiText('из')} ${num(visible.length)}` : ''}` : '';
     const acts = actionable();
     const onDisk = acts.filter(openable).length;
     $('[data-p=sel-remove]', page).disabled = acts.length === 0;
     const trash = $('[data-p=sel-trash]', page);
     trash.disabled = onDisk === 0;
-    trash.title = onDisk ? `Отправить в корзину ${files(onDisk)} (Shift+Delete)` : 'У выбранных загрузок нет файлов на диске';
+    trash.title = onDisk ? `${uiText('Отправить в корзину')} ${files(onDisk)} (Shift+Delete)` : uiText('У выбранных загрузок нет файлов на диске');
     if (!confirmBox.hidden) {
       if (onDisk === 0) toggleConfirm(false); else syncConfirm();
     }
@@ -369,7 +363,7 @@ function createDlPage(ax) {
     if (!live.length) return;
     // Строки уходят, когда Rust пришлёт новый список, — через миллисекунды.
     ax.send({ cmd: 'downloads_remove', ids: live });
-    if (live.length > 1) ax.toast(`Убрано из списка: ${num(live.length)} ${plural(live.length, 'загрузка', 'загрузки', 'загрузок')}`);
+    if (live.length > 1) ax.toast(`${uiText('Убрано из списка:')} ${num(live.length)} ${uiPlural(live.length, 'загрузка', 'загрузки', 'загрузок')}`);
   }
   function act(a, d) {
     switch (a) {
@@ -377,7 +371,7 @@ function createDlPage(ax) {
       case 'pause': case 'resume': ax.send({ cmd: 'download_pause', id: d.id, paused: a === 'pause' }); break;
       case 'cancel': ax.send({ cmd: 'download_cancel', id: d.id }); break;
       case 'keep': ax.send({ cmd: 'download_keep', id: d.id }); break;
-      case 'copy': ax.copyText(d.url); ax.toast('Ссылка на файл скопирована'); break;
+      case 'copy': ax.copyText(d.url); ax.toast(uiText('Ссылка на файл скопирована')); break;
       case 'retry': ax.send({ cmd: 'download_retry', id: d.id }); break;
       case 'remove': remove([d.id]); break;
     }
@@ -388,9 +382,9 @@ function createDlPage(ax) {
     const acts = actionable();
     const onDisk = acts.filter(openable).length;
     const rest = acts.length - onDisk;
-    $('#dpgConfirmT', page).textContent = `Удалить ${files(onDisk)} с диска?`;
-    $('#dpgConfirmS', page).textContent = 'Файлы уйдут в корзину — вернуть их можно оттуда. Их строки пропадут из списка.'
-      + (rest ? ` Ещё ${rows(rest)} без файла просто уйдут из списка.` : '');
+    $('#dpgConfirmT', page).textContent = `${uiText('Удалить')} ${files(onDisk)} ${uiText('с диска?')}`;
+    $('#dpgConfirmS', page).textContent = uiText('Файлы уйдут в корзину — вернуть их можно оттуда. Их строки пропадут из списка.')
+      + (rest ? ` ${uiText('Ещё')} ${rows(rest)} ${uiText('без файла просто уйдут из списка.')}` : '');
   }
   function toggleConfirm(on) {
     const want = on ?? confirmBox.hidden;
@@ -423,11 +417,11 @@ function createDlPage(ax) {
     for (const id of busy) rowEl(id)?.classList.remove('busy');
     busy.clear();
     if (failed) {
-      ax.toast(`${moved ? `В корзину: ${files(moved)}. ` : ''}Не удалось удалить ${files(failed)} — ${failed === 1 ? 'он открыт' : 'они открыты'} в другой программе или удаление отменили`);
+      ax.toast(`${moved ? `${uiText('В корзину:')} ${files(moved)}. ` : ''}${uiText('Не удалось удалить')} ${files(failed)} — ${failed === 1 ? uiText('он открыт') : uiText('они открыты')} ${uiText('в другой программе или удаление отменили')}`);
     } else if (moved) {
-      ax.toast(`В корзину: ${files(moved)}`);
+      ax.toast(`${uiText('В корзину:')} ${files(moved)}`);
     } else {
-      ax.toast('Файлов на диске не было — убрано из списка');
+      ax.toast(uiText('Файлов на диске не было — убрано из списка'));
     }
   }
 
@@ -462,14 +456,14 @@ function createDlPage(ax) {
     const n = pruneCount(what);
     const go = $('[data-p=prune-go]', pruneBox);
     go.disabled = !n;
-    go.textContent = n ? `Убрать ${rows(n)}` : 'Таких загрузок нет';
+    go.textContent = n ? `${uiText('Убрать')} ${rows(n)}` : uiText('Таких загрузок нет');
   }
   function pruneNow() {
     const n = pruneCount(what);
     if (!n) return;
     ax.send({ cmd: 'downloads_prune', what });
     togglePrune(false);
-    ax.toast(`Убрано из списка: ${num(n)} ${plural(n, 'загрузка', 'загрузки', 'загрузок')}`);
+    ax.toast(`${uiText('Убрано из списка:')} ${num(n)} ${uiPlural(n, 'загрузка', 'загрузки', 'загрузок')}`);
     pruneBtn.focus({ preventScroll: true });
   }
   pruneBtn.addEventListener('click', () => togglePrune());

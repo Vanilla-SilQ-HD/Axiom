@@ -21,8 +21,8 @@ const isInternal = (t) => String(t.url).startsWith('axiom://');
 const SPACE_ICONS = ['🏠', '💼', '📚', '🎓', '🎮', '🎵', '🎬', '🛒', '✈️', '💡', '🧪', '🎨', '📰', '💬', '❤️', '⭐', '🔥', '🌙', '☕', '🐱', '🌿', '⚽', '💻', '📷'];
 // Цвета групп — те же, что в Rust (tabs::GROUP_COLORS); как они выглядят, задаёт styles.css.
 const GROUP_COLORS = [
-  ['grey', 'Серый'], ['blue', 'Синий'], ['red', 'Красный'], ['yellow', 'Жёлтый'], ['green', 'Зелёный'],
-  ['pink', 'Розовый'], ['purple', 'Фиолетовый'], ['cyan', 'Бирюзовый'], ['orange', 'Оранжевый'],
+  ['grey', uiText('Серый')], ['blue', uiText('Синий')], ['red', uiText('Красный')], ['yellow', uiText('Жёлтый')], ['green', uiText('Зелёный')],
+  ['pink', uiText('Розовый')], ['purple', uiText('Фиолетовый')], ['cyan', uiText('Бирюзовый')], ['orange', uiText('Оранжевый')],
 ];
 
 function createTabMenu(ax) {
@@ -30,7 +30,7 @@ function createTabMenu(ax) {
   menu.className = 'dlp tabm';
   menu.id = 'tabm';
   menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Вкладка');
+  menu.setAttribute('aria-label', uiText('Вкладка'));
   document.getElementById('app').append(menu);
 
   const COMMANDS = {
@@ -61,14 +61,14 @@ function createTabMenu(ax) {
   function barItems() {
     const down = ax.barDown();
     return [
-      { a: 'bar-move', ic: down ? 'up' : 'down', t: down ? 'Перенести панель наверх' : 'Перенести панель вниз' },
-      { a: 'bar-layout', ic: 'layout', t: 'Раскладка…' },
-      { a: 'bar-tasks', ic: 'cpu', t: 'Диспетчер задач', k: 'Shift+Esc' },
-      ...(spaces() ? [{ a: 'bar-space', ic: 'layers', t: 'Новое пространство' }] : []),
-      { a: 'newwin', ic: 'popout', t: 'Новое окно', k: 'Ctrl+N' },
-      { a: 'newincog', ic: 'incognito', t: 'Новое окно инкогнито', k: 'Ctrl+Shift+N' },
+      { a: 'bar-move', ic: down ? 'up' : 'down', t: down ? uiText('Перенести панель наверх') : uiText('Перенести панель вниз') },
+      { a: 'bar-layout', ic: 'layout', t: uiText('Раскладка…') },
+      { a: 'bar-tasks', ic: 'cpu', t: uiText('Диспетчер задач'), k: 'Shift+Esc' },
+      ...(spaces() ? [{ a: 'bar-space', ic: 'layers', t: uiText('Новое пространство') }] : []),
+      { a: 'newwin', ic: 'popout', t: uiText('Новое окно'), k: 'Ctrl+N' },
+      { a: 'newincog', ic: 'incognito', t: uiText('Новое окно инкогнито'), k: 'Ctrl+Shift+N' },
       null,
-      { a: 'restore', ic: 'undo', t: 'Открыть закрытую вкладку', k: 'Ctrl+Shift+T', off: !ax.canRestore() },
+      { a: 'restore', ic: 'undo', t: uiText('Открыть закрытую вкладку'), k: 'Ctrl+Shift+T', off: !ax.canRestore() },
     ];
   }
 
@@ -76,9 +76,9 @@ function createTabMenu(ax) {
   function groupPage(t) {
     const others = (ax.groups?.() || []).filter((g) => g.id !== t.group);
     return [
-      { a: 'g-back', ic: 'back', t: 'Добавить в группу' },
+      { a: 'g-back', ic: 'back', t: uiText('Добавить в группу') },
       null,
-      { a: 'g-new', ic: 'plus', t: 'Новая группа' },
+      { a: 'g-new', ic: 'plus', t: uiText('Новая группа') },
       ...others.map((g) => ({ a: 'g-to', g: g.id, dot: g.color, t: g.name, anon: !g.name })),
     ];
   }
@@ -87,9 +87,9 @@ function createTabMenu(ax) {
   function spacePage(t) {
     const others = (spaces() || []).filter((x) => x.id !== t.space);
     return [
-      { a: 's-back', ic: 'back', t: 'Переместить в пространство' },
+      { a: 's-back', ic: 'back', t: uiText('Переместить в пространство') },
       null,
-      { a: 's-new', ic: 'plus', t: 'Новое пространство' },
+      { a: 's-new', ic: 'plus', t: uiText('Новое пространство') },
       ...others.map((x) => ({ a: 's-to', s: x.id, emo: x.icon, dot: x.icon ? null : x.color, t: x.name, anon: !x.name })),
     ];
   }
@@ -117,48 +117,48 @@ function createTabMenu(ax) {
     const act = tabs.find((x) => x.id === ax.active?.());
     const splittable = (x) => !!x && !x.pinned && (x.url === ax.NEWTAB || !isInternal(x));
     const split = t.split != null ? [
-      { a: 'swap', ic: 'swap', t: 'Поменять местами' },
-      { a: 'unsplit', ic: 'unsplit', t: 'Разъединить вкладки' },
+      { a: 'swap', ic: 'swap', t: uiText('Поменять местами') },
+      { a: 'unsplit', ic: 'unsplit', t: uiText('Разъединить вкладки') },
     ] : [
-      ...(act && act.id !== t.id ? [{ a: 'split', ic: 'split', t: 'Открыть рядом с текущей вкладкой', off: !splittable(t) || !splittable(act) || (t.url === ax.NEWTAB && act.url === ax.NEWTAB) }] : []),
-      { a: 'split-new', ic: 'splitNew', t: 'Новая вкладка рядом', off: !splittable(t) || t.url === ax.NEWTAB },
+      ...(act && act.id !== t.id ? [{ a: 'split', ic: 'split', t: uiText('Открыть рядом с текущей вкладкой'), off: !splittable(t) || !splittable(act) || (t.url === ax.NEWTAB && act.url === ax.NEWTAB) }] : []),
+      { a: 'split-new', ic: 'splitNew', t: uiText('Новая вкладка рядом'), off: !splittable(t) || t.url === ax.NEWTAB },
     ];
     // Пространства: других нет — «в новое», есть — выбор на своей странице.
     const elsewhere = sp ? (sp.some((x) => x.id !== t.space)
-      ? [{ a: 's-pick', ic: 'layers', t: 'Переместить в пространство', sub: true }]
-      : [{ a: 's-new', ic: 'layers', t: 'Переместить в новое пространство' }]) : [];
+      ? [{ a: 's-pick', ic: 'layers', t: uiText('Переместить в пространство'), sub: true }]
+      : [{ a: 's-new', ic: 'layers', t: uiText('Переместить в новое пространство') }]) : [];
     return [
-      { a: 'reload', ic: 'reload', t: 'Перезагрузить', k: 'Ctrl+R', off: !pageOn },
-      { a: 'duplicate', ic: 'copy', t: 'Дублировать' },
-      t.pinned ? { a: 'unpin', ic: 'untack', t: 'Открепить вкладку' } : { a: 'pin', ic: 'tack', t: 'Закрепить вкладку' },
-      groups ? { a: 'g-pick', ic: 'grp', t: 'Добавить в группу', sub: true } : { a: 'g-new', ic: 'grp', t: 'Добавить в новую группу' },
-      ...(t.group != null ? [{ a: 'g-out', ic: 'ungrp', t: 'Убрать из группы' }] : []),
+      { a: 'reload', ic: 'reload', t: uiText('Перезагрузить'), k: 'Ctrl+R', off: !pageOn },
+      { a: 'duplicate', ic: 'copy', t: uiText('Дублировать') },
+      t.pinned ? { a: 'unpin', ic: 'untack', t: uiText('Открепить вкладку') } : { a: 'pin', ic: 'tack', t: uiText('Закрепить вкладку') },
+      groups ? { a: 'g-pick', ic: 'grp', t: uiText('Добавить в группу'), sub: true } : { a: 'g-new', ic: 'grp', t: uiText('Добавить в новую группу') },
+      ...(t.group != null ? [{ a: 'g-out', ic: 'ungrp', t: uiText('Убрать из группы') }] : []),
       ...split,
       // Единственная вкладка и так одна в своём окне.
-      { a: 'window', ic: 'popout', t: 'Переместить в новое окно', off: all.length < 2 },
+      { a: 'window', ic: 'popout', t: uiText('Переместить в новое окно'), off: all.length < 2 },
       ...elsewhere,
-      { a: 'mute', ic: t.muted ? 'vol' : 'mute', t: t.muted ? 'Включить звук' : 'Выключить звук', k: 'Ctrl+M', off: !pageOn },
+      { a: 'mute', ic: t.muted ? 'vol' : 'mute', t: t.muted ? uiText('Включить звук') : uiText('Выключить звук'), k: 'Ctrl+M', off: !pageOn },
       // Значение ползунка в ключ не входит: меню не перестраивается, пока его тянут.
       // У служебных вкладок (новая, настройки) страницы нет — и громкости тоже.
       ...(ax.volume?.() === false ? [] : [{ vol: true, off: isInternal(t) }]),
-      { a: 'nosleep', ic: 'cup', t: 'Не усыплять', check: !!t.no_sleep || site, off: !pageOn || site },
-      { a: 'sitesleep', ic: 'globe', t: site ? 'Снова усыплять на этом сайте' : 'Не усыплять на этом сайте', off: !/^https?:/i.test(t.url) },
+      { a: 'nosleep', ic: 'cup', t: uiText('Не усыплять'), check: !!t.no_sleep || site, off: !pageOn || site },
+      { a: 'sitesleep', ic: 'globe', t: site ? uiText('Снова усыплять на этом сайте') : uiText('Не усыплять на этом сайте'), off: !/^https?:/i.test(t.url) },
       null,
-      { a: 'close', ic: 'x', t: 'Закрыть', k: 'Ctrl+W' },
-      { a: 'others', t: 'Закрыть другие вкладки', off: !others },
-      { a: 'right', t: 'Закрыть вкладки справа', off: !right },
+      { a: 'close', ic: 'x', t: uiText('Закрыть'), k: 'Ctrl+W' },
+      { a: 'others', t: uiText('Закрыть другие вкладки'), off: !others },
+      { a: 'right', t: uiText('Закрыть вкладки справа'), off: !right },
       null,
-      { a: 'restore', ic: 'undo', t: 'Открыть закрытую вкладку', k: 'Ctrl+Shift+T', off: !ax.canRestore() },
+      { a: 'restore', ic: 'undo', t: uiText('Открыть закрытую вкладку'), k: 'Ctrl+Shift+T', off: !ax.canRestore() },
     ];
   }
 
   function groupItems(g) {
     return [
-      { a: 'gm-fold', ic: g.collapsed ? 'unfold' : 'fold', t: g.collapsed ? 'Развернуть группу' : 'Свернуть группу' },
-      { a: 'gm-newtab', ic: 'plus', t: 'Новая вкладка в группе' },
+      { a: 'gm-fold', ic: g.collapsed ? 'unfold' : 'fold', t: g.collapsed ? uiText('Развернуть группу') : uiText('Свернуть группу') },
+      { a: 'gm-newtab', ic: 'plus', t: uiText('Новая вкладка в группе') },
       null,
-      { a: 'gm-ungroup', ic: 'ungrp', t: 'Разгруппировать' },
-      { a: 'gm-close', ic: 'x', t: 'Закрыть группу' },
+      { a: 'gm-ungroup', ic: 'ungrp', t: uiText('Разгруппировать') },
+      { a: 'gm-close', ic: 'x', t: uiText('Закрыть группу') },
     ];
   }
 
@@ -167,24 +167,24 @@ function createTabMenu(ax) {
     const list = spaces() || [];
     const at = list.findIndex((y) => y.id === x.id);
     const to = list[at > 0 ? at - 1 : 1];
-    const where = to ? `Вкладки перейдут в «${to.name || 'Без названия'}»` : 'Единственное пространство окна не удалить';
-    return [{ a: 'sm-delete', ic: 'trash', t: 'Удалить пространство', off: !to, tip: where }];
+    const where = to ? `${uiText('Вкладки перейдут в «')}${to.name || uiText('Без названия')}»` : uiText('Единственное пространство окна не удалить');
+    return [{ a: 'sm-delete', ic: 'trash', t: uiText('Удалить пространство'), off: !to, tip: where }];
   }
 
   function itemsHtml(list) {
     return list.map((it) => {
       if (!it) return '<i class="tm-sep" role="separator"></i>';
       if (it.vol) {
-        return `<div class="tm-vol${it.off ? ' off' : ''}" role="group" aria-label="Громкость">`
-          + '<span class="tm-ic"></span><span class="tm-t">Громкость</span><span class="tm-k tm-pct"></span>'
-          + `<span class="rng tm-rng"><input type="range" min="0" max="100" step="1" aria-label="Громкость вкладки"${it.off ? ' disabled' : ''}>`
+        return `<div class="tm-vol${it.off ? ' off' : ''}" role="group" aria-label="${uiText('Громкость')}">`
+          + `<span class="tm-ic"></span><span class="tm-t">${uiText('Громкость')}</span><span class="tm-k tm-pct"></span>`
+          + `<span class="rng tm-rng"><input type="range" min="0" max="100" step="1" aria-label="${uiText('Громкость вкладки')}"${it.off ? ' disabled' : ''}>`
           + '<output class="bub" aria-hidden="true"></output></span></div>';
       }
       const checkable = it.check !== undefined;
       const tail = checkable ? `<span class="tm-ok"${it.check ? '' : ' hidden'}>${icon('check')}</span>`
         : it.sub ? `<span class="tm-sub">${icon('fwd')}</span>` : it.k ? `<span class="tm-k">${it.k}</span>` : '';
       // Название группы пишет человек — только как текст.
-      const text = it.anon ? '<span class="tm-anon">Без названия</span>' : ax.esc(it.t);
+      const text = it.anon ? `<span class="tm-anon">${uiText('Без названия')}</span>` : ax.esc(it.t);
       const ic = it.emo ? `<span class="tm-emo">${ax.esc(it.emo)}</span>` : it.dot ? `<i class="tm-dot" data-gc="${it.dot}"></i>` : it.ic ? icon(it.ic) : '';
       const data = `${it.g != null ? ` data-g="${it.g}"` : ''}${it.s != null ? ` data-s="${it.s}"` : ''}${it.tip ? ` title="${ax.esc(it.tip)}"` : ''}`;
       return `<button class="tm-i" data-a="${it.a}"${data} role="${checkable ? 'menuitemcheckbox' : 'menuitem'}"`
@@ -234,8 +234,8 @@ function createTabMenu(ax) {
       const focused = had && document.activeElement === had;
       const caret = focused ? [had.selectionStart, had.selectionEnd] : null;
       shown = key;
-      menu.innerHTML = '<div class="tm-gh"><input class="tm-gn" type="text" maxlength="64" spellcheck="false" autocomplete="off" placeholder="Название группы" aria-label="Название группы"></div>'
-        + `<div class="tm-gcs" role="radiogroup" aria-label="Цвет группы">${GROUP_COLORS.map(([c, n]) => `<button class="tm-gc" data-c="${c}" data-gc="${c}" role="radio" title="${n}" aria-label="${n}"></button>`).join('')}</div>`
+      menu.innerHTML = `<div class="tm-gh"><input class="tm-gn" type="text" maxlength="64" spellcheck="false" autocomplete="off" placeholder="${uiText('Название группы')}" aria-label="${uiText('Название группы')}"></div>`
+        + `<div class="tm-gcs" role="radiogroup" aria-label="${uiText('Цвет группы')}">${GROUP_COLORS.map(([c, n]) => `<button class="tm-gc" data-c="${c}" data-gc="${c}" role="radio" title="${n}" aria-label="${n}"></button>`).join('')}</div>`
         + '<i class="tm-sep" role="separator"></i>'
         + itemsHtml(list);
       const f = nameField();
@@ -266,9 +266,9 @@ function createTabMenu(ax) {
       const focused = had && document.activeElement === had;
       const caret = focused ? [had.selectionStart, had.selectionEnd] : null;
       shown = key;
-      menu.innerHTML = '<div class="tm-gh"><input class="tm-gn" type="text" maxlength="64" spellcheck="false" autocomplete="off" placeholder="Название пространства" aria-label="Название пространства"></div>'
-        + `<div class="tm-sis" role="radiogroup" aria-label="Значок пространства"><button class="tm-si none" data-icon="" role="radio" title="Без значка — первая буква названия" aria-label="Без значка"></button>${SPACE_ICONS.map((e) => `<button class="tm-si" data-icon="${e}" role="radio" aria-label="${e}">${e}</button>`).join('')}</div>`
-        + `<div class="tm-gcs" role="radiogroup" aria-label="Цвет пространства">${GROUP_COLORS.map(([c, n]) => `<button class="tm-gc" data-c="${c}" data-gc="${c}" role="radio" title="${n}" aria-label="${n}"></button>`).join('')}</div>`
+      menu.innerHTML = `<div class="tm-gh"><input class="tm-gn" type="text" maxlength="64" spellcheck="false" autocomplete="off" placeholder="${uiText('Название пространства')}" aria-label="${uiText('Название пространства')}"></div>`
+        + `<div class="tm-sis" role="radiogroup" aria-label="${uiText('Значок пространства')}"><button class="tm-si none" data-icon="" role="radio" title="${uiText('Без значка — первая буква названия')}" aria-label="${uiText('Без значка')}"></button>${SPACE_ICONS.map((e) => `<button class="tm-si" data-icon="${e}" role="radio" aria-label="${e}">${e}</button>`).join('')}</div>`
+        + `<div class="tm-gcs" role="radiogroup" aria-label="${uiText('Цвет пространства')}">${GROUP_COLORS.map(([c, n]) => `<button class="tm-gc" data-c="${c}" data-gc="${c}" role="radio" title="${n}" aria-label="${n}"></button>`).join('')}</div>`
         + '<i class="tm-sep" role="separator"></i>'
         + itemsHtml(list);
       const f = nameField();
@@ -383,7 +383,7 @@ function createTabMenu(ax) {
     groupId = null;
     spaceId = null;
     page = '';
-    menu.setAttribute('aria-label', mode === 'bar' ? 'Панель' : 'Вкладка');
+    menu.setAttribute('aria-label', mode === 'bar' ? uiText('Панель') : uiText('Вкладка'));
     if (mode === 'tab' && !tab()) { close(); return; }
     show(x, y);
   }
@@ -398,7 +398,7 @@ function createTabMenu(ax) {
     spaceId = null;
     page = '';
     nameSent = null;
-    menu.setAttribute('aria-label', 'Группа вкладок');
+    menu.setAttribute('aria-label', uiText('Группа вкладок'));
     if (!group()) { close(); return; }
     show(x, y);
     const f = nameField();
@@ -415,7 +415,7 @@ function createTabMenu(ax) {
     groupId = null;
     page = '';
     nameSent = null;
-    menu.setAttribute('aria-label', 'Рабочее пространство');
+    menu.setAttribute('aria-label', uiText('Рабочее пространство'));
     if (!space()) { close(); return; }
     show(x, y);
     const f = nameField();

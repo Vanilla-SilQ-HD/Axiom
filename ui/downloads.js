@@ -10,7 +10,7 @@ function createDownloads(ax) {
   const EXT_COLORS = ['#7F77DD', '#1D9E75', '#D85A30', '#378ADD', '#D4537E', '#BA7517', '#639922', '#534AB7'];
   // Насколько сдвинуть мышь с зажатой кнопкой, чтобы файл потащился, а не открылся.
   const DRAG_PX = 5;
-  const DRAG_HINT = 'Перетащите файл на сайт или в папку';
+  const DRAG_HINT = uiText('Перетащите файл на сайт или в папку');
 
   let items = [];
   let canCancel = false;
@@ -21,21 +21,24 @@ function createDownloads(ax) {
   const rates = new Map();
 
   // ---------- форматирование ----------
-  const UNITS = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  const UNITS = [uiText('Б'), uiText('КБ'), uiText('МБ'), uiText('ГБ'), uiText('ТБ')];
   function size(n) {
     if (!Number.isFinite(n) || n < 0) return '';
     let i = 0;
     while (n >= 1024 && i < UNITS.length - 1) { n /= 1024; i++; }
     const digits = i && n < 100 ? 1 : 0;
-    return `${n.toLocaleString('ru-RU', { maximumFractionDigits: digits })} ${UNITS[i]}`;
+    return `${n.toLocaleString(uiLocale, { maximumFractionDigits: digits })} ${UNITS[i]}`;
   }
   function eta(sec) {
     if (!Number.isFinite(sec) || sec <= 0) return '';
-    if (sec < 60) return `ещё ${Math.max(1, Math.round(sec))} с`;
-    if (sec < 3600) return `ещё ${Math.round(sec / 60)} мин`;
+    const remaining = (duration) => uiLanguage === 'en'
+      ? `${duration} ${uiText('ещё')}` : `${uiText('ещё')} ${duration}`;
+    if (sec < 60) return remaining(`${Math.max(1, Math.round(sec))} ${uiText('с')}`);
+    if (sec < 3600) return remaining(`${Math.round(sec / 60)} ${uiText('мин')}`);
     const h = Math.floor(sec / 3600);
     const m = Math.round((sec % 3600) / 60);
-    return m ? `ещё ${h} ч ${m} мин` : `ещё ${h} ч`;
+    const hours = `${h} ${uiText('ч')}`;
+    return remaining(m ? `${hours} ${m} ${uiText('мин')}` : hours);
   }
   const host = (url) => {
     try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; }
@@ -65,12 +68,12 @@ function createDownloads(ax) {
 
   // ---------- строки списка ----------
   function progress(d) {
-    if (!d.received) return d.paused ? 'На паузе' : 'Начинается…';
-    const bytes = d.total ? `${size(d.received)} из ${size(d.total)}` : size(d.received);
-    if (d.paused) return `На паузе · ${bytes}`;
+    if (!d.received) return d.paused ? uiText('На паузе') : uiText('Начинается…');
+    const bytes = d.total ? `${size(d.received)} ${uiText('из')} ${size(d.total)}` : size(d.received);
+    if (d.paused) return `${uiText('На паузе ·')} ${bytes}`;
     const speed = rates.get(d.id)?.speed || 0;
     const parts = [bytes];
-    if (speed > 0) parts.push(`${size(speed)}/с`);
+    if (speed > 0) parts.push(`${size(speed)}${uiText('/с')}`);
     if (speed > 0 && d.total) parts.push(eta((d.total - d.received) / speed));
     return parts.filter(Boolean).join(' · ');
   }
@@ -78,21 +81,21 @@ function createDownloads(ax) {
   function controls(d) {
     if (d.status !== 'active' || d.ask) return '';
     const b = (a, ic, t) => `<button class="ib sm" data-a="${a}" title="${t}" aria-label="${t}: ${ax.esc(d.name)}">${icon(ic)}</button>`;
-    const pause = d.paused ? b('resume', 'play', 'Продолжить загрузку') : b('pause', 'pause', 'Приостановить загрузку');
-    return (canPause ? pause : '') + (canCancel ? b('cancel', 'x', 'Отменить') : '');
+    const pause = d.paused ? b('resume', 'play', uiText('Продолжить загрузку')) : b('pause', 'pause', uiText('Приостановить загрузку'));
+    return (canPause ? pause : '') + (canCancel ? b('cancel', 'x', uiText('Отменить')) : '');
   }
   function sub(d) {
     switch (d.status) {
       case 'active': {
-        if (d.ask) return d.disguised ? 'Внутри программа, хотя имя у файла обычное' : 'Этот тип файла может навредить компьютеру';
+        if (d.ask) return d.disguised ? uiText('Внутри программа, хотя имя у файла обычное') : uiText('Этот тип файла может навредить компьютеру');
         return progress(d);
       }
       case 'done':
-        if (!d.exists) return 'Файл удалён или перемещён';
+        if (!d.exists) return uiText('Файл удалён или перемещён');
         // Сайт — страница, с которой скачали (её знает Rust), а без неё — адрес файла.
         return [size(d.total ?? d.received), host(d.page) || host(d.url)].filter(Boolean).join(' · ');
-      case 'cancelled': return d.error || 'Отменено';
-      default: return d.error || 'Не удалось скачать';
+      case 'cancelled': return d.error || uiText('Отменено');
+      default: return d.error || uiText('Не удалось скачать');
     }
   }
   const pct = (d) => (d.total ? Math.min(100, (d.received / d.total) * 100) : 0);
@@ -110,17 +113,17 @@ function createDownloads(ax) {
     const acts = [];
     // Решение о файле опасного типа — кнопками под именем, сбоку ничего.
     if (!d.ask && d.status !== 'cancelled' && d.status !== 'failed' && (d.exists || active)) {
-      acts.push(`<button class="ib sm" data-a="show" title="Показать в папке">${icon('folder')}</button>`);
+      acts.push(`<button class="ib sm" data-a="show" title="${uiText('Показать в папке')}">${icon('folder')}</button>`);
     }
     if (active) acts.push(controls(d));
-    if (!active) acts.push(`<button class="ib sm" data-a="remove" title="Убрать из списка">${icon('x')}</button>`);
+    if (!active) acts.push(`<button class="ib sm" data-a="remove" title="${uiText('Убрать из списка')}">${icon('x')}</button>`);
     const bar = progressBar(d);
     // «Удалить» — та же отмена: файл не сохраняется.
     const ask = d.ask
-      ? '<span class="dl-ask"><button class="btn" data-a="cancel">Удалить</button><button class="btn ghost" data-a="keep">Сохранить всё равно</button></span>'
+      ? `<span class="dl-ask"><button class="btn" data-a="cancel">${uiText('Удалить')}</button><button class="btn ghost" data-a="keep">${uiText('Сохранить всё равно')}</button></span>`
       : '';
     const drag = openable && canDrag;
-    const title = openable ? `Открыть ${d.name}${drag ? `\n${DRAG_HINT}` : ''}` : d.name;
+    const title = openable ? `${uiText('Открыть')} ${d.name}${drag ? `\n${DRAG_HINT}` : ''}` : d.name;
     const fill = d.ask ? 'var(--dl-warn)' : d.status === 'cancelled' || d.status === 'failed' || !d.exists ? 'var(--t3)' : color;
     return `<div class="dli st-${ax.esc(d.status)}${d.ask ? ' ask' : ''}${openable ? ' open' : ''}${d.exists ? '' : ' gone'}" data-id="${d.id}"${drag ? ` data-drag-file="${d.id}"` : ''} title="${ax.esc(title)}">
       <span class="dl-ext" style="--f:${fill}">${ext ? ax.esc(ext) : icon('file')}</span>
@@ -137,8 +140,8 @@ function createDownloads(ax) {
     const shown = items.filter((d, i) => i < SHOWN || d.status === 'active');
     const more = items.length - shown.length;
     listEl.innerHTML = items.length
-      ? shown.map(rowHtml).join('') + (more ? `<button class="lnk dlp-more" data-h="page">Ещё ${more} — все загрузки</button>` : '')
-      : `<div class="dlp-empty">${icon('download')}<span>Скачанные файлы появятся здесь</span></div>`;
+      ? shown.map(rowHtml).join('') + (more ? `<button class="lnk dlp-more" data-h="page">${uiText('Ещё')} ${more} ${uiText('— все загрузки')}</button>` : '')
+      : `<div class="dlp-empty">${icon('download')}<span>${uiText('Скачанные файлы появятся здесь')}</span></div>`;
   }
 
   // ---------- кнопка ----------
@@ -161,11 +164,13 @@ function createDownloads(ax) {
     const got = sized.reduce((s, d) => s + Math.min(d.received, d.total), 0);
     // Короткая дуга видна и на 0% — иначе в начале по кольцу крутилась бы точка.
     btn.style.setProperty('--p', total ? Math.max(4, (got / total) * 100).toFixed(1) : '0');
+    const progress = uiLanguage === 'en' ? `${active.length.toLocaleString(uiLocale)} ${uiText('идут')}`
+      : active.length === 1 ? uiText('идёт одна') : `${uiText('идут')} ${active.length}`;
     btn.title = asking
-      ? 'Загрузки: файл ждёт вашего решения (Ctrl+J)'
+      ? uiText('Загрузки: файл ждёт вашего решения (Ctrl+J)')
       : active.length
-        ? `Загрузки: ${active.length === 1 ? 'идёт одна' : `идут ${active.length}`}${total && !indeterminate ? `, ${Math.floor((got / total) * 100)}%` : ''} (Ctrl+J)`
-        : 'Загрузки (Ctrl+J)';
+        ? `${uiText('Загрузки:')} ${progress}${total && !indeterminate ? `, ${Math.floor((got / total) * 100)}%` : ''} (Ctrl+J)`
+        : uiText('Загрузки (Ctrl+J)');
   }
   function sync() {
     if (flying) return;

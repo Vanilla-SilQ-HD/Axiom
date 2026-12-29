@@ -55,6 +55,8 @@ impl ThemeColors {
 pub struct Settings {
     /// Тема, раскладка, шрифты, свой CSS — всё, что настраивает интерфейс.
     pub appearance: Map<String, Value>,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub ui_language: crate::ui::Language,
     /// Поисковая система адресной строки.
     #[serde(deserialize_with = "omnibox::lenient_engine")]
     pub search_engine: Engine,
@@ -172,6 +174,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             appearance: Map::new(),
+            ui_language: crate::ui::Language::default(),
             search_engine: Engine::DuckDuckGo,
             search_custom: String::new(),
             double_search: true,
@@ -506,6 +509,26 @@ pub fn clean_bypass(list: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interface_language_persists_and_defaults_to_russian() -> serde_json::Result<()> {
+        use crate::ui::Language;
+
+        for json in [
+            r#"{"onboarded":true}"#,
+            r#"{"onboarded":true,"ui_language":"es"}"#,
+            r#"{"onboarded":true,"ui_language":42}"#,
+        ] {
+            let settings: Settings = serde_json::from_str(json)?;
+            assert_eq!(settings.ui_language, Language::Ru);
+            assert!(settings.onboarded);
+        }
+
+        let settings: Settings = serde_json::from_str(r#"{"ui_language":"en"}"#)?;
+        assert_eq!(settings.ui_language, Language::En);
+        assert_eq!(serde_json::to_value(&settings)?["ui_language"], "en");
+        Ok(())
+    }
 
     fn incoming(engine: &str, custom: &str) -> serde_json::Result<SettingsIn> {
         serde_json::from_value(serde_json::json!({
