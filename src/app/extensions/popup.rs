@@ -36,12 +36,17 @@ pub(crate) struct Request {
 
 #[derive(Debug)]
 pub(crate) enum Change {
-    Resize(u64, f64, f64),
-    Close(u64),
+    Resize(f64, f64),
+    Close,
+    /// Открыть ссылку в том же окне Axiom, пока в нём ещё это окошко расширения.
+    Open {
+        url: Url,
+        active: bool,
+    },
     /// Окно потеряло фокус — щелчок мимо него, в том числе по его же значку на панели.
-    Blur(u64),
+    Blur,
     /// Системный диалог окна закрылся: клавиатура — снова окну.
-    DialogClosed(u64),
+    DialogClosed,
 }
 
 /// Через сколько после потери фокуса решать, закрывать ли окно.
@@ -94,24 +99,37 @@ addEventListener('DOMContentLoaded', () => {
     const body = document.body;
     if (!body) return;
     const box = body.getBoundingClientRect();
+    let left = Math.min(0, box.left);
     let right = box.right;
     let bottom = 0;
     let inFlow = false;
     for (const child of body.children) {
       const bounds = child.getBoundingClientRect();
-      if (bounds.width && bounds.height) {
-        bottom = Math.max(bottom, bounds.bottom);
-        const position = getComputedStyle(child).position;
-        if (position !== 'absolute' && position !== 'fixed') {
-          inFlow = true;
-          right = Math.max(right, bounds.right, bounds.left + child.scrollWidth);
-        }
+      if (bounds.width && bounds.height) bottom = Math.max(bottom, bounds.bottom);
+    }
+    // Вторая колонка бывает внутри нескольких обёрток с overflow: hidden.
+    // Измеряем сами колонки, пропуская декоративные слои вместе с их потомками.
+    const flow = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, (el) => {
+      const { position, display } = getComputedStyle(el);
+      return position === 'absolute' || position === 'fixed' || display === 'none'
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+    });
+    for (let el = flow.nextNode(); el && right - left < 800; el = flow.nextNode()) {
+      const bounds = el.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) continue;
+      inFlow = true;
+      left = Math.min(left, bounds.left);
+      right = Math.max(right, bounds.right);
+      if (!el.firstElementChild && getComputedStyle(el).overflowX === 'visible') {
+        right = Math.max(right, bounds.left + el.scrollWidth);
       }
     }
     // Текст прямо в body без обёрток мерить больше нечем; в остальных случаях
     // body.scrollWidth добавил бы те же выступающие слои.
     if (!inFlow) right = Math.max(right, body.scrollWidth + box.left);
-    const width = Math.ceil(right + Math.max(0, box.left));
+    const content = Math.ceil(right - left + Math.max(0, box.left));
+    const scrollbar = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    const width = content === window.innerWidth ? content : content + scrollbar;
     // scrollHeight не включает рамку body: без неё окно ниже на её толщину и
     // появляются полосы прокрутки (у Dark Reader рамка 2 px).
     const style = getComputedStyle(body);
@@ -128,6 +146,7 @@ addEventListener('DOMContentLoaded', () => {
   observer.observe(document.body);
   new MutationObserver(schedule).observe(document.body, {subtree: true, childList: true, attributes: true});
   addEventListener('load', schedule);
+  document.fonts?.ready.then(schedule);
   schedule();
 });
 "#;
@@ -150,6 +169,7 @@ impl Popup {
             .to_owned();
         let token = request.token;
         let nav_id = id.clone();
+        let link_id = id.clone();
         let ipc_id = id.clone();
         let nav_events = events.clone();
         let link_events = events.clone();
@@ -161,6 +181,7 @@ impl Popup {
             .with_focused(false)
             .with_hotkeys_zoom(false)
             .with_initialization_script(SIZING)
+            .with_initialization_script_for_main_only(include_str!("popup_links.js"), true)
             // Окно видит открытую вкладку, а не само себя, и подсказывает её фону расширения.
             .with_initialization_script(super::background::current_tab_script(Some(page)))
             // `chrome.history` — история Axiom (см. `history`).
@@ -169,37 +190,25 @@ impl Popup {
                 if same_extension(&url, &nav_id) {
                     return true;
                 }
-                external_link(&nav_events, token, url);
+                if let Some(change) = link(&url, &nav_id, true) {
+                    let _ =
+                        nav_events.send_event(UserEvent::Extensions(Event::Popup(token, change)));
+                }
                 false
             })
             .with_new_window_req_handler(move |url, _| {
-                if popups::allowed(&url) {
-                    external_link(&link_events, token, url);
+                let (clicked, frame) = popups::request(&url);
+                if let Some(change) = new_window(&url, &link_id, clicked, frame.as_deref()) {
+                    let _ =
+                        link_events.send_event(UserEvent::Extensions(Event::Popup(token, change)));
                 }
                 NewWindowResponse::Deny
             })
             .with_ipc_handler(move |request| {
                 let source = request.uri().to_string();
-                if !same_extension(&source, &ipc_id) {
-                    return;
+                if let Some(event) = message(&source, request.body(), &ipc_id, token) {
+                    let _ = ipc_events.send_event(UserEvent::Extensions(event));
                 }
-                let body = request.into_body();
-                if let Some(call) = super::history::parse(&source, &body, Target::Popup(token)) {
-                    let _ = ipc_events.send_event(UserEvent::Extensions(Event::History(call)));
-                    return;
-                }
-                let change = if body == "close" {
-                    Change::Close(token)
-                } else if body.len() <= 80
-                    && let Ok([w, h]) = serde_json::from_str::<[f64; 2]>(&body)
-                    && w.is_finite()
-                    && h.is_finite()
-                {
-                    Change::Resize(token, w, h)
-                } else {
-                    return;
-                };
-                let _ = ipc_events.send_event(UserEvent::Extensions(Event::Popup(change)));
             });
         let webview = webview::build_child(webview::styled(builder, look), window)?;
         // Свой размер окошко меряет в CSS-пикселях, а ставится в пикселях окна (#166).
@@ -222,7 +231,7 @@ impl Popup {
                 std::thread::spawn(move || {
                     std::thread::sleep(BLUR_SETTLE);
                     let _ =
-                        events.send_event(UserEvent::Extensions(Event::Popup(Change::Blur(token))));
+                        events.send_event(UserEvent::Extensions(Event::Popup(token, Change::Blur)));
                 });
             }
             Ok(())
@@ -232,7 +241,7 @@ impl Popup {
         let close_events = events.clone();
         let closed = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
             let _ =
-                close_events.send_event(UserEvent::Extensions(Event::Popup(Change::Close(token))));
+                close_events.send_event(UserEvent::Extensions(Event::Popup(token, Change::Close)));
             Ok(())
         }));
         let mut handler_token = 0;
@@ -281,19 +290,60 @@ impl Popup {
 }
 
 fn same_extension(raw: &str, id: &str) -> bool {
-    Url::parse(raw)
-        .is_ok_and(|url| url.scheme() == "chrome-extension" && url.host_str() == Some(id))
+    Url::parse(raw).is_ok_and(|url| {
+        url.scheme() == "chrome-extension"
+            && url.host_str() == Some(id)
+            && url.port().is_none()
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
 }
 
-fn external_link(events: &EventLoopProxy<UserEvent>, token: u64, url: String) {
-    if Url::parse(&url).is_ok_and(|url| matches!(url.scheme(), "http" | "https")) {
-        let _ = events.send_event(UserEvent::Extensions(Event::Popup(Change::Close(token))));
-        let _ = events.send_event(UserEvent::OpenTab {
-            url,
-            ai: false,
-            from: None,
-        });
+fn link(raw: &str, id: &str, active: bool) -> Option<Change> {
+    let url = Url::parse(raw).ok()?;
+    if !matches!(url.scheme(), "http" | "https") && !same_extension(raw, id) {
+        return None;
     }
+    Some(Change::Open { url, active })
+}
+
+fn new_window(raw: &str, id: &str, clicked: bool, frame: Option<&str>) -> Option<Change> {
+    if !clicked || (same_extension(raw, id) && frame.is_some_and(|url| !same_extension(url, id))) {
+        return None;
+    }
+    link(raw, id, true)
+}
+
+fn message(source: &str, body: &str, id: &str, token: u64) -> Option<Event> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct OpenTab {
+        #[serde(rename = "axiomOpenTab")]
+        url: String,
+        active: bool,
+    }
+
+    if body.len() > 64 * 1024 || !same_extension(source, id) {
+        return None;
+    }
+    if let Some(call) = super::history::parse(source, body, Target::Popup(token)) {
+        return Some(Event::History(call));
+    }
+    if body == "close" {
+        return Some(Event::Popup(token, Change::Close));
+    }
+    if body.len() <= 80
+        && let Ok([w, h]) = serde_json::from_str::<[f64; 2]>(body)
+        && w.is_finite()
+        && h.is_finite()
+    {
+        return Some(Event::Popup(token, Change::Resize(w, h)));
+    }
+    if !body.starts_with('{') {
+        return None;
+    }
+    let open: OpenTab = serde_json::from_str(body).ok()?;
+    Some(Event::Popup(token, link(&open.url, id, open.active)?))
 }
 
 fn bounds(window: &Window, anchor: ipc::Rect, width: f64, height: f64) -> Rect {
@@ -314,5 +364,106 @@ fn bounds(window: &Window, anchor: ipc::Rect, width: f64, height: f64) -> Rect {
     Rect {
         position: LogicalPosition::new(left, y).into(),
         size: LogicalSize::new(width, height).into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "abcdefghijklmnopabcdefghijklmnop";
+    const SOURCE: &str = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/action/popup.html";
+    const OPTIONS: &str = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/options.html#all";
+    const FOREIGN: &str = "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/options.html";
+    const SITE: &str = "https://example.test/account?mode=all";
+
+    fn open(url: &str, active: bool) -> String {
+        serde_json::json!({"axiomOpenTab": url, "active": active}).to_string()
+    }
+
+    #[test]
+    fn extension_can_open_its_options_or_a_site_in_the_originating_window() {
+        for (target, active) in [
+            (OPTIONS, true),
+            (SITE, true),
+            ("http://example.test/", false),
+        ] {
+            assert!(matches!(
+                message(SOURCE, &open(target, active), ID, 17),
+                Some(Event::Popup(17, Change::Open {url, active: shown}))
+                    if url.as_str() == target && shown == active
+            ));
+        }
+    }
+
+    #[test]
+    fn rejects_other_extensions_web_pages_and_unsafe_targets() {
+        for source in [
+            SITE,
+            FOREIGN,
+            "chrome-extension://user@abcdefghijklmnopabcdefghijklmnop/x",
+        ] {
+            assert!(message(source, &open(SITE, true), ID, 1).is_none());
+            assert!(message(source, "close", ID, 1).is_none());
+        }
+        for target in [
+            FOREIGN,
+            "chrome-extension://abcdefghijklmnopabcdefghijklmnop:99/x",
+            "chrome-extension://abcdefghijklmnopabcdefghijklmnop.example.test/x",
+            "file:///C:/test.pdf",
+            "javascript:void(0)",
+            "data:text/html,test",
+            "ms-settings:",
+            "axiom://settings",
+            "blob:https://example.test/1",
+            "relative/path",
+        ] {
+            assert!(message(SOURCE, &open(target, true), ID, 1).is_none());
+            assert!(new_window(target, ID, true, Some(SOURCE)).is_none());
+        }
+        assert!(
+            message(
+                SOURCE,
+                &open(&format!("{SITE}{}", "x".repeat(65536)), true),
+                ID,
+                1
+            )
+            .is_none()
+        );
+        assert!(
+            message(
+                SOURCE,
+                r#"{"axiomOpenTab":"https://example.test","active":"false"}"#,
+                ID,
+                1
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn window_open_requires_a_click_and_keeps_extension_pages_private() {
+        assert!(new_window(SITE, ID, false, Some(SOURCE)).is_none());
+        assert!(new_window(OPTIONS, ID, true, Some(SITE)).is_none());
+        assert!(new_window(OPTIONS, ID, true, Some(FOREIGN)).is_none());
+        for target in [SITE, OPTIONS] {
+            assert!(matches!(
+                new_window(target, ID, true, Some(SOURCE)),
+                Some(Change::Open { url, active: true }) if url.as_str() == target
+            ));
+        }
+    }
+
+    #[test]
+    fn still_handles_resize_and_close_for_the_same_popup() {
+        assert!(matches!(
+            message(SOURCE, "[620,300]", ID, 7),
+            Some(Event::Popup(7, Change::Resize(620.0, 300.0)))
+        ));
+        assert!(matches!(
+            message(SOURCE, "close", ID, 7),
+            Some(Event::Popup(7, Change::Close))
+        ));
+        assert!(message(SOURCE, "[null, 999]", ID, 7).is_none());
     }
 }

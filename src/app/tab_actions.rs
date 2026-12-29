@@ -990,6 +990,10 @@ impl App {
             tab.opener = from;
             tab.from_page = from.is_some();
         }
+        self.show_new_tab(id, background);
+    }
+
+    pub(super) fn show_new_tab(&mut self, id: TabId, background: bool) {
         if !background || self.active().is_none() {
             self.activate(id);
             return;

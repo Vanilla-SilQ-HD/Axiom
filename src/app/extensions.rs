@@ -45,7 +45,7 @@ pub(crate) enum Event {
         result: Result<Destination>,
         request: Option<popup::Request>,
     },
-    Popup(popup::Change),
+    Popup(u64, popup::Change),
     Changed(Result<()>),
     StorePrepared(Result<store::Package>),
     Loaded {
@@ -225,18 +225,30 @@ impl super::App {
         }
     }
 
-    fn on_extension_popup(&mut self, change: popup::Change) {
+    fn on_extension_popup(&mut self, token: u64, change: popup::Change) {
+        if token != self.extension_popup_token || self.extension_popup.is_none() {
+            return;
+        }
         self.enter(self.extension_popup_win);
         match change {
-            popup::Change::Resize(token, width, height) if token == self.extension_popup_token => {
+            popup::Change::Open { url, active } => {
+                if active {
+                    self.close_extension_popup();
+                }
+                // Только здесь, после проверки отправителя и адреса в popup, разрешена
+                // своя страница расширения. Сайты открыть её через OpenTab не могут.
+                let url = self.untracked(url.into());
+                let title = super::display_title(&url);
+                let id = self.tabs.add(self.cur, url, title, false, None);
+                self.show_new_tab(id, !active);
+            }
+            popup::Change::Resize(width, height) => {
                 if let Some(popup) = &self.extension_popup {
                     popup.resize(&self.win().window, width, height);
                 }
             }
-            popup::Change::Close(token) if token == self.extension_popup_token => {
-                self.close_extension_popup()
-            }
-            popup::Change::Blur(token) if token == self.extension_popup_token => {
+            popup::Change::Close => self.close_extension_popup(),
+            popup::Change::Blur => {
                 let main = {
                     use tao::platform::windows::WindowExtWindows;
                     self.win().window.hwnd()
@@ -249,8 +261,9 @@ impl super::App {
                         while popup::dialog_open(main) {
                             std::thread::sleep(std::time::Duration::from_millis(150));
                         }
-                        let change = popup::Change::DialogClosed(token);
-                        let _ = events.send_event(UserEvent::Extensions(Event::Popup(change)));
+                        let change = popup::Change::DialogClosed;
+                        let _ =
+                            events.send_event(UserEvent::Extensions(Event::Popup(token, change)));
                     });
                     return;
                 }
@@ -260,12 +273,11 @@ impl super::App {
                     .map(|popup| (popup.id.clone(), std::time::Instant::now()));
                 self.close_extension_popup()
             }
-            popup::Change::DialogClosed(token) if token == self.extension_popup_token => {
+            popup::Change::DialogClosed => {
                 if let Some(popup) = &self.extension_popup {
                     popup.focus();
                 }
             }
-            _ => {}
         }
     }
 
@@ -456,7 +468,7 @@ impl super::App {
 
     pub(super) fn on_extensions(&mut self, event: Event) {
         match event {
-            Event::Popup(change) => self.on_extension_popup(change),
+            Event::Popup(token, change) => self.on_extension_popup(token, change),
             Event::StorePrepared(Ok(package)) => {
                 self.extension_install = Some(package);
                 if let Some(package) = &self.extension_install {
