@@ -147,9 +147,8 @@ pub struct Settings {
     pub translate: crate::translate::Prefs,
     /// Убирать метки слежки (`utm_*`, `fbclid`, `gclid`…) из открываемых адресов.
     pub strip_tracking: bool,
-    /// Отправлять разработчику отчёт, если Axiom вылетит (см. `reports`).
+    /// Совместимость с общим профилем Axiom. В Silqo службы отправки нет.
     pub crash_reports: bool,
-    /// Раз в час отмечаться на сервере статистики (см. `stats`, PRIVACY.md).
     pub usage_stats: bool,
     /// Блокировать рекламу во вкладках (см. `adblock`).
     pub adblock: bool,
@@ -208,8 +207,8 @@ impl Default for Settings {
             ui_cpu: false,
             translate: crate::translate::Prefs::default(),
             strip_tracking: true,
-            crash_reports: true,
-            usage_stats: true,
+            crash_reports: false,
+            usage_stats: false,
             adblock: true,
             adblock_updates: true,
             adblock_sites: Vec::new(),
@@ -286,12 +285,6 @@ impl Settings {
         // Интерфейс без этого переключателя поле не шлёт — тогда не трогаем.
         if let Some(on) = incoming.strip_tracking {
             self.strip_tracking = on;
-        }
-        if let Some(on) = incoming.crash_reports {
-            self.crash_reports = on;
-        }
-        if let Some(on) = incoming.usage_stats {
-            self.usage_stats = on;
         }
         if let Some(on) = incoming.adblock {
             self.adblock = on;

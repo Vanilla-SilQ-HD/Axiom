@@ -1,4 +1,4 @@
-# Maintainer: Axiom contributors <192708983+mylifeitsbest@users.noreply.github.com>
+# Maintainer: Vanilla-SilQ-HD <222036104+Vanilla-SilQ-HD@users.noreply.github.com>
 # Имя `axiom-browser`, чтобы не путать с системой компьютерной алгебры Axiom.
 pkgname=axiom-browser
 _repo=axiom
@@ -6,7 +6,7 @@ pkgver=0.8.5
 pkgrel=1
 pkgdesc='Лёгкий браузер на Rust: минимум памяти, DuckDuckGo и панель Google AI Mode'
 arch=('x86_64')
-url='https://github.com/mylifeitsbest/axiom'
+url='https://github.com/Vanilla-SilQ-HD/Axiom'
 license=('MIT')
 # Видео: H.264/HEVC/AAC (mp4) декодирует gst-libav, VP8/VP9 — gst-plugins-good. Без них
 # WebKitGTK показывает вместо видео чёрный прямоугольник.
@@ -16,7 +16,8 @@ depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'gdk-pixbuf2' 'dbus'
 optdepends=('libsecret: password manager via Secret Service')
 makedepends=('cargo')
 options=('!lto' '!debug')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# Локальный git archive из Release или README. Тег v0.8.5 унаследован от Axiom.
+source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 prepare() {

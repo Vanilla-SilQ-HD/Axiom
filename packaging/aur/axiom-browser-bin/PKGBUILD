@@ -1,4 +1,4 @@
-# Maintainer: Axiom contributors <192708983+mylifeitsbest@users.noreply.github.com>
+# Maintainer: Vanilla-SilQ-HD <222036104+Vanilla-SilQ-HD@users.noreply.github.com>
 # Готовый бинарник из релиза на GitHub (архив axiom-linux-x86_64.tar.gz).
 # Сборка из исходников — packaging/arch/PKGBUILD (пакет axiom-browser).
 # После правки: makepkg --printsrcinfo > .SRCINFO (CI сверяет их).
@@ -8,7 +8,7 @@ pkgver=0.8.5
 pkgrel=1
 pkgdesc='Lightweight Rust browser with DuckDuckGo and a Google AI Mode side panel (prebuilt binary)'
 arch=('x86_64')
-url='https://github.com/mylifeitsbest/axiom'
+url='https://github.com/Vanilla-SilQ-HD/Axiom'
 license=('MIT')
 # Видео: H.264/HEVC/AAC (mp4) декодирует gst-libav, VP8/VP9 — gst-plugins-good. Без них
 # WebKitGTK показывает вместо видео чёрный прямоугольник.

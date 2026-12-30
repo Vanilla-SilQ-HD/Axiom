@@ -179,12 +179,6 @@ pub struct SettingsIn {
     /// Убирать метки слежки из адресов. Нет поля — не менять.
     #[serde(default)]
     pub strip_tracking: Option<bool>,
-    /// Отправлять отчёты об ошибках. Нет поля — не менять.
-    #[serde(default)]
-    pub crash_reports: Option<bool>,
-    /// Статистика использования. Нет поля — не менять.
-    #[serde(default)]
-    pub usage_stats: Option<bool>,
     /// Блокировка рекламы и обновление её списков. Нет поля — не менять.
     #[serde(default)]
     pub adblock: Option<bool>,
@@ -2799,48 +2793,27 @@ mod tests {
     }
 
     #[test]
-    fn crash_reports_setting_is_optional() {
-        let save = |extra: &str| match parse(&format!(
-            r#"{{"cmd":"save_settings","settings":{{"appearance":{{}},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3{extra}}}}}"#
-        )) {
-            Ok(UiCmd::SaveSettings { settings }) => Some(settings.crash_reports),
-            _ => None,
-        };
-        assert_eq!(save(""), Some(None));
-        assert_eq!(save(r#","crash_reports":false"#), Some(Some(false)));
-        let mut s = crate::settings::Settings::default();
-        assert!(s.crash_reports, "по умолчанию включено");
-        if let Ok(UiCmd::SaveSettings { settings }) = parse(
-            r#"{"cmd":"save_settings","settings":{"appearance":{},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3,"crash_reports":false}}"#,
-        ) {
-            s.apply(settings);
-        }
-        assert!(!s.crash_reports);
+    fn silqo_defaults_to_no_reporting_and_ignores_legacy_requests() -> serde_json::Result<()> {
+        let mut settings = crate::settings::Settings::default();
+        settings.apply(serde_json::from_str(
+            r#"{"appearance":{},"double_search":true,"sleep_minutes":5,"live_tabs":3,"crash_reports":true,"usage_stats":true}"#,
+        )?);
+        assert!(!settings.crash_reports && !settings.usage_stats);
+        Ok(())
     }
 
     #[test]
-    fn usage_stats_setting_is_optional() {
-        let parse_in = |extra: &str| match parse(&format!(
-            r#"{{"cmd":"save_settings","settings":{{"appearance":{{}},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3{extra}}}}}"#
-        )) {
-            Ok(UiCmd::SaveSettings { settings }) => Some(settings),
-            _ => None,
-        };
-        let mut s = crate::settings::Settings::default();
-        assert!(s.usage_stats, "по умолчанию включено");
-        if let Some(settings) = parse_in(r#","usage_stats":false"#) {
-            s.apply(settings);
-        }
-        assert!(!s.usage_stats);
-        // Интерфейс без переключателя поле не шлёт — выключенное так и остаётся.
-        if let Some(settings) = parse_in("") {
-            s.apply(settings);
-        }
-        assert!(!s.usage_stats);
-        if let Some(settings) = parse_in(r#","usage_stats":true"#) {
-            s.apply(settings);
-        }
-        assert!(s.usage_stats);
+    fn silqo_keeps_existing_axiom_preferences_in_the_shared_profile() -> serde_json::Result<()> {
+        let mut settings: crate::settings::Settings =
+            serde_json::from_str(r#"{"crash_reports":true,"usage_stats":true}"#)?;
+        settings.apply(serde_json::from_str(
+            r#"{"appearance":{},"double_search":true,"sleep_minutes":5,"live_tabs":3,"crash_reports":false,"usage_stats":false}"#,
+        )?);
+        let saved = serde_json::to_value(settings)?;
+        assert_eq!(saved["crash_reports"], true);
+        assert_eq!(saved["usage_stats"], true);
+        assert!(crate::stats::service_url().is_none());
+        Ok(())
     }
 
     #[test]

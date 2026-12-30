@@ -119,8 +119,7 @@ fn run() -> Result<()> {
     // Профиль наш. WebView2 только что закрытого или вылетевшего Axiom может ещё
     // держать его папку — тогда окно не создалось бы («Требуемый ресурс занят»).
     update::wait_webview(&paths);
-    // Журнал и отчёты об ошибках — первым делом: дальше всё, что пишется в stderr,
-    // попадает в `axiom.log` (и в терминал, если запущен из него), а вылет оставит отчёт.
+    // Локальный журнал и метка для восстановления вкладок после сбоя.
     #[cfg(target_os = "linux")]
     let heavy = gpu.mode.heavy();
     #[cfg(not(target_os = "linux"))]
@@ -270,17 +269,12 @@ fn report_fatal(err: &anyhow::Error) {
         use std::io::Write;
         let _ = storage::create_private(&paths.root.join("last-error.log"))
             .and_then(|mut file| file.write_all(text.as_bytes()));
-        // Окна не будет, и следующий запуск может упасть так же: отчёт — сразу.
-        // Отправка идёт, пока человек читает окно об ошибке, а выход её дождётся.
-        let settings = settings::Settings::load(&paths);
-        let auto = settings.crash_reports;
-        let sending = std::thread::spawn(move || reports::fatal(&text, auto));
+        reports::finish();
         #[cfg(windows)]
         if OPENING_WINDOW.load(std::sync::atomic::Ordering::Relaxed)
             && !system::webview2::shown(err)
         {
-            system::webview2::tell_start_failed(err, settings.ui_language);
+            system::webview2::tell_start_failed(err, settings::Settings::load(&paths).ui_language);
         }
-        let _ = sending.join();
     }
 }

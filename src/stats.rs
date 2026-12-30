@@ -1,20 +1,6 @@
-//! Статистика использования: раз в час Axiom шлёт на наш сервер всего несколько
-//! байт — версию, систему и флаги «первый запуск за день/неделю/месяц», «новая
-//! установка», «только что обновился», «перенёс данные из другого браузера»
-//! (один раз на профиль, без названия браузера и без того, что перенесено) и
-//! «в счёт часа» — по нему сервер считает, сколько браузеров открыто сейчас.
-//! У тех, кто включил бета-версии, ещё «бетатестер за день/неделю/месяц»,
-//! «стал бетатестером» и «вышел из беты» — по ним видно, сколько людей в бете.
-//! Ни идентификатора, ни истории, ни адресов; IP на сервере не сохраняется.
-//! Этого хватает, чтобы видеть DAU/WAU/MAU, установки, обновления и переезды,
-//! но по данным нельзя узнать конкретного человека.
-//!
-//! Об этом говорит приветствие первого запуска и PRIVACY.md, а выключается всё
-//! в Настройки → Система → «Статистика использования» ([`set_enabled`]):
-//! выключено — не уходит ни одной отметки, и импорт не запоминается.
-//!
-//! Сеть — через системный `curl`, как и проверка обновлений: своего HTTP-клиента
-//! в браузере нет. Любая ошибка просто глотается: статистика не должна мешать.
+//! Служба статистики Axiom в Silqo отключена. Пока нет адреса службы,
+//! не запускаем счётчик и не трогаем stats.json общего профиля.
+//! Вспомогательные civil и curl используются и вне статистики.
 
 use std::{
     path::{Path, PathBuf},
@@ -29,9 +15,11 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-/// Куда слать. В debug-сборке адрес можно подменить (`AXIOM_STATS_URL=...`),
-/// чтобы проверить всё на локальном сервере. В release менять нельзя.
-pub(crate) const STATS_URL: &str = "https://179-254-172-240.sslip.io";
+/// Общий источник адреса для статистики, отчётов и ответов. У Silqo нет
+/// приёмника. В том числе не берём адрес из окружения старой сборки Axiom.
+pub(crate) fn service_url() -> Option<&'static str> {
+    None
+}
 
 /// Как часто отмечаться, пока браузер открыт.
 const EVERY: Duration = Duration::from_secs(60 * 60);
@@ -253,7 +241,7 @@ pub fn set_enabled(on: bool) {
 }
 
 pub(crate) fn enabled() -> bool {
-    ENABLED.load(Ordering::Relaxed) == 2
+    service_url().is_some() && ENABLED.load(Ordering::Relaxed) == 2
 }
 
 /// Следит ли браузер за бета-версиями (переключатель «Бета-версии», у беты он
@@ -292,13 +280,7 @@ const USED_PROFILE: [&str; 3] = ["settings.json", "session.json", "history.json"
 
 /// Запустить фоновый поток счётчика. Вызывать один раз, у главного экземпляра.
 pub fn start(profile_root: &Path) {
-    // В debug молчим, пока адрес не подменили вручную.
-    #[cfg(debug_assertions)]
-    if std::env::var_os("AXIOM_STATS_URL").is_none() {
-        return;
-    }
-    // Для тестовых запусков release-сборки: не засорять статистику.
-    if std::env::var_os("AXIOM_NO_STATS").is_some_and(|v| !v.is_empty() && v != "0") {
+    if service_url().is_none() {
         return;
     }
     let file = profile_root.join("stats.json");
@@ -466,23 +448,10 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// Базовый адрес. В debug его можно подменить локальным сервером.
-/// Им же пользуются отчёты об ошибках (`reports`).
-pub(crate) fn base_url() -> String {
-    #[cfg(debug_assertions)]
-    if let Ok(url) = std::env::var("AXIOM_STATS_URL") {
-        let url = url.trim_end_matches('/');
-        if url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:") {
-            return url.to_string();
-        }
-    }
-    STATS_URL.to_string()
-}
-
 /// POST тела на `{base}/p`. Возвращает ошибку при любом сбое — вызывающий её
 /// просто игнорирует и попробует снова через час.
 fn send(body: &str) -> Result<(), ()> {
-    let url = format!("{}/p", base_url());
+    let url = format!("{}/p", service_url().ok_or(())?);
     let mut cmd = curl();
     // --fail: ответ 5xx — тоже неудача, иначе день записался бы как отмеченный.
     cmd.args([
@@ -524,13 +493,11 @@ pub(crate) fn curl() -> Command {
         "20",
     ])
     .arg("--user-agent")
-    .arg(concat!("Axiom/", env!("CARGO_PKG_VERSION")))
+    .arg(concat!("Silqo/", env!("CARGO_PKG_VERSION")))
     .stdin(Stdio::null())
     .stdout(Stdio::null())
     .stderr(Stdio::null());
-    if base_url().starts_with("https://") {
-        cmd.args(["--proto", "=https", "--proto-redir", "=https"]);
-    }
+    cmd.args(["--proto", "=https", "--proto-redir", "=https"]);
     cmd
 }
 
@@ -541,6 +508,17 @@ mod tests {
 
     /// «Сейчас» в тестах; прошлая отметка в счёт часа — за 10 минут до него.
     const T: u64 = 1_795_500_000;
+
+    #[test]
+    fn silqo_never_starts_the_legacy_counter() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        assert!(service_url().is_none());
+        start(dir.path());
+        assert!(FILE.get().is_none());
+        assert!(!enabled());
+        assert!(!dir.path().join("stats.json").exists());
+        Ok(())
+    }
 
     fn state(day: &str, ver: &str) -> State {
         State {

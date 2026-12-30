@@ -111,7 +111,7 @@ function createWarp(ax) {
   };
   // Столько ищет путь — пора сказать, что делать.
   const STUCK = 150000;
-  const stuckWarp = (min) => ['WARP не подключается', `Пробую уже ${min} мин. Нажмите «Сообщить о проблеме» — журнал WARP приложится к сообщению сам. Мешать может и другая VPN-программа (Clash и т. п.). Чтобы страницы открывались, выключите WARP`];
+  const stuckWarp = (min) => ['WARP не подключается', `Пробую уже ${min} мин. Мешать может и другая VPN-программа (Clash и т. п.). Чтобы страницы открывались, выключите WARP`];
   // С какого момента включённый WARP не подключается и была ли уже неудача.
   let tryingSince = 0;
   let failedOnce = false;
@@ -206,7 +206,7 @@ function createWarp(ax) {
         <label class="trp-row netc-row"><span class="pm-name">Прокси для всех вкладок</span><input type="checkbox" class="tg" data-net="toggle" ${V.on ? 'checked' : ''} ${s === 'restart' ? 'disabled' : ''}></label>
         <div class="pm-foot"><span class="netc-note">Локальная сеть — напрямую</span><button class="lnk" data-net="settings">Настройки прокси</button></div>` : ''}
       ${!busy && !custom() && s !== 'absent' && s !== 'unset' ? `
-        <div class="netc-logs${V.ready ? '' : ' pm-foot'}"><button class="lnk" data-net="log">${icon('copy')}Скопировать журнал</button><button class="lnk" data-net="report">${icon('chat')}Сообщить о проблеме</button></div>` : ''}`;
+        <div class="netc-logs${V.ready ? '' : ' pm-foot'}"><button class="lnk" data-net="log">${icon('copy')}Скопировать журнал</button><button class="lnk" data-net="report">${icon('chat')}${uiText('Описание проблемы')}</button></div>` : ''}`;
   }
 
   // Содержимое поменялось — окошко другой высоты: место и дыра в странице — заново.
@@ -309,7 +309,7 @@ function createWarp(ax) {
 
   function onLog(m) {
     ax.copyText(String(m.text || ''));
-    ax.toast('Журнал WARP скопирован — вставьте его в сообщение разработчику');
+    ax.toast(uiText('Журнал WARP скопирован'));
   }
 
   renderBtn();

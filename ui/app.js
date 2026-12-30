@@ -103,7 +103,7 @@
   const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.
-  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, crash_reports: true, usage_stats: true, adblock: true, adblock_updates: true, search_suggest: true, helper_ai: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
+  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, adblock: true, adblock_updates: true, search_suggest: true, helper_ai: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
   let SYS = { installed: false, default_browser: false, chrome_found: false, can_install: false, version: '' };
   let aiReady = false;
   let prevActive = null;
@@ -272,16 +272,6 @@
   // ---------- обновления (ui/update.js) ----------
   const upd = createUpdate({ esc, send, ms, speed, setOverlay, copyText: (t) => copyText(t), toast: (t) => toast(t), onChange: () => panels.sync() });
 
-  // ---------- ответы разработчика (ui/answers.js) ----------
-  // openSettings и panels объявлены ниже: к первому клику они уже есть.
-  const ans = createAnswers({
-    esc, send, ms, speed, setOverlay, toast: (t) => toast(t), onChange: () => panels.sync(),
-    update: () => upd.state(),
-    openUpdate() { dl.close(); upd.open(); },
-    writeAgain() { panels.bugSoon(); openSettings('system'); },
-  });
-
-
   // ---------- перевод страниц (ui/translate.js) ----------
   const tr = createTranslate({ esc, send, speed, setOverlay, toast: (t) => toast(t) });
 
@@ -432,7 +422,7 @@
     // Кнопки справа: «Обновить» и ответы — всегда первыми, остальные — в своём порядке.
     const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], set: ['#setBtn'] };
     // «»» — то, что не влезло в узкое окно, — всегда последней.
-    actsEl.append(...['#bivBtn', '#ansBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
+    actsEl.append(...['#bivBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
     bf.fit();
     queueLayout();
   }
@@ -654,7 +644,6 @@
     configureIsland();
     dl.reposition();
     upd.reposition();
-    ans.reposition();
     renderOmni();
     panels.sync();
     sendThemeColors();
@@ -770,8 +759,6 @@
         force_dark: !!B.force_dark,
         check_updates: B.check_updates !== false,
         strip_tracking: B.strip_tracking !== false,
-        crash_reports: B.crash_reports !== false,
-        usage_stats: B.usage_stats !== false,
         adblock: B.adblock !== false,
         adblock_updates: B.adblock_updates !== false,
         search_suggest: B.search_suggest !== false,
@@ -810,16 +797,18 @@
     A.preset = 'custom';
     applyAppearance();
   }
-  function copyText(text) {
-    const fallback = () => {
-      const t = document.createElement('textarea');
-      t.value = text;
-      document.body.append(t);
+  async function copyText(text) {
+    if (navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; } catch {}
+    }
+    const t = document.createElement('textarea');
+    t.value = text;
+    document.body.append(t);
+    try {
       t.select();
-      document.execCommand('copy');
-      t.remove();
-    };
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(fallback); else fallback();
+      return document.execCommand('copy');
+    } catch { return false; }
+    finally { t.remove(); }
   }
 
   // ---------- вкладки ----------
@@ -2325,7 +2314,6 @@
     cssLoads, cssCut: () => cssCut,
     system: () => SYS,
     update: () => upd.state(),
-    answers: ans,
     translate: tr,
     perms: pm,
     passwords: pw,
@@ -2534,14 +2522,14 @@
         return;
       }
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
-      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
+      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       B.home_page = typeof s.home_page === 'string' ? s.home_page : '';
       pw.setEnabled(s.password_manager !== false);
       tr.onSettings(s.translate);
       applyAppearance();
       wp.sync();
       if (firstSettings) {
-        // #settings:раздел, #onb:шаг, #downloads[:all], #update[:install|:notes|:current], #answers, #translate[:menu|:revert], #history[:запрос], #tasks
+        // #settings:раздел, #onb:шаг, #downloads[:all], #update[:install|:notes|:current], #translate[:menu|:revert], #history[:запрос], #tasks
         // или #import:браузер (сразу начать перенос) — только для разработки (debug-сборка).
         const [screen, arg] = location.hash.slice(1).split(':');
         if (screen === 'settings') openSettings(arg);
@@ -2549,7 +2537,6 @@
         else if (screen === 'import') { openSettings('data'); panels.importSoon(arg); }
         else if (screen === 'downloads') { if (arg === 'all') openDownloads(); else dl.open(); }
         else if (screen === 'update') upd.openSoon(arg);
-        else if (screen === 'answers') ans.openSoon();
         else if (screen === 'translate') tr.debug(arg);
         else if (screen === 'history') openHistory(arg);
         else if (screen === 'tasks') send({ cmd: 'open_tasks' });
@@ -2663,10 +2650,6 @@
     adblock(m) { ab.onState(m); },
     blocked(m) { ab.onBlocked(m); },
     zoom(m) { zm.onZoom(m); },
-    report_info(m) { panels.onReportInfo(m); },
-    reported(m) { panels.onReported(m); },
-    answers(m) { ans.onList(m); },
-    report_file(m) { panels.onReportFile(m); },
     wallpaper(m) { panels.onWallpaper(m); },
     history(m) { hist.onPage(m); },
     tasks(m) { tk.onData(m); tmem.onData(m); },

@@ -1,64 +1,81 @@
-# Установка Axiom на Windows одной командой (PowerShell):
-#   irm https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.ps1 | iex
-#
-# Скачивает последний релиз, проверяет SHA256, ставит в %LOCALAPPDATA%\Programs\Axiom
-# (без прав администратора) и запускает Axiom.
-#
-# Открытая бета без заявки. Выполните в новом окне PowerShell:
-#   $env:AXIOM_BETA='1'; irm https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.ps1 | iex
-# Дальше новые бета-версии Axiom предлагает сам.
+﻿# Установить Silqo для текущего пользователя Windows. -CheckOnly только показывает выпуск.
+# По умолчанию учитываются Preview. -Stable выбирает только стабильные версии.
+[CmdletBinding()]
+param([switch]$Stable, [switch]$CheckOnly)
+
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-
-$beta = $env:AXIOM_BETA -and $env:AXIOM_BETA -notin @('0', 'no', 'false')
-$base = if ($beta) {
-    'https://github.com/mylifeitsbest/axiom/releases/download/beta'
-} else {
-    'https://github.com/mylifeitsbest/axiom/releases/latest/download'
-}
+$repo = 'Vanilla-SilQ-HD/Axiom'
+$releases = "https://github.com/$repo/releases"
 $name = 'Axiom-windows-x64.exe'
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ("axiom-" + [guid]::NewGuid())
-New-Item -ItemType Directory -Path $tmp | Out-Null
 
-try {
-    Write-Host $(if ($beta) { 'Скачиваю бета-версию Axiom...' } else { 'Скачиваю Axiom...' })
-    # Вместо страницы ошибки GitHub целиком — одна понятная строка.
-    function Get-File($url, $out) {
-        try { Invoke-WebRequest $url -OutFile $out -UseBasicParsing }
-        catch {
-            # На 404 GitHub (или прокси) иногда просто рвёт соединение — кода ответа нет.
-            $code = [int]$_.Exception.Response.StatusCode
-            if ($beta) { throw "Бета-версия не скачалась: её ещё нет или нет связи с сервером. Попробуйте позже. ($($_.Exception.Message))" }
-            if ($code -eq 404) { throw "Файл не найден на GitHub: $url" }
-            throw "Не удалось скачать $url — проверьте интернет или прокси. ($($_.Exception.Message))"
+# Тот же порядок, что у Version и Release в src/update.rs. До перехода на
+# Silqo в Preview не было NOTES.txt, а обновления шли из исходного Axiom.
+function Get-SilqoRelease {
+    $items = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=20" -UseBasicParsing
+    $best = $null
+    $number = '(?:0|[1-9][0-9]{0,8})'
+    $version = "($number\.$number\.$number)"
+    foreach ($item in $items) {
+        if ($item.draft -ne $false) { continue }
+        $assets = @($item.assets | Where-Object { $_.state -ceq 'uploaded' -and $_.size -gt 0 } | ForEach-Object { $_.name })
+        if ($name -cnotin $assets -or 'SHA256SUMS.txt' -cnotin $assets) { continue }
+        $tag = $item.tag_name
+        if ($item.prerelease -eq $true) {
+            if ($Stable -or 'NOTES.txt' -cnotin $assets) { continue }
+            if ($tag -cnotmatch "^preview-$version-([1-9][0-9]{0,4})-[0-9a-fA-F]{7}\z") { continue }
+            $build = [int]$Matches[2]
+            if ($build -gt 65535) { continue }
+        } elseif ($item.prerelease -eq $false -and $tag -cmatch "^v$version\z") {
+            $build = 0
+        } else { continue }
+
+        $key = [version]"$($Matches[1]).$build"
+        if ($null -eq $best -or $key -gt $best.Version) {
+            $best = [pscustomobject]@{ Version = $key; Tag = $tag }
         }
     }
-    Get-File "$base/$name" "$tmp\$name"
-    Get-File "$base/SHA256SUMS.txt" "$tmp\SHA256SUMS.txt"
+    if ($null -eq $best) { throw "Нет подходящей сборки Silqo для Windows x64. Проверьте выпуски $releases" }
+    return $best.Tag
+}
 
-    $line = Get-Content "$tmp\SHA256SUMS.txt" | Where-Object { $_ -match ("\s" + [regex]::Escape($name) + '$') }
-    $expected = ("$line" -split '\s+')[0]
-    $actual = (Get-FileHash "$tmp\$name" -Algorithm SHA256).Hash.ToLower()
-    if (-not $expected -or $expected -ne $actual) {
-        $hint = if ($beta) { ' Если сборка как раз обновлялась, запустите установку ещё раз через пару минут.' } else { '' }
-        throw "Контрольная сумма не совпала: файл повреждён или подменён.$hint"
+$tag = Get-SilqoRelease
+$base = "$releases/download/$tag"
+Write-Host "Silqo $tag"
+Write-Host "$base/$name"
+if ($CheckOnly) { return }
+
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("silqo-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $tmp | Out-Null
+try {
+    $sums = Join-Path $tmp 'SHA256SUMS.txt'
+    $download = Join-Path $tmp $name
+    Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums -UseBasicParsing
+    $pattern = '^([A-Fa-f0-9]{64})\s+\*?' + [regex]::Escape($name) + '\z'
+    $hashes = @(foreach ($line in Get-Content -LiteralPath $sums) {
+        if ($line -cmatch $pattern) { $Matches[1] }
+    })
+    if ($hashes.Count -ne 1) { throw "В SHA256SUMS.txt нужна одна контрольная сумма для $name." }
+
+    Invoke-WebRequest -Uri "$base/$name" -OutFile $download -UseBasicParsing
+    if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -ne $hashes[0]) {
+        throw 'Контрольная сумма Silqo не совпала. Установка остановлена.'
     }
 
-    Write-Host 'Устанавливаю...'
-    # Метка «скачано из интернета» (если её поставил прокси или антивирус) иначе
-    # переехала бы на установленную копию, и Windows спрашивала бы «Не удаётся
-    # проверить издателя» на каждом запуске.
-    Unblock-File "$tmp\$name" -ErrorAction SilentlyContinue
-    Start-Process -FilePath "$tmp\$name" -ArgumentList '--install' -Wait
+    Write-Host 'Устанавливаю Silqo в профиль пользователя...'
+    $process = Start-Process -FilePath $download -ArgumentList '--install' -Wait -PassThru
     $exe = Join-Path $env:LOCALAPPDATA 'Programs\Axiom\axiom.exe'
-    if (-not (Test-Path $exe) -or (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne $actual) {
-        throw 'Не удалось заменить axiom.exe. Закройте Axiom и запустите установку ещё раз.'
+    if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $exe) -or
+        (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $hashes[0]) {
+        throw 'Не удалось установить Silqo. Закройте Silqo и Axiom и повторите установку.'
     }
-    Unblock-File $exe -ErrorAction SilentlyContinue
-    Write-Host "Готово: $exe"
-    Write-Host 'Что Axiom отправляет сам и как это выключить: https://github.com/mylifeitsbest/axiom/blob/main/PRIVACY.md'
-    Start-Process $exe
+    Write-Host "Silqo установлен в $exe"
+    Start-Process -FilePath $exe
 }
 finally {
-    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+    # Только два файла, созданных этой установкой, и пустой временный каталог.
+    Remove-Item -LiteralPath $download, $sums -Force -ErrorAction SilentlyContinue
+    if (-not (Get-ChildItem -LiteralPath $tmp -Force)) {
+        Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
+    }
 }

@@ -253,9 +253,8 @@ impl App {
         let mut settings = Settings::load(&paths);
         downloads::set_folder(&settings.download_dir);
         crate::reports::set_auto(settings.crash_reports);
-        // Статистика — только после приветствия, где человек видит, что Axiom отправляет
-        // и где это выключить. Заодно неподписанный exe не стучится на сервер в первые
-        // секунды первого запуска — так ведут себя трояны, и так его видят антивирусы.
+        // Старые значения сохраняются для совместимости профиля. В Silqo
+        // без службы статистики и отчётов они не разрешают отправку.
         crate::stats::set_enabled(settings.usage_stats && settings.onboarded);
         let events = event_loop.create_proxy();
         // Движок блокировщика собирается в фоне, пока строятся окно и интерфейс:
@@ -727,7 +726,9 @@ impl App {
                 self.passwords_refresh();
                 self.push_adblock();
                 self.push_update(false);
-                self.push_answers(false);
+                if crate::stats::service_url().is_some() {
+                    self.push_answers(false);
+                }
                 self.push_window_state();
                 self.push_translate_all();
                 self.show_window();
@@ -1231,6 +1232,14 @@ impl App {
             UiCmd::Zoom { step } => self.zoom_from_bubble(step),
             UiCmd::ZoomBubble { rect, radius } => self.set_zoom_bubble(rect, radius),
             UiCmd::PopupHoles { holes } => self.set_popup_holes(holes),
+            // Старый интерфейс не должен даже читать журнал или менять
+            // вложения в общем профиле, если отправка недоступна.
+            UiCmd::ReportInfo
+            | UiCmd::Report { .. }
+            | UiCmd::AnswersSeen { .. }
+            | UiCmd::ReportFile { .. }
+            | UiCmd::ReportFileDrop { .. }
+                if crate::stats::service_url().is_none() => {}
             UiCmd::ReportInfo => {
                 let warp = self.net.warp_report();
                 self.send(&ToUi::ReportInfo {

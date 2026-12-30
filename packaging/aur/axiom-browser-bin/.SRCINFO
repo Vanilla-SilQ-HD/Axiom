@@ -2,7 +2,7 @@ pkgbase = axiom-browser-bin
 	pkgdesc = Lightweight Rust browser with DuckDuckGo and a Google AI Mode side panel (prebuilt binary)
 	pkgver = 0.8.5
 	pkgrel = 1
-	url = https://github.com/mylifeitsbest/axiom
+	url = https://github.com/Vanilla-SilQ-HD/Axiom
 	arch = x86_64
 	license = MIT
 	depends = webkit2gtk-4.1
@@ -25,7 +25,7 @@ pkgbase = axiom-browser-bin
 	conflicts = axiom-browser
 	options = !strip
 	options = !debug
-	source = axiom-browser-bin-0.8.5.tar.gz::https://github.com/mylifeitsbest/axiom/releases/download/v0.8.5/axiom-linux-x86_64.tar.gz
+	source = axiom-browser-bin-0.8.5.tar.gz::https://github.com/Vanilla-SilQ-HD/Axiom/releases/download/v0.8.5/axiom-linux-x86_64.tar.gz
 	sha256sums = b38eaa514c600f9c0424216319ed6b78e5bbda61fac3f984f6f3a12790572ab3
 
 pkgname = axiom-browser-bin

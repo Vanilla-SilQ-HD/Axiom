@@ -16,7 +16,7 @@ case $ver in '' | *[!0-9.]* | .* | *. | *..*) die "версия вида 0.5.0, 
 if [ $# -eq 2 ]; then
   sum=$2
 else
-  sums_url="https://github.com/mylifeitsbest/axiom/releases/download/v$ver/SHA256SUMS.txt"
+  sums_url="https://github.com/Vanilla-SilQ-HD/Axiom/releases/download/v$ver/SHA256SUMS.txt"
   sum=$(curl -fsSL "$sums_url" | awk '$2 == "axiom-linux-x86_64.tar.gz" { print $1 }')
   [ -n "$sum" ] || die "нет суммы архива в $sums_url (релиз уже опубликован?)"
 fi

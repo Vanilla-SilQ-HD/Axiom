@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Axiom — установка</title>
+<title>Установка Silqo</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <style>
   :root{--bg:#f6f6f8;--card:#fff;--t1:#15151a;--t2:#5d5d6b;--line:#0000000f;--acc:#5b6cff;--code:#f0f0f4}
@@ -29,56 +29,26 @@
 </head>
 <body>
 <main>
-  <header><img src="logo.svg" alt=""><div><h1>Axiom</h1></div></header>
-  <p class="lead">Лёгкий браузер на Rust: минимум памяти, DuckDuckGo и Google AI Mode в боковой панели.</p>
-
-  <h2>Linux одной командой</h2>
+  <header><img src="logo.svg" alt=""><div><h1>Silqo</h1></div></header>
+  <p class="lead">Браузер для Windows и Linux x64 с русским и английским интерфейсом.</p>
+  <h2>Выберите выпуск Silqo</h2>
   <div class="card">
-    <p>На Ubuntu, Debian и Kali подключит подписанный репозиторий, обновления придут вместе с системой. На Arch поставит <code>axiom-browser-bin</code> из AUR и систему не обновляет.</p>
-    <pre>curl -fsSL https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.sh | sh</pre>
+    <p><a href="https://github.com/Vanilla-SilQ-HD/Axiom/releases">Скачать с GitHub</a></p>
+    <p>Проверьте название выпуска. Старые сборки Axiom используют другой канал обновлений. Silqo сохраняет имя пакета и профиль Axiom и может заменить установленную версию.</p>
   </div>
-
-  <h2>Ubuntu, Debian, Kali — вручную</h2>
-  <div class="card">
-<pre>curl -fsSL https://mylifeitsbest.github.io/axiom/axiom.gpg | sudo tee /usr/share/keyrings/axiom.gpg &gt; /dev/null
-echo "deb [arch=amd64 signed-by=/usr/share/keyrings/axiom.gpg] https://mylifeitsbest.github.io/axiom/apt stable main" | sudo tee /etc/apt/sources.list.d/axiom.list
-sudo apt update &amp;&amp; sudo apt install axiom-browser</pre>
-  </div>
-
-  <h2>Arch, Manjaro, EndeavourOS — из AUR</h2>
-  <div class="card">
-    <p>Пакет <a href="https://aur.archlinux.org/packages/axiom-browser-bin">axiom-browser-bin</a>, систему не обновляет:</p>
-    <pre>yay -S axiom-browser-bin</pre>
-    <p>Без yay и paru, от обычного пользователя:</p>
-<pre>mkdir axiom-browser-bin &amp;&amp; cd axiom-browser-bin
-curl -fsSLO https://raw.githubusercontent.com/mylifeitsbest/axiom/main/packaging/aur/axiom-browser-bin/PKGBUILD
-makepkg -si</pre>
-  </div>
-
-  <h2>Arch — репозиторий pacman</h2>
-  <div class="card">
-    <p>Это <code>sudo pacman -Syu</code>: обновится вся система, а не только Axiom, и pacman может предложить заменить или удалить пакеты из AUR и сторонних репозиториев.</p>
-<pre>curl -fsSL https://mylifeitsbest.github.io/axiom/axiom.asc | sudo pacman-key --add -
-sudo pacman-key --lsign-key 643C6DE601D4BBB661D5322AF2F379CD75CF5C03
-printf '\n[axiom]\nSigLevel = Required\nServer = https://mylifeitsbest.github.io/axiom/arch/$arch\n' | sudo tee -a /etc/pacman.conf
-sudo pacman -Syu axiom-browser</pre>
-  </div>
-
   <h2>Windows 10 и 11</h2>
   <div class="card">
-    <p>В PowerShell, без прав администратора:</p>
-    <pre>irm https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.ps1 | iex</pre>
-    <p>Или скачайте <a href="https://github.com/mylifeitsbest/axiom/releases/latest/download/Axiom-windows-x64.exe">Axiom-windows-x64.exe</a> и запустите.</p>
+    <p>В выпуске выберите <code>Axiom-windows-x64.exe</code> или <code>Axiom-windows-x64.zip</code>. Для работы нужен Microsoft Edge WebView2.</p>
   </div>
-
-  <h2>Ключ подписи</h2>
+  <h2>Linux</h2>
   <div class="card">
-    <p>Пакеты и индексы репозиториев подписаны ключом «Axiom Packages», отпечаток:</p>
-    <p class="fp"><code>643C 6DE6 01D4 BBB6 61D5 322A F2F3 79CD 75CF 5C03</code></p>
-    <p><a href="axiom.asc">axiom.asc</a> · <a href="axiom.gpg">axiom.gpg</a></p>
+    <p>Для Ubuntu и Debian выберите <code>axiom_amd64.deb</code>, для Arch Linux — <code>axiom-x86_64.pkg.tar.zst</code>. Для других дистрибутивов с WebKitGTK 4.1 есть архив <code>axiom-linux-x86_64.tar.gz</code>.</p>
   </div>
-
-  <footer><a href="https://github.com/mylifeitsbest/axiom">Исходный код</a> · <a href="https://github.com/mylifeitsbest/axiom/releases">Все релизы</a></footer>
+  <h2>Установщики</h2>
+  <div class="card">
+    <p><a href="https://github.com/Vanilla-SilQ-HD/Axiom#установка">Скрипты форка</a> учитывают Preview и проверяют SHA-256 по файлу из того же выпуска. В Linux скрипт не добавляет ключи или репозитории пакетов.</p>
+  </div>
+  <footer><a href="https://github.com/Vanilla-SilQ-HD/Axiom">Исходный код</a> · <a href="https://github.com/Vanilla-SilQ-HD/Axiom/blob/main/PRIVACY.md">Конфиденциальность</a></footer>
 </main>
 </body>
 </html>

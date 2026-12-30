@@ -1,18 +1,6 @@
-//! Отчёты об ошибках для разработчика.
-//!
-//! - Журнал: stderr процесса уходит в `axiom.log` в профиле (см. [`journal`]).
-//! - Вылет: паника сразу записывает отчёт (сообщение, место, стек), а жёсткий вылет
-//!   (сбой в нативном коде, снятый процесс) виден при следующем запуске по оставшейся
-//!   метке `axiom.running` — тогда в отчёт идёт конец журнала прошлого запуска.
-//! - Падение процесса страницы или интерфейса (см. [`watch`]).
-//! - «Сообщить о проблеме» в настройках — его отправляет сам человек, можно с файлами
-//!   (снимки экрана, фото, видео, текст; см. [`files`]).
-//!
-//! Отчёты ждут в папке `reports` профиля и уходят фоновым потоком через системный
-//! `curl` на `POST {STATS_URL}/r` (с файлами — на `/rf`). Ещё до записи на диск из
-//! текста и журнала вычищаются адреса, пути с именем пользователя, почта и токены
-//! (см. [`scrub`]). Автоматические отчёты уходят, только если включено «Отправлять
-//! отчёты об ошибках»; выключено — они удаляются, не уходя никуда.
+//! В Silqo журнал и метка аварийного завершения остаются локальными.
+//! Метка нужна для восстановления вкладок и выбора режима отрисовки.
+//! Без службы отчётов не создаём и не обрабатываем очередь общего профиля.
 
 pub mod answers;
 #[cfg(target_os = "linux")]
@@ -186,9 +174,6 @@ static SENDING: Mutex<()> = Mutex::new(());
 /// Для метки запуска: тяжёлый ли режим отрисовки и сколько вылетов в нём было подряд.
 static RUN: OnceLock<(bool, u32)> = OnceLock::new();
 
-/// Журнал, перехват паники, метка запуска и фоновая отправка. Вызывать один раз,
-/// у главного экземпляра (он один пишет в журнал профиля). `heavy` — этот запуск
-/// идёт в тяжёлом режиме отрисовки (Linux).
 /// Прошлый запуск закрылся аварийно (метка осталась): см. [`crashed_before`].
 static CRASHED_BEFORE: AtomicBool = AtomicBool::new(false);
 
@@ -205,7 +190,7 @@ pub fn start(root: &Path, heavy: bool) {
     CRASHED_BEFORE.store(previous.is_some(), Ordering::Relaxed);
     let previous_log = previous
         .as_ref()
-        .filter(|m| !m.panic)
+        .filter(|m| !m.panic && crate::stats::service_url().is_some())
         .map(|_| journal::tail(root, READ_LOG));
     let crashes = if heavy { streak(previous.as_ref()) } else { 0 };
     let _ = RUN.set((heavy, crashes));
@@ -225,6 +210,10 @@ pub fn start(root: &Path, heavy: bool) {
         return;
     }
     install_panic_hook();
+    if crate::stats::service_url().is_some() {
+        files::sweep(&root.join(DIR));
+        spawn_sender(rx);
+    }
 
     if let (Some(marker), Some(log)) = (previous, previous_log) {
         let started = match marker.started {
@@ -261,8 +250,6 @@ pub fn start(root: &Path, heavy: bool) {
         record(Kind::Crash, &version, &text, &log);
     }
     write_marker(root, false);
-    files::sweep(&root.join(DIR));
-    spawn_sender(rx);
     // Только для проверки отчётов (debug-сборка): паника в фоновом потоке через 5 с.
     #[cfg(debug_assertions)]
     if std::env::var_os("AXIOM_TEST_PANIC").is_some() {
@@ -332,19 +319,9 @@ pub fn finish() {
     terminal::flush();
 }
 
-/// Axiom не смог запуститься: отчёт сразу и попытка отправить его, не дожидаясь
-/// следующего запуска (тот может упасть так же, а окна человек не увидит).
-pub fn fatal(text: &str, auto: bool) {
-    let Some(state) = STATE.get() else { return };
-    let log = journal::tail(&state.root, READ_LOG);
-    record(Kind::Crash, crate::update::current_string(), text, &log);
-    finish();
-    set_auto(auto);
-    send_pending();
-}
-
 /// Включить или выключить автоматическую отправку (настройка «Отправлять отчёты об ошибках»).
 pub fn set_auto(on: bool) {
+    let on = on && crate::stats::service_url().is_some();
     let before = AUTO.swap(if on { 2 } else { 1 }, Ordering::Relaxed);
     if before != 2
         && on
@@ -420,7 +397,10 @@ pub fn send_user(
     files: &[(usize, String)],
     events: EventLoopProxy<UserEvent>,
 ) {
-    let Some(state) = STATE.get() else {
+    let Some(state) = STATE
+        .get()
+        .filter(|_| crate::stats::service_url().is_some())
+    else {
         let _ = events.send_event(UserEvent::Reported(Outcome::Failed));
         return;
     };
@@ -481,7 +461,7 @@ fn process_failed(source: &str, what: &str, report: bool) {
         return;
     }
     eprintln!("{what} — {source}");
-    if !report || !first_in_a_while(what) {
+    if !report || crate::stats::service_url().is_none() || !first_in_a_while(what) {
         return;
     }
     if RENDERER_REPORTS.fetch_add(1, Ordering::Relaxed) >= MAX_RENDERER {
@@ -533,6 +513,11 @@ fn install_panic_hook() {
         // Стандартный обработчик печатает сообщение в stderr — то есть в журнал.
         default(info);
         let Some(state) = STATE.get() else { return };
+        // Метка отличает панику Rust от повторных сбоев GPU даже без отчётов.
+        if crate::stats::service_url().is_none() {
+            write_marker(&state.root, true);
+            return;
+        }
         let message = info.payload_as_str().unwrap_or("(без сообщения)");
         let place = info
             .location()
@@ -648,7 +633,7 @@ fn cut_start(text: &str, keep: usize) -> String {
 /// Для паники — синхронно. Отчёты выключены — не пишем ничего.
 fn record(kind: Kind, version: &str, text: &str, log: &str) {
     let Some(state) = STATE.get() else { return };
-    if AUTO.load(Ordering::Relaxed) == 1 {
+    if crate::stats::service_url().is_none() || AUTO.load(Ordering::Relaxed) == 1 {
         return;
     }
     let mut report = Report {
@@ -761,11 +746,6 @@ fn spawn_sender(rx: mpsc::Receiver<()>) {
 }
 
 /// Отправить всё, что ждёт. Автоматические отчёты — только при включённой настройке.
-///
-/// По одному потоку за раз: отчёт о неудачном запуске отправляет сам [`fatal`], а
-/// фоновый поток, разбуженный тем же отчётом, через 3 с брал тот же файл, пока первая
-/// отправка ещё шла (медленная связь), — и сервер получал его дважды (№61–62, №67–68).
-/// Второй ждёт первого и находит папку уже пустой.
 fn send_pending() {
     let Some(state) = STATE.get() else { return };
     let _one_at_a_time = SENDING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -806,17 +786,8 @@ enum Posted {
     Later,
 }
 
-/// Адрес на сервере (`r` — приём отчётов, `a` — ответы). В debug — только
-/// подменённый локальный (`AXIOM_STATS_URL`): отладочные запуски не ходят на боевой сервер.
 fn endpoint(path: &str) -> Option<String> {
-    if cfg!(debug_assertions) && std::env::var_os("AXIOM_STATS_URL").is_none() {
-        return None;
-    }
-    let base = crate::stats::base_url();
-    if cfg!(debug_assertions) && base == crate::stats::STATS_URL {
-        return None;
-    }
-    Some(format!("{base}/{path}"))
+    crate::stats::service_url().map(|base| format!("{base}/{path}"))
 }
 
 /// Отчёт без файлов — JSON на `/r`, с файлами (`dir` — их папка) — на `/rf`:
@@ -979,6 +950,13 @@ fn os_detail() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silqo_has_no_remote_report_or_reply_endpoint() {
+        for path in ["r", "rf", "a"] {
+            assert!(endpoint(path).is_none());
+        }
+    }
 
     fn report(text: &str, log: &str) -> Report {
         Report {
