@@ -395,21 +395,21 @@ pub fn watch(_shared: Handle, done: impl FnOnce() + Send + 'static) {
     done();
 }
 
-/// Только debug-сборка: `AXIOM_PEEK_HOLD=1` держит видео без мыши (тесты через DevTools
+/// Только debug-сборка: `SILQO_PEEK_HOLD=1` держит видео без мыши (тесты через DevTools
 /// настоящий курсор не двигают).
 #[cfg(any(windows, target_os = "linux"))]
 fn hold_for_tests() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("AXIOM_PEEK_HOLD").is_some()
+    cfg!(debug_assertions) && std::env::var_os("SILQO_PEEK_HOLD").is_some()
 }
 
-/// Только debug-сборка: `AXIOM_PEEK_LOG=<файл>` — куда записать, почему видео уехало, и
+/// Только debug-сборка: `SILQO_PEEK_LOG=<файл>` — куда записать, почему видео уехало, и
 /// кадры выезда (время от начала эпохи в мс — сверить с чёлкой в интерфейсе).
 pub fn log_for_tests(line: &str) {
     use std::io::Write;
     if !cfg!(debug_assertions) {
         return;
     }
-    if let Some(path) = std::env::var_os("AXIOM_PEEK_LOG")
+    if let Some(path) = std::env::var_os("SILQO_PEEK_LOG")
         && let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)

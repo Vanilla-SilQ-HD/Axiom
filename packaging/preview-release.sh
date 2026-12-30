@@ -26,6 +26,8 @@ unzip -tq Silqo-windows-x64.zip
 unzip -p Silqo-windows-x64.zip silqo.exe | cmp - Silqo-windows-x64.exe
 [[ $(dpkg-deb -f silqo_amd64.deb Package) == silqo-browser ]]
 [[ $(dpkg-deb -f silqo_amd64.deb Architecture) == amd64 ]]
+[[ $(dpkg-deb -f silqo_amd64.deb Version) == "$version~beta.$GITHUB_RUN_NUMBER" ]]
+tar --zstd -xOf silqo-x86_64.pkg.tar.zst .PKGINFO | grep -Fx "pkgver = ${version}beta$GITHUB_RUN_NUMBER-1"
 tar -tzf silqo-linux-x86_64.tar.gz silqo/silqo-browser silqo/silqo-browser.desktop
 tar --zstd -tf silqo-x86_64.pkg.tar.zst usr/bin/silqo-browser usr/share/applications/silqo-browser.desktop
 for field in Breaks Replaces Conflicts; do
@@ -40,8 +42,7 @@ if grep -Eq '/axiom-browser([./]|$)' ../deb-files.txt; then
 fi
 cp ../LICENSE LICENSE.txt
 # Формат src/update/notes.rs. У каждого Preview неизменяемый файл своего тега.
-subject=$(git log -1 --format=%s "$GITHUB_SHA")
-printf '%s-beta.%s\n%s\t%s\n' "$version" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$subject" > NOTES.txt
+python3 ../packaging/preview_notes.py "$version" "$GITHUB_RUN_NUMBER" "$GITHUB_SHA"
 sha256sum "${files[@]}" LICENSE.txt NOTES.txt > SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
 
@@ -51,7 +52,7 @@ if [[ ${SIGNED:-false} != true ]]; then
 fi
 
 cat > ../notes.md <<EOF
-**Silqo $version · Preview $GITHUB_RUN_NUMBER · RU/EN · Windows & Linux x64**
+**Silqo $version-beta.$GITHUB_RUN_NUMBER · RU/EN · Windows & Linux x64**
 
 | Система / Platform | Скачать / Download |
 | --- | --- |
@@ -61,6 +62,8 @@ cat > ../notes.md <<EOF
 | Linux x86_64 · WebKitGTK 4.1 | [tar.gz]($url/silqo-linux-x86_64.tar.gz) |
 
 $signature
+
+$(cat ../changes.md)
 
 Переключение языка — **Настройки → Внешний вид → Язык интерфейса → English**.
 
@@ -79,5 +82,5 @@ fi
 
 gh release create "$tag" "${files[@]}" LICENSE.txt NOTES.txt SHA256SUMS.txt \
   --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-  --title "Silqo $version · Windows + Linux x64 · RU/EN · Preview $GITHUB_RUN_NUMBER" \
+  --title "Silqo $version-beta.$GITHUB_RUN_NUMBER · Windows + Linux x64 · RU/EN · Preview $GITHUB_RUN_NUMBER" \
   --notes-file ../notes.md

@@ -14,7 +14,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Один и тот же номер в теге Preview, Windows VERSIONINFO и обеих сборках Linux.
-  AXIOM_BETA_BUILD: ${{ github.run_number }}
+  SILQO_BETA_BUILD: ${{ github.run_number }}
   SILQO_PREVIEW_SHA: ${{ github.sha }}
 
 jobs:
@@ -43,7 +43,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test --locked
+      - run: cargo test --locked -- --skip adblock::tests::checks_take_microseconds
+      - name: Скорость блокировщика без параллельных тестов
+        run: cargo test --locked --bin silqo adblock::tests::checks_take_microseconds -- --exact --test-threads=1 --nocapture
       - run: cargo build --release --locked
       - name: Проверка зависимостей exe
         shell: pwsh
@@ -102,7 +104,7 @@ jobs:
             throw 'Проверьте имя и номер сборки Silqo в ресурсах Windows'
           }
           Copy-Item dist/Silqo-windows-x64.exe zip/silqo.exe
-          Compress-Archive -Path zip/silqo.exe, README.md, LICENSE, PRIVACY.md -DestinationPath dist/Silqo-windows-x64.zip
+          Compress-Archive -Path zip/silqo.exe, README.md, README.en.md, LICENSE, PRIVACY.md -DestinationPath dist/Silqo-windows-x64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
@@ -119,7 +121,9 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev pkg-config build-essential
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test --locked
+      - run: cargo test --locked -- --skip adblock::tests::checks_take_microseconds
+      - name: Скорость блокировщика без параллельных тестов
+        run: cargo test --locked --bin silqo adblock::tests::checks_take_microseconds -- --exact --test-threads=1 --nocapture
       - run: cargo build --release --locked
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
@@ -127,7 +131,9 @@ jobs:
       - name: Пакет .deb и архив
         run: |
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          cargo deb --no-build --deb-version "$VER+silqo.$GITHUB_RUN_NUMBER"
+          PKGVER="$VER~beta.$GITHUB_RUN_NUMBER"
+          dpkg --compare-versions "$PKGVER" lt "$VER"
+          cargo deb --no-build --deb-version "$PKGVER"
           mkdir -p dist stage/silqo
           cp target/debian/silqo-browser_*_amd64.deb dist/silqo_amd64.deb
           install -Dm755 target/release/silqo stage/silqo/silqo-browser
@@ -136,7 +142,7 @@ jobs:
           for size in 16 24 32 48 64 128 256 512; do
             cp "assets/linux/axiom-$size.png" "stage/silqo/icons/silqo-$size.png"
           done
-          cp README.md LICENSE PRIVACY.md stage/silqo/
+          cp README.md README.en.md LICENSE PRIVACY.md stage/silqo/
           tar -C stage -czf dist/silqo-linux-x86_64.tar.gz silqo
           dpkg-deb --info dist/silqo_amd64.deb
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -155,11 +161,13 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          sed -i "s/^pkgver=.*/pkgver=$VER/;s/^pkgrel=.*/pkgrel=1.$GITHUB_RUN_NUMBER/" packaging/arch/PKGBUILD
+          test "$(vercmp "${VER}beta$GITHUB_RUN_NUMBER" "$VER")" -lt 0
+          VER="${VER}beta$GITHUB_RUN_NUMBER"
+          sed -i "s/^pkgver=.*/pkgver=$VER/;s/^pkgrel=.*/pkgrel=1/" packaging/arch/PKGBUILD
           git archive --format=tar.gz --prefix="silqo-$VER/" -o "packaging/arch/silqo-browser-$VER.tar.gz" HEAD
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          sudo -u builder -H env AXIOM_BETA_BUILD="$AXIOM_BETA_BUILD" SILQO_PREVIEW_SHA="$SILQO_PREVIEW_SHA" \
+          sudo -u builder -H env SILQO_BETA_BUILD="$SILQO_BETA_BUILD" SILQO_PREVIEW_SHA="$SILQO_PREVIEW_SHA" \
             bash -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm -f"
           mkdir -p dist
           cp packaging/arch/silqo-browser-"$VER"-*-x86_64.pkg.tar.zst dist/silqo-x86_64.pkg.tar.zst
@@ -197,8 +205,9 @@ jobs:
           as_builder "makepkg --printsrcinfo" | diff -u "$AUR/.SRCINFO" -
           echo "::endgroup::"
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          VER="${VER}beta$GITHUB_RUN_NUMBER"
           SUM=$(sha256sum dist/silqo-linux-x86_64.tar.gz | cut -d' ' -f1)
-          sudo -u builder sh packaging/aur/bump.sh "$VER" "$SUM"
+          sudo -u builder sh packaging/aur/bump.sh "$VER" "$SUM" "${GITHUB_SHA:0:7}"
           as_builder "makepkg --printsrcinfo" | diff -u "$AUR/.SRCINFO" -
           # Архив под именем из source=(): makepkg найдёт его рядом с PKGBUILD и не станет качать.
           sudo -u builder cp dist/silqo-linux-x86_64.tar.gz "$AUR/silqo-browser-bin-$VER.tar.gz"
@@ -223,6 +232,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: windows

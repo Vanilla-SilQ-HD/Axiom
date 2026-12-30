@@ -11,7 +11,7 @@
 //! Счётчик: заблокировав загрузку, WebKit пишет в консоль страницы «Content blocker
 //! prevented frame displaying … from loading a resource from …» — расширение
 //! веб-процесса (`src/tabs/webext.c`) ловит эти строки и шлёт вкладке сообщение
-//! `axiom-adblock`.
+//! `silqo-adblock`.
 
 use std::{
     cell::RefCell,
@@ -33,7 +33,7 @@ use super::{Event, ListInfo, lists};
 use crate::{events::UserEvent, tabs::TabId};
 
 /// Имя правил в хранилище WebKit и в менеджерах вкладок.
-const ID: &str = "axiom-adblock";
+const ID: &str = "silqo-adblock";
 /// Поменялся перевод правил — старый байт-код не годится.
 const FORMAT: &str = "1";
 const STORE: &str = "webkit";
@@ -60,7 +60,7 @@ fn fingerprint(dir: &Path) -> String {
     let mut sha = Sha256::new();
     sha.update(FORMAT);
     sha.update(env!("CARGO_PKG_VERSION"));
-    sha.update(env!("AXIOM_ADBLOCK_LISTS"));
+    sha.update(env!("SILQO_ADBLOCK_LISTS"));
     for source in &lists::SOURCES {
         let (len, written) = fs::metadata(lists::path_of(dir, source))
             .map(|m| {
@@ -186,7 +186,7 @@ pub fn install(webview: &WebView, tab: TabId) {
         _ => {}
     });
     view.connect_user_message_received(move |_, message| {
-        if message.name().as_deref() != Some("axiom-adblock") {
+        if message.name().as_deref() != Some("silqo-adblock") {
             return false;
         }
         if super::active() {
@@ -377,7 +377,7 @@ mod tests {
     #[test]
     fn rules_for_webkit() {
         super::super::domain::install();
-        let dir = std::env::temp_dir().join("axiom-adblock-no-such-dir");
+        let dir = std::env::temp_dir().join("silqo-adblock-no-such-dir");
         let texts: Vec<String> = lists::load(&dir).into_iter().map(|l| l.text).collect();
         let json = convert(texts).unwrap();
         let rules: Vec<serde_json::Value> = serde_json::from_slice(&json).unwrap();
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn stamp_follows_downloaded_lists() {
-        let dir = std::env::temp_dir().join(format!("axiom-adblock-stamp-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("silqo-adblock-stamp-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join(STORE)).unwrap();
         let before = fingerprint(&dir);

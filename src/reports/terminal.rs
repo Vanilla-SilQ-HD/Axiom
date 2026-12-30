@@ -355,7 +355,7 @@ mod tests {
     use super::*;
 
     /// Куда второй процесс пишет журнал; без этой переменной `crash_child` ничего не делает.
-    const CHILD: &str = "AXIOM_TEST_CRASH_LOG";
+    const CHILD: &str = "SILQO_TEST_CRASH_LOG";
 
     /// Второй процесс для `crash_leaves_signal_and_stack`: падает по abort.
     #[test]

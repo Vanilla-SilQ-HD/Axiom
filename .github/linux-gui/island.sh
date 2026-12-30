@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Островок на Linux без экрана: вкладка с видео уходит в фон, видео выезжает из чёлки
-# (`AXIOM_UI_HASH=peek` — без мыши, `AXIOM_PEEK_HOLD` — не уезжает), снимки экрана.
+# (`SILQO_UI_HASH=peek` — без мыши, `SILQO_PEEK_HOLD` — не уезжает), снимки экрана.
 # island.sh x11|wayland <папка для снимков>
 set -u
 DISPLAY_KIND=$1
@@ -53,8 +53,8 @@ run() { # run <имя> <адрес видео> <раскладка>
   cat >"$SILQO_PROFILE/settings.json" <<EOF
 {"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"appearance":{"layout":"$layout"}}
 EOF
-  export AXIOM_UI_HASH=peek AXIOM_PEEK_HOLD=1 AXIOM_PEEK_LOG=$dir/peek.log
-  "$BIN" "$url" >"$dir/axiom.log" 2>&1 &
+  export SILQO_UI_HASH=peek SILQO_PEEK_HOLD=1 SILQO_PEEK_LOG=$dir/peek.log
+  "$BIN" "$url" >"$dir/silqo.log" 2>&1 &
   local pid=$!
   sleep 20
   shot "$name/1-video"

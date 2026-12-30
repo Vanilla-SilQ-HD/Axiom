@@ -79,6 +79,7 @@ const NEVER: &[&str] = &[
     "data",
     "view-source",
     "axiom",
+    "silqo",
     "chrome",
     "chrome-extension",
     "chrome-untrusted",
@@ -148,7 +149,7 @@ pub struct Request {
 /// Скрипты самого Axiom жеста больше не дают (см. `script`), но «Всегда разрешать»
 /// открывает программу без вопроса — только после настоящего клика в самой странице.
 pub const INPUT_PROBE: &str =
-    "typeof window.__axiomInputAgo === 'function' ? window.__axiomInputAgo() : -1";
+    "typeof window.__silqoInputAgo === 'function' ? window.__silqoInputAgo() : -1";
 
 /// Клик по ссылке и запрос приходят почти сразу: от нажатия до ответа страницы
 /// на [`INPUT_PROBE`] — обычно десятки, на тяжёлой странице сотни миллисекунд.
@@ -703,6 +704,7 @@ mod tests {
             "vbscript:msgbox(1)",
             "http://example.com/",
             "axiom://newtab",
+            "silqo://newtab",
             "C:\\Windows\\System32\\calc.exe",
             "не ссылка",
         ] {

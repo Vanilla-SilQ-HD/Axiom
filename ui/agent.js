@@ -47,8 +47,8 @@ function createAgent(ax, api) {
     zoom_in: 'Масштаб больше.', zoom_out: 'Масштаб меньше.', zoom_reset: 'Обычный масштаб.',
   };
   const TAB_OPS = new Set(['switch', 'close', 'reload', 'duplicate', 'pin', 'unpin', 'mute', 'unmute', 'close_others', 'close_right']);
-  // Служебные экраны Axiom: модели — словами, без адреса.
-  const SCREENS = { 'axiom://newtab': 'новая вкладка', 'axiom://settings': 'настройки Silqo', 'axiom://history': 'история', 'axiom://downloads': 'загрузки', 'axiom://tasks': 'диспетчер задач' };
+  // Служебные экраны Silqo: модели — словами, без адреса.
+  const SCREENS = { 'silqo://newtab': 'новая вкладка', 'silqo://settings': 'настройки Silqo', 'silqo://history': 'история', 'silqo://downloads': 'загрузки', 'silqo://tasks': 'диспетчер задач' };
   const MAX_STEPS = 3;
 
   const provider = api.provider;

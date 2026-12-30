@@ -21,7 +21,7 @@
 //! - Не подключается по QUIC (UDP 443 закрыт) — пробуем HTTP/2 (TCP 443) и обратно.
 //! - HTTP/2 может идти через локальный DPI-релей (`src/net/dpi.rs`): он подменяет
 //!   `cloudflareaccess.com` на endpoint WARP и режет ClientHello, чтобы обойти DPI
-//!   без zapret, root и nfqueue. `AXIOM_DPI=off` выключает релей для проверок.
+//!   без zapret, root и nfqueue. `SILQO_DPI=off` выключает релей для проверок.
 //! - IPv6 внутри туннеля по умолчанию выключен (`-S`): WARP у многих теряет IPv6-пакеты,
 //!   и соединение с IPv6-адресом сайта не падает, а висит до таймаута. Без IPv6 usque
 //!   сразу идёт по IPv4. DNS туннеля тогда тоже только по IPv4 (Quad9). Включили IPv6,
@@ -194,9 +194,10 @@ fn config(root: &Path) -> PathBuf {
     dir(root).join("config.json")
 }
 
-/// Локальный ByeDPI/ciadpi: `AXIOM_CIADPI` или `warp/ciadpi` рядом с usque.
+/// Локальный ByeDPI/ciadpi: `SILQO_CIADPI` или `warp/ciadpi` рядом с usque.
 fn ciadpi(root: &Path) -> Option<PathBuf> {
-    std::env::var_os("AXIOM_CIADPI")
+    std::env::var_os("SILQO_CIADPI")
+        .or_else(|| std::env::var_os("AXIOM_CIADPI"))
         .map(PathBuf::from)
         .filter(|p| p.is_file())
         .or_else(|| {
@@ -486,7 +487,7 @@ fn check_names(endpoint: SocketAddr, names: &[String]) -> Vec<String> {
         let (tx, name) = (tx.clone(), name.clone());
         let failed = tx.clone();
         if let Err(err) = thread::Builder::new()
-            .name("axiom-warp-knock".into())
+            .name("silqo-warp-knock".into())
             .spawn(move || {
                 let _ = tx.send((i, dpi::knock(endpoint, &name, KNOCK_TIME)));
             })
@@ -729,7 +730,7 @@ pub fn install(root: &Path, step: &dyn Fn(Step), cancel: &AtomicBool) -> Result<
         crate::update::current_string(),
         std::env::consts::OS,
         std::env::consts::ARCH,
-        if dpi_off() { " · AXIOM_DPI=off" } else { "" }
+        if dpi_off() { " · SILQO_DPI=off" } else { "" }
     );
     step(Step::Download);
     // ciadpi — первым: он маленький, а без zapret GitHub часто открывается только
@@ -764,7 +765,9 @@ fn stop_if(cancel: &AtomicBool) -> Result<(), String> {
 }
 
 fn dpi_off() -> bool {
-    std::env::var("AXIOM_DPI").is_ok_and(|v| v.eq_ignore_ascii_case("off"))
+    std::env::var("SILQO_DPI")
+        .or_else(|_| std::env::var("AXIOM_DPI"))
+        .is_ok_and(|v| v.eq_ignore_ascii_case("off"))
 }
 
 fn download(
@@ -825,7 +828,7 @@ fn ciadpi_later(root: &Path) {
     }
     let dir = dir(root);
     let _ = thread::Builder::new()
-        .name("axiom-ciadpi-get".into())
+        .name("silqo-ciadpi-get".into())
         .spawn(move || match install_ciadpi(&dir, &NEVER) {
             Ok(()) => eprintln!("warp: ciadpi докачан — заработает со следующего включения WARP"),
             Err(err) => eprintln!("warp: ciadpi всё ещё не скачивается: {err}"),
@@ -1839,7 +1842,7 @@ fn summary(root: &Path, ipv6: bool, state: &str) -> String {
     );
     format!(
         "Журнал WARP · Silqo {} · {} {}\n\
-         состояние: {state} · IPv6 через WARP: {} · AXIOM_DPI: {}\n\
+         состояние: {state} · IPv6 через WARP: {} · SILQO_DPI: {}\n\
          usque {VERSION}: {} · config.json: {} · ciadpi {CIADPI_VERSION}: {} · стратегия: {} · путь: {path}\n\n",
         crate::update::current_string(),
         std::env::consts::OS,
@@ -1953,7 +1956,7 @@ impl Sidecar {
         };
         let stop = Arc::new(AtomicBool::new(false));
         let child = Arc::new(Mutex::new(None));
-        // Откат без пересборки: AXIOM_DPI=off возвращает прежний путь (QUIC/HTTP2).
+        // Откат без пересборки: SILQO_DPI=off возвращает прежний путь (QUIC/HTTP2).
         let off = dpi_off();
         let engine = if off { None } else { Engine::new(root) };
         if !off && engine.is_none() {
@@ -1983,7 +1986,7 @@ impl Sidecar {
             std::env::consts::ARCH,
             if ipv6 { "вкл" } else { "выкл" },
             if off {
-                "выключен (AXIOM_DPI=off)".to_string()
+                "выключен (SILQO_DPI=off)".to_string()
             } else if let Some(engine) = &engine {
                 format!("ciadpi {CIADPI_VERSION}, стратегия {}", engine.name())
             } else {
@@ -2012,7 +2015,7 @@ impl Sidecar {
             notify: Arc::new(notify),
         };
         thread::Builder::new()
-            .name("axiom-warp".into())
+            .name("silqo-warp".into())
             .spawn(move || run.supervise())?;
         Ok(Self {
             upstream,
@@ -2262,7 +2265,7 @@ impl Run {
     }
 
     /// Имена для проверки: запомненное — первым, потом [`NAMES`].
-    /// `AXIOM_WARP_SNI` оставляет одно — для проверок у тестеров.
+    /// `SILQO_WARP_SNI` оставляет одно — для проверок у тестеров.
     fn candidates(&self) -> Vec<String> {
         if let Some(name) = forced_name() {
             return vec![name];
@@ -2405,7 +2408,9 @@ impl Run {
                 // Для проверок на машине разработчика: пустить usque через свой прокси
                 // (например, мимо VPN в режиме TUN). В выпуске этого нет.
                 #[cfg(debug_assertions)]
-                if let Ok(url) = std::env::var("AXIOM_WARP_PROXY") {
+                if let Ok(url) =
+                    std::env::var("SILQO_WARP_PROXY").or_else(|_| std::env::var("AXIOM_WARP_PROXY"))
+                {
                     cmd.env("HTTPS_PROXY", &url)
                         .env("HTTP_PROXY", &url)
                         .env("NO_PROXY", "");
@@ -2516,7 +2521,7 @@ impl Run {
         let (current, probe) = (Arc::clone(&self.generation), Arc::clone(&self.probe));
         let notify = Arc::clone(&self.notify);
         let _ = thread::Builder::new()
-            .name("axiom-warp-probe".into())
+            .name("silqo-warp-probe".into())
             .spawn(move || {
                 // HTTP/2-туннелю нужна секунда, чтобы поднять стек.
                 thread::sleep(Duration::from_secs(1));
@@ -2570,9 +2575,10 @@ fn describe(way: Way) -> &'static str {
     }
 }
 
-/// `AXIOM_WARP_SNI=<имя>` — ходить к endpoint только с этим именем.
+/// `SILQO_WARP_SNI=<имя>` — ходить к endpoint только с этим именем.
 fn forced_name() -> Option<String> {
-    std::env::var("AXIOM_WARP_SNI")
+    std::env::var("SILQO_WARP_SNI")
+        .or_else(|_| std::env::var("AXIOM_WARP_SNI"))
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| valid_name(v))
@@ -2799,7 +2805,7 @@ b",
         assert!(run.next_path());
         assert_eq!((run.way, run.sni()), (Way::Direct, "vk.com"));
 
-        // Без релея (AXIOM_DPI=off) после имён — сразу QUIC.
+        // Без релея (SILQO_DPI=off) после имён — сразу QUIC.
         let mut run = test_run(&root, addr, false);
         run.begin();
         run.next_path();

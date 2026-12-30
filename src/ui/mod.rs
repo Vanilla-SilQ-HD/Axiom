@@ -1,4 +1,4 @@
-//! Служебный webview интерфейса: раздача файлов `ui/` по протоколу `axiom://`
+//! Служебный webview интерфейса: раздача файлов `ui/` по протоколу `silqo://`
 //! и проверка, что IPC пришёл именно отсюда.
 
 pub mod hotkeys;
@@ -8,11 +8,11 @@ use std::borrow::Cow;
 
 use wry::http::{Request, Response, StatusCode, header::CONTENT_TYPE};
 
-/// На Windows wry отдаёт свой протокол как `https://axiom.localhost/`.
+/// На Windows wry отдаёт свой протокол как `https://silqo.localhost/`.
 #[cfg(windows)]
-pub const ORIGIN: &str = "https://axiom.localhost/";
+pub const ORIGIN: &str = "https://silqo.localhost/";
 #[cfg(not(windows))]
-pub const ORIGIN: &str = "axiom://localhost/";
+pub const ORIGIN: &str = "silqo://localhost/";
 
 /// Профиль WebView2 интерфейса (папка `webview/EBWebView/WV2Profile_ui`). Окружение у интерфейса
 /// общее со вкладками — свой набор служебных процессов движка стоил бы ~60 МБ, — а
@@ -40,9 +40,9 @@ pub fn window_title(private: bool, language: Language) -> &'static str {
 }
 
 pub fn url() -> String {
-    // Только для разработки: открыть нужный экран сразу (`AXIOM_UI_HASH=settings:look`).
+    // Только для разработки: открыть нужный экран сразу (`SILQO_UI_HASH=settings:look`).
     #[cfg(debug_assertions)]
-    if let Ok(hash) = std::env::var("AXIOM_UI_HASH")
+    if let Ok(hash) = std::env::var("SILQO_UI_HASH")
         && hash.bytes().all(|b| b.is_ascii_alphanumeric() || b == b':')
     {
         return format!("{ORIGIN}index.html#{hash}");
@@ -354,8 +354,10 @@ mod tests {
         assert!(url_for(true, Language::En).contains("index.html?incognito&lang=en"));
         assert!(url_for(false, Language::En).contains("index.html?lang=en"));
         assert!(!url_for(false, Language::Ru).contains("incognito"));
-        assert!(!is_ui_origin("https://evil.example/axiom.localhost/"));
-        assert!(!is_ui_origin("https://axiom.localhost.evil.example/"));
+        assert!(!is_ui_origin("https://axiom.localhost/index.html"));
+        assert!(!is_ui_origin("axiom://localhost/index.html"));
+        assert!(!is_ui_origin("https://evil.example/silqo.localhost/"));
+        assert!(!is_ui_origin("https://silqo.localhost.evil.example/"));
     }
 
     #[test]
@@ -390,7 +392,7 @@ mod tests {
         let ok = req("app.js").map(|r| serve(&r).status());
         assert_eq!(ok.ok(), Some(StatusCode::OK));
         let glass = req("liquid.css").map(|r| serve(&r).status());
-        let expected = if option_env!("AXIOM_BETA_BUILD").is_some() {
+        let expected = if option_env!("SILQO_BETA_BUILD").is_some() {
             StatusCode::OK
         } else {
             StatusCode::NOT_FOUND

@@ -4,13 +4,15 @@
 //! берём из main: там разделы всех вышедших версий. У бета-версий раздела нет —
 //! Release кладёт в соответствующий Preview файл `NOTES.txt`: первая строка — номер
 //! бета-версии, дальше по строке на коммит после выпуска, `N<TAB>заголовок`,
-//! где N — номер бета-версии с этим коммитом. Из заголовков коммитов в окошко
+//! где N — номер первого Preview с изменением. Необязательная строка
+//! `en<TAB>translation` переводит предыдущую запись. Из заголовков в окошко
 //! попадают только изменения для людей (без CI, тестов, сборки пакетов).
 
 use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
 
 use super::{Version, base_url, number};
+use crate::ui::Language;
 
 /// Файл со списком изменений в конкретном Preview.
 pub(super) const BETA_NOTES: &str = "NOTES.txt";
@@ -51,6 +53,13 @@ impl Range {
     /// Есть ли в диапазоне выпуски (их описывает CHANGELOG.md).
     fn has_releases(&self) -> bool {
         let release = Version::new(self.to.0, self.to.1, self.to.2, None);
+        if self.to.0 > 0 && self.to.is_beta() {
+            // До стабильной 1.0.0 в журнале есть только выпуски Axiom.
+            return self.to > Version::new(1, 0, 0, None)
+                && self.from.is_some_and(|from| {
+                    (from.0, from.1, from.2) < (release.0, release.1, release.2)
+                });
+        }
         match self.from {
             Some(from) => release > from,
             None => !self.to.is_beta(),
@@ -68,7 +77,7 @@ pub struct Section {
 }
 
 /// Скачивает и выбирает изменения. Один источник не ответил — показываем другой.
-pub fn fetch(range: Range, tag: Option<&str>) -> Result<Vec<Section>> {
+pub fn fetch(range: Range, tag: Option<&str>, language: Language) -> Result<Vec<Section>> {
     let changelog = range
         .has_releases()
         .then(|| super::get_text(&format!("{}/raw/main/CHANGELOG.md", base_url()), 30));
@@ -87,16 +96,26 @@ pub fn fetch(range: Range, tag: Option<&str>) -> Result<Vec<Section>> {
         return Err(err);
     }
     let ok = |r: Option<Result<String>>| r.and_then(Result::ok);
-    Ok(select(ok(changelog).as_deref(), ok(beta).as_deref(), range))
+    Ok(select_localized(
+        ok(changelog).as_deref(),
+        ok(beta).as_deref(),
+        range,
+        language,
+    ))
 }
 
 /// Разделы диапазона, новые сверху: сначала бета, потом выпуски.
-pub fn select(changelog: Option<&str>, beta: Option<&str>, range: Range) -> Vec<Section> {
+fn select_localized(
+    changelog: Option<&str>,
+    beta: Option<&str>,
+    range: Range,
+    language: Language,
+) -> Vec<Section> {
     let mut out = Vec::new();
     if range.to.is_beta()
         && let Some(beta) = beta
     {
-        let items: Vec<String> = beta_items(beta)
+        let items: Vec<String> = beta_items(beta, language)
             .into_iter()
             .filter(|(v, _)| range.has(*v))
             .map(|(_, subject)| bullet(subject))
@@ -104,10 +123,14 @@ pub fn select(changelog: Option<&str>, beta: Option<&str>, range: Range) -> Vec<
         if !items.is_empty() {
             out.push(Section {
                 // «— после 0.6.1»: интерфейс покажет это мельче, как дату у выпуска.
-                title: format!(
-                    "Бета-версия {} — после {}.{}.{}",
-                    range.to, range.to.0, range.to.1, range.to.2
-                ),
+                title: if range.to.0 > 0 || language == Language::En {
+                    format!("Silqo {}", range.to)
+                } else {
+                    format!(
+                        "Бета-версия {} — после {}.{}.{}",
+                        range.to, range.to.0, range.to.1, range.to.2
+                    )
+                },
                 text: items.join("\n"),
             });
         }
@@ -162,7 +185,7 @@ fn releases(changelog: &str) -> Vec<(Version, Section)> {
 }
 
 /// Строки `N<TAB>заголовок` из NOTES.txt — с номером бета-версии каждой.
-fn beta_items(notes: &str) -> Vec<(Version, &str)> {
+fn beta_items(notes: &str, language: Language) -> Vec<(Version, &str)> {
     let mut lines = notes.lines();
     let Some(head) = lines
         .next()
@@ -171,15 +194,31 @@ fn beta_items(notes: &str) -> Vec<(Version, &str)> {
     else {
         return Vec::new();
     };
-    lines
-        .filter_map(|line| {
-            let (n, subject) = line.split_once('\t')?;
-            let n = number(n.trim()).filter(|&n| n > 0)?;
-            let subject = subject.trim();
-            (!subject.is_empty() && !internal(subject))
-                .then_some((Version::new(head.0, head.1, head.2, Some(n)), subject))
-        })
-        .collect()
+    let mut lines = lines.peekable();
+    let mut out = Vec::new();
+    while let Some(line) = lines.next() {
+        let Some((n, subject)) = line.split_once('\t') else {
+            continue;
+        };
+        let Some(n) = number(n.trim()).filter(|&n| n > 0 && Some(n) <= head.3) else {
+            continue;
+        };
+        let english = lines
+            .next_if(|line| line.starts_with("en\t"))
+            .and_then(|line| line.strip_prefix("en\t"))
+            .map(str::trim)
+            .filter(|text| !text.is_empty());
+        let subject = subject.trim();
+        if subject.is_empty() || internal(subject) {
+            continue;
+        }
+        let text = match language {
+            Language::Ru => subject,
+            Language::En => english.unwrap_or(subject),
+        };
+        out.push((Version::new(head.0, head.1, head.2, Some(n)), text));
+    }
+    out
 }
 
 /// Коммит не для людей: CI, сборка, тесты, номер версии. И статистика — о ней не пишем.
@@ -203,7 +242,9 @@ fn internal(subject: &str) -> bool {
         return true;
     }
     // Коммит с номером версии: «Axiom 0.6.1», «Axiom 0.6.0 бета: …».
-    if let Some(rest) = subject.strip_prefix("Axiom ")
+    if let Some(rest) = subject
+        .strip_prefix("Silqo ")
+        .or_else(|| subject.strip_prefix("Axiom "))
         && rest
             .split_whitespace()
             .next()
@@ -241,6 +282,10 @@ fn capital(text: &str) -> String {
 mod tests {
     use super::*;
 
+    fn select(changelog: Option<&str>, beta: Option<&str>, range: Range) -> Vec<Section> {
+        select_localized(changelog, beta, range, Language::Ru)
+    }
+
     const CHANGELOG: &str = "# Что нового в Axiom\r\n\r\nВступление.\r\n\r\n\
 ## 0.6.1 — 26 ноября 2026\r\n\r\nИсправления.\r\n\r\n- **Сайты без сна.** Текст.\r\n  - вложенный\r\n\r\n\
 ## 0.6.0 — 26 ноября 2026\r\n\r\n- **Островок.** Чёлка.\r\n\r\n\
@@ -268,6 +313,22 @@ mod tests {
 
     fn titles(sections: &[Section]) -> Vec<&str> {
         sections.iter().map(|s| s.title.as_str()).collect()
+    }
+
+    #[test]
+    fn silqo_notes_select_the_language_and_skip_installed_changes() {
+        let data = "1.0.0-beta.9\n9\tИстория\nen\tHistory\n9\tОбщее\n8\tИмпорт\nen\tImport\n";
+        let from_old = range(Some("0.8.5-beta.7"), "1.0.0-beta.9");
+        assert!(!from_old.has_releases());
+        let ru = select(Some(CHANGELOG), Some(data), from_old);
+        assert_eq!(titles(&ru), ["Silqo 1.0.0-beta.9"]);
+        assert_eq!(ru[0].text, "- История\n- Общее\n- Импорт");
+        let en = select_localized(None, Some(data), from_old, Language::En);
+        assert_eq!(en[0].text, "- History\n- Общее\n- Import");
+        let latest = range(Some("1.0.0-beta.8"), "1.0.0-beta.9");
+        let en = select_localized(None, Some(data), latest, Language::En);
+        assert_eq!(en[0].text, "- History\n- Общее");
+        assert!(range(Some("1.0.0-beta.9"), "1.0.0").has_releases());
     }
 
     #[test]

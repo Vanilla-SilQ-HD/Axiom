@@ -1616,7 +1616,7 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
    Цвета панель берёт со страницы Google (ai_look в app.js): фон и текст — её, поля и
    карточки — цвет её поля ввода, рамки — его рамка. Пока их нет — свои. Текст — тоже
    Google: тему он меняет только с новой страницей, и до неё фон может быть тёмным
-   при светлой теме Axiom. */
+   при светлой теме Silqo. */
 .ai.tint{--s1:var(--ai-bg);--pg:var(--ai-bg);
   --t1:var(--ai-text);--t2:color-mix(in srgb,var(--ai-text) 72%,var(--ai-bg));--t3:color-mix(in srgb,var(--ai-text) 52%,var(--ai-bg));
   --bg:var(--ai-field,color-mix(in srgb,var(--ai-bg),var(--t1) 10%));

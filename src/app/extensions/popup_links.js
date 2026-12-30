@@ -18,7 +18,7 @@
   };
   const options = resolve(manifest.options_ui?.page || manifest.options_page);
   const send = (url, active) => {
-    post(JSON.stringify({ axiomOpenTab: url.href, active }));
+    post(JSON.stringify({ silqoOpenTab: url.href, active }));
     // Вызов window.close() сразу после создания вкладки не должен обогнать
     // сообщение. WebView2 сохраняет порядок сообщений одного документа.
     window.close = () => post('close');

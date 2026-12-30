@@ -1,4 +1,4 @@
-//! Вкладка истории (`axiom://history`). Своего webview у неё нет: список рисует
+//! Вкладка истории (`silqo://history`). Своего webview у неё нет: список рисует
 //! интерфейс (`ui/history.js`), а записи по страницам, поиск по всей истории
 //! и удаление — здесь. Подсказки адресной строки и плитки новой вкладки читают
 //! ту же историю, поэтому удалённое пропадает и из них.
@@ -40,7 +40,7 @@ impl App {
         self.activate(id);
     }
 
-    /// `axiom://history` (или `chrome://history`) в адресной строке: как Ctrl+H, а пустая
+    /// `silqo://history` (или `chrome://history`) в адресной строке: как Ctrl+H, а пустая
     /// новая вкладка, в которой его набрали, больше не нужна.
     pub(super) fn open_history_typed(&mut self) {
         let blank = self
@@ -208,7 +208,7 @@ mod tests {
         for url in [
             "javascript:alert(1)",
             "file:///C:/Windows/win.ini",
-            "axiom://settings",
+            "silqo://settings",
             "data:text/html,x",
             "https://",
             "",

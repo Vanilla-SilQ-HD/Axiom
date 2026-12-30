@@ -139,7 +139,7 @@ impl Proxy {
             next_strategy: AtomicUsize::new(0),
         });
         let thread = thread::Builder::new()
-            .name("axiom-dpi".into())
+            .name("silqo-dpi".into())
             .spawn(move || accept_loop(listener, state))?;
         Ok(Self {
             addr,
@@ -204,7 +204,7 @@ fn accept_loop(listener: TcpListener, state: Arc<State>) {
                 }
                 let worker = Arc::clone(&state);
                 if thread::Builder::new()
-                    .name("axiom-dpi-conn".into())
+                    .name("silqo-dpi-conn".into())
                     .spawn(move || {
                         let _ = handle(stream, &worker);
                         worker.live.fetch_sub(1, Ordering::SeqCst);
@@ -294,7 +294,7 @@ fn handle(mut client: TcpStream, state: &State) -> io::Result<()> {
     let (client_read, client_write) = (client.try_clone()?, client);
     let (up_read, up_write) = (upstream.try_clone()?, upstream);
     let a = thread::Builder::new()
-        .name("axiom-dpi-up".into())
+        .name("silqo-dpi-up".into())
         .spawn(move || pump(client_read, up_write, extra))?;
     // Первого ответа endpoint WARP ждём не дольше SILENCE: молчит — рвём сами, и usque
     // сразу пробует другой путь, а не ждёт обрыва от провайдера.
@@ -309,7 +309,7 @@ fn handle(mut client: TcpStream, state: &State) -> io::Result<()> {
                 eprintln!("dpi: {host}: сервер ответил TLS-alert — ClientHello дошёл испорченным");
             }
             let b = thread::Builder::new()
-                .name("axiom-dpi-down".into())
+                .name("silqo-dpi-down".into())
                 .spawn(move || pump(up_read, client_write, first))?;
             b.join().unwrap_or_default()
         }

@@ -1,5 +1,5 @@
 'use strict';
-// Интерфейс Axiom. Состояние вкладок приходит из Rust (axiom.recv),
+// Интерфейс Silqo. Состояние вкладок приходит из Rust (silqo.recv),
 // команды уходят через window.ipc. Здесь только отрисовка и ввод.
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -10,18 +10,18 @@
   // свой (incognitoLook), значков сайтов, AI Mode и расширений в нём нет.
   const INCOGNITO = new URLSearchParams(location.search).has('incognito');
   root.toggleAttribute('data-incognito', INCOGNITO);
-  const NEWTAB = 'axiom://newtab';
+  const NEWTAB = 'silqo://newtab';
   // Вкладка настроек: своего webview нет, пока она активна, интерфейс показывает лист настроек.
-  const SETTINGS = 'axiom://settings';
+  const SETTINGS = 'silqo://settings';
   const isSettings = (t) => !!t && t.url === SETTINGS;
   // Вкладка истории: тоже без webview, страницу рисует ui/history.js.
-  const HISTORY = 'axiom://history';
+  const HISTORY = 'silqo://history';
   const isHistory = (t) => !!t && t.url === HISTORY;
   // Диспетчер задач (Shift+Esc): тоже без webview, страницу рисует ui/tasks.js.
-  const TASKS = 'axiom://tasks';
+  const TASKS = 'silqo://tasks';
   const isTasks = (t) => !!t && t.url === TASKS;
   // Все загрузки: тоже без webview, страницу рисует ui/dlpage.js.
-  const DOWNLOADS = 'axiom://downloads';
+  const DOWNLOADS = 'silqo://downloads';
   const isDownloads = (t) => !!t && t.url === DOWNLOADS;
   const TAB_NAMES = {
     [NEWTAB]: uiText('Новая вкладка'),
@@ -31,7 +31,7 @@
     [TASKS]: uiText('Диспетчер задач'),
   };
   const tabTitle = (tab) => Object.hasOwn(TAB_NAMES, tab.url) ? TAB_NAMES[tab.url] : tab.title || tab.url;
-  // Во вкладке открыта страница сайта, а не служебный экран Axiom.
+  // Во вкладке открыта страница сайта, а не служебный экран Silqo.
   const isPage = (t) => !!t && t.url !== NEWTAB && t.url !== SETTINGS && t.url !== HISTORY && t.url !== TASKS && t.url !== DOWNLOADS;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const darkScheme = matchMedia('(prefers-color-scheme: dark)');
@@ -65,7 +65,7 @@
   };
   const WINDOW_ICONS = { classic: uiText('Классика'), porcelain: uiText('Фарфор'), aurora: uiText('Сияние'), sunset: uiText('Закат'), polar: uiText('Полярная ночь') };
   // Маркер ставит Rust до загрузки интерфейса только в бета-сборке.
-  const betaBuild = window.axiomBeta === true;
+  const betaBuild = window.silqoBeta === true;
   if (betaBuild) {
     const glass = document.createElement('link');
     glass.rel = 'stylesheet';
@@ -473,7 +473,7 @@
       const win = toHex(getComputedStyle(probe).color);
       probe.style.color = 'var(--pg)';
       const page = toHex(getComputedStyle(probe).color);
-      // Сайты получают тему Axiom (prefers-color-scheme); «Авто» — как в системе.
+      // Сайты получают тему Silqo (prefers-color-scheme); «Авто» — как в системе.
       const scheme = A.mode === 'system' ? 'auto' : root.dataset.mode;
       const key = win + page + scheme;
       if (key !== lastColors) { lastColors = key; send({ cmd: 'theme_colors', window: win, page, scheme }); }
@@ -695,7 +695,7 @@
   }
   // Пока идёт переход, Chromium отдаёт мышь не кнопкам, а корню документа — и
   // pointer-events:none на слое перехода тут не помогает. Тему, выбранную, пока круг от
-  // прошлой ещё разливается (0,65 с), Axiom просто не замечал, и оставалась прежняя (#130).
+  // прошлой ещё разливается (0,65 с), Silqo просто не замечал, и оставалась прежняя (#130).
   // Нажатие в это время обрывает круг — прошлый выбор сразу виден целиком. Щелчок от
   // такого нажатия Chromium всё равно отдаёт корню: передаём его тому, что под курсором,
   // и новая тема разливается своим кругом.
@@ -1113,7 +1113,7 @@
   }
 
   // Вкладку утащили из полосы дальше этого (px поперёк полосы) или за окно — она
-  // уходит в новое окно или в полосу другого окна Axiom (решает Rust по точке экрана).
+  // уходит в новое окно или в полосу другого окна Silqo (решает Rust по точке экрана).
   const TEAR = 40;
   function tornOut(ev, vertical) {
     if (ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight) return true;
@@ -2703,7 +2703,7 @@
       tm.openGroup(+m.id, r.left, r.bottom + 4, true);
     },
   };
-  window.axiom = Object.freeze({
+  window.silqo = Object.freeze({
     recv(msg) {
       try { handlers[msg?.type]?.(msg); } catch (err) { console.error(err); }
     },

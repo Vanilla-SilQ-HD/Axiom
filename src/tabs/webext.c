@@ -3,12 +3,12 @@
  * заблокированной рекламы.
  *
  * Заголовки и сами запросы WebKitGTK даёт трогать только внутри веб-процесса —
- * в сигнале WebKitWebPage::send-request. build.rs собирает этот файл в .so, Axiom
+ * в сигнале WebKitWebPage::send-request. build.rs собирает этот файл в .so, Silqo
  * носит его в себе и кладёт в профиль перед первой вкладкой (src/tabs/identity.rs).
  *
- * Выбор приходит от Axiom: при запуске процесса — в данных инициализации
+ * Выбор приходит от Silqo: при запуске процесса — в данных инициализации
  * "(usat)" (режим, свой адрес, id страниц вкладок), дальше — сообщениями всем
- * процессам: "axiom-referer" "(us)" и "axiom-tab" "(t)" (id страницы новой вкладки).
+ * процессам: "silqo-referer" "(us)" и "silqo-tab" "(t)" (id страницы новой вкладки).
  * Страницы интерфейса и панели ИИ живут в тех же процессах — их Referer не трогаем,
  * а запрет на локальную сеть действует для всех страниц.
  */
@@ -196,7 +196,7 @@ static gboolean crosses_into_local(const gchar *page, const gchar *target)
     return to != UNKNOWN && to < from;
 }
 
-#ifndef AXIOM_WEBEXT_TEST
+#ifndef SILQO_WEBEXT_TEST
 
 /* Перенаправление загрузки самой вкладки: она уходит со страницы, которую
  * показывает (адрес вкладки WebKit уже сменил на новый, а открыт ещё старый). */
@@ -223,7 +223,7 @@ static gboolean blocked(WebKitWebPage *page, WebKitURIRequest *request,
     /* В журнал — первые случаи: перебор портов дал бы тысячи строк. */
     if (told < 20) {
         told++;
-        g_message("Axiom: запрос к локальной сети запрещён: %s (со страницы %s)", target,
+        g_message("Silqo: запрос к локальной сети запрещён: %s (со страницы %s)", target,
                   page_uri);
     }
     return TRUE;
@@ -234,9 +234,9 @@ static gboolean on_send_request(WebKitWebPage *page, WebKitURIRequest *request,
 {
     (void)data;
     /* Локальная сеть — для любой страницы, а не только для вкладок из списка:
-     * вкладка попадает в него сообщением от Axiom, а страница могла начать грузиться
+     * вкладка попадает в него сообщением от Silqo, а страница могла начать грузиться
      * раньше, и её первые запросы ушли бы без проверки. Так же и панель ИИ: в списке
-     * её нет никогда. Интерфейс (`axiom://`) правило и так не трогает. TRUE — запрос
+     * её нет никогда. Интерфейс (`silqo://`) правило и так не трогает. TRUE — запрос
      * не уходит. */
     if (blocked(page, request, redirect))
         return TRUE;
@@ -263,9 +263,9 @@ static gboolean on_send_request(WebKitWebPage *page, WebKitURIRequest *request,
 
 /* ---------- блокировка рекламы: счётчик ----------
  *
- * Рекламу блокирует сам WebKit по правилам Axiom (src/adblock/linux.rs) и о каждой
+ * Рекламу блокирует сам WebKit по правилам Silqo (src/adblock/linux.rs) и о каждой
  * заблокированной загрузке пишет в консоль страницы. По этим строкам вкладка
- * узнаёт, сколько заблокировано: ей уходит сообщение "axiom-adblock". Сигнал
+ * узнаёт, сколько заблокировано: ей уходит сообщение "silqo-adblock". Сигнал
  * консоли в WebKitGTK 2.40 объявлен устаревшим, но в API 4.1 он есть и работает. */
 
 #define BLOCKED_PREFIX "Content blocker prevented frame displaying "
@@ -280,7 +280,7 @@ static void on_console(WebKitWebPage *page, WebKitConsoleMessage *message, gpoin
     guint64 id = webkit_web_page_get_id(page);
     if (!g_hash_table_contains(tabs, &id))
         return;
-    webkit_web_page_send_message_to_view(page, webkit_user_message_new("axiom-adblock", NULL), NULL,
+    webkit_web_page_send_message_to_view(page, webkit_user_message_new("silqo-adblock", NULL), NULL,
                                          NULL, NULL);
 }
 G_GNUC_END_IGNORE_DEPRECATIONS
@@ -302,14 +302,14 @@ static gboolean on_message(WebKitWebExtension *extension, WebKitUserMessage *mes
     GVariant *params = webkit_user_message_get_parameters(message);
     if (!params)
         return FALSE;
-    if (!g_strcmp0(name, "axiom-referer") && g_variant_is_of_type(params, G_VARIANT_TYPE("(us)"))) {
+    if (!g_strcmp0(name, "silqo-referer") && g_variant_is_of_type(params, G_VARIANT_TYPE("(us)"))) {
         guint32 next;
         const gchar *value;
         g_variant_get(params, "(u&s)", &next, &value);
         set_referer(next, value);
         return TRUE;
     }
-    if (!g_strcmp0(name, "axiom-tab") && g_variant_is_of_type(params, G_VARIANT_TYPE("(t)"))) {
+    if (!g_strcmp0(name, "silqo-tab") && g_variant_is_of_type(params, G_VARIANT_TYPE("(t)"))) {
         guint64 id;
         g_variant_get(params, "(t)", &id);
         add_tab(id);
@@ -338,7 +338,7 @@ G_MODULE_EXPORT void webkit_web_extension_initialize_with_user_data(WebKitWebExt
     g_signal_connect(extension, "user-message-received", G_CALLBACK(on_message), NULL);
 }
 
-#else /* AXIOM_WEBEXT_TEST: проверка правил локальной сети без WebKit (CI, Linux). */
+#else /* SILQO_WEBEXT_TEST: проверка правил локальной сети без WebKit (CI, Linux). */
 
 #include <stdio.h>
 
@@ -384,7 +384,7 @@ int main(void)
         {"http://localhost:3000/", "http://192.168.0.1/", FALSE},
         {"http://127.0.0.1:18905/", "http://127.0.0.1:18906/", FALSE},
         /* Не сайт — не трогаем: интерфейс, файлы, пустая вкладка, кривой адрес. */
-        {"axiom://localhost/", "http://192.168.0.1/favicon.ico", FALSE},
+        {"silqo://localhost/", "http://192.168.0.1/favicon.ico", FALSE},
         {"file:///home/u/a.html", "http://127.0.0.1/", FALSE},
         {"about:blank", "http://127.0.0.1/", FALSE},
         {NULL, "http://127.0.0.1/", FALSE},

@@ -23,9 +23,9 @@ use wry::WebView;
 pub const HIDE: &str = r"(() => {
   if (window !== window.top) return;
   const put = () => {
-    if (document.getElementById('axiom-ai-header')) return;
+    if (document.getElementById('silqo-ai-header')) return;
     const style = document.createElement('style');
-    style.id = 'axiom-ai-header';
+    style.id = 'silqo-ai-header';
     style.textContent = '#cnt > div:has(#gb) { display: none !important; }';
     (document.head || document.documentElement).appendChild(style);
   };
@@ -36,7 +36,7 @@ pub const HIDE: &str = r"(() => {
 })();";
 
 /// Открытой странице: вернуть шапку.
-pub const SHOW: &str = "document.getElementById('axiom-ai-header')?.remove();";
+pub const SHOW: &str = "document.getElementById('silqo-ai-header')?.remove();";
 
 /// Наш скрипт новых страниц в webview панели.
 pub struct Script(platform::Handle);
@@ -165,7 +165,7 @@ mod tests {
         assert!(HIDE.contains("#cnt > div:has(#gb) { display: none !important; }"));
         // Только главный фрейм и один стиль на страницу, сколько ни вызывай.
         assert!(HIDE.contains("window !== window.top"));
-        assert!(HIDE.contains("getElementById('axiom-ai-header')"));
-        assert!(SHOW.contains("getElementById('axiom-ai-header')"));
+        assert!(HIDE.contains("getElementById('silqo-ai-header')"));
+        assert!(SHOW.contains("getElementById('silqo-ai-header')"));
     }
 }

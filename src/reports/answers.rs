@@ -135,10 +135,10 @@ pub fn listen(root: &Path, events: EventLoopProxy<UserEvent>) {
     }
 }
 
-/// Как часто спрашивать. Debug-сборка: `AXIOM_ANSWERS_EVERY=<секунды>` для проверки.
+/// Как часто спрашивать. Debug-сборка: `SILQO_ANSWERS_EVERY=<секунды>` для проверки.
 fn every() -> Duration {
     #[cfg(debug_assertions)]
-    if let Some(secs) = std::env::var("AXIOM_ANSWERS_EVERY")
+    if let Some(secs) = std::env::var("SILQO_ANSWERS_EVERY")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
         .filter(|&s| s > 0)
@@ -199,8 +199,8 @@ fn short(token: &str) -> &str {
 /// Спросить сервер об ответах на свежие сообщения и сохранить новые. Журнал помнит
 /// запуски Silqo, который ещё не давал ключа, — заодно узнать, нет ли ответа на старое.
 fn check() {
-    // Тестовые запуски release-сборки (`AXIOM_NO_STATS=1`) на сервер не ходят.
-    if std::env::var_os("AXIOM_NO_STATS").is_some_and(|v| !v.is_empty() && v != "0") {
+    // Тестовые запуски release-сборки (`SILQO_NO_STATS=1`) на сервер не ходят.
+    if std::env::var_os("SILQO_NO_STATS").is_some_and(|v| !v.is_empty() && v != "0") {
         return;
     }
     let Some(root) = ROOT.get() else { return };

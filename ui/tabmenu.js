@@ -15,8 +15,8 @@
 const volIcon = (v) => (v <= 0 ? 'vol0' : v < 100 ? 'vol1' : 'vol');
 // Шаг колеса и стрелок — 5 %, с привязкой к кратным 5: 37 → 40 или 35.
 const volStep = (v, up) => (up ? Math.min(100, Math.floor(v / 5) * 5 + 5) : Math.max(0, Math.ceil(v / 5) * 5 - 5));
-// Служебная вкладка (axiom://newtab, axiom://settings): громкость ей Rust не меняет.
-const isInternal = (t) => String(t.url).startsWith('axiom://');
+// Служебная вкладка (silqo://newtab, silqo://settings): громкость ей Rust не меняет.
+const isInternal = (t) => String(t.url).startsWith('silqo://');
 // Значки пространств на выбор (в Rust — любой короткий, см. tabs::space_icon).
 const SPACE_ICONS = ['🏠', '💼', '📚', '🎓', '🎮', '🎵', '🎬', '🛒', '✈️', '💡', '🧪', '🎨', '📰', '💬', '❤️', '⭐', '🔥', '🌙', '☕', '🐱', '🌿', '⚽', '💻', '📷'];
 // Цвета групп — те же, что в Rust (tabs::GROUP_COLORS); как они выглядят, задаёт styles.css.

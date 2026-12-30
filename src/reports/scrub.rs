@@ -505,7 +505,7 @@ mod tests {
         assert_eq!(scrub("blob:https://a.example/123-456"), "<url>");
         assert_eq!(scrub("javascript:alert(document.cookie)"), "<url>");
         assert_eq!(scrub("mailto:someone@example.com"), "<url>");
-        assert_eq!(scrub("axiom://settings"), "<url>");
+        assert_eq!(scrub("silqo://settings"), "<url>");
         // Не адреса: двоеточие в обычном тексте, время и «metadata:».
         assert_eq!(scrub("Файл: готов"), "Файл: готов");
         assert_eq!(scrub("metadata: ok, data: 5"), "metadata: ok, data: 5");

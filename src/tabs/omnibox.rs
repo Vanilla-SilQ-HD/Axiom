@@ -13,7 +13,7 @@ use super::TabId;
 use crate::ipc::MAX_INPUT;
 
 /// Внутренний адрес новой вкладки. Такая вкладка не создаёт webview вообще.
-pub const NEWTAB: &str = "axiom://newtab";
+pub const NEWTAB: &str = "silqo://newtab";
 /// Самый длинный свой адрес поиска.
 pub const MAX_TEMPLATE: usize = 1024;
 const AI_BASE: &str = "https://www.google.com/search";
@@ -198,7 +198,7 @@ pub fn search_query(url: &str, custom: &str) -> Option<String> {
 }
 
 /// Метка на месте `%s`, чтобы найти запрос в адресе по шаблону.
-const MARK: &str = "axiomquerymark";
+const MARK: &str = "silqoquerymark";
 
 fn custom_query(u: &Url, template: &str) -> Option<String> {
     if !valid_template(template) {
@@ -229,12 +229,33 @@ fn custom_query(u: &Url, template: &str) -> Option<String> {
     clean(&decoded)
 }
 
+/// Только известные служебные страницы. Старое имя нужно сессиям Preview 7.
+pub fn internal_address(input: &str) -> Option<&'static str> {
+    let (scheme, page) = input.trim().split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("silqo") && !scheme.eq_ignore_ascii_case("axiom") {
+        return None;
+    }
+    let page = page.strip_suffix('/').unwrap_or(page);
+    [
+        NEWTAB,
+        super::SETTINGS,
+        super::HISTORY,
+        super::TASKS,
+        super::DOWNLOADS,
+    ]
+    .into_iter()
+    .find(|url| {
+        url.strip_prefix("silqo://")
+            .is_some_and(|name| name.eq_ignore_ascii_case(page))
+    })
+}
+
 pub fn resolve(input: &str) -> Option<Target> {
     let s = input.trim();
     if s.is_empty() || s.len() > MAX_INPUT {
         return None;
     }
-    if s == NEWTAB {
+    if internal_address(s) == Some(NEWTAB) {
         return Some(Target::Url(NEWTAB.into()));
     }
     if let Ok(u) = Url::parse(s) {
@@ -298,16 +319,21 @@ fn scheme(url: &str) -> String {
     url.split(':').next().unwrap_or("").to_ascii_lowercase()
 }
 
-/// Набранный адрес страницы истории: `axiom://history`, а по привычке и
+/// Набранный адрес страницы истории: `silqo://history`, а по привычке и
 /// `chrome://history`, `edge://history` (с `/…`, `?…` или `#…` после).
 pub fn is_history_address(input: &str) -> bool {
     let s = input.trim().to_ascii_lowercase();
-    ["axiom://history", "chrome://history", "edge://history"]
-        .iter()
-        .any(|prefix| {
-            s.strip_prefix(prefix)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
-        })
+    [
+        super::HISTORY,
+        "axiom://history",
+        "chrome://history",
+        "edge://history",
+    ]
+    .iter()
+    .any(|prefix| {
+        s.strip_prefix(prefix)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+    })
 }
 
 /// Адрес страницы, а не ссылка на приложение: такие схемы браузер открывает сам.
@@ -429,8 +455,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_known_internal_addresses_have_aliases() {
+        assert_eq!(
+            internal_address(" SILQO://SETTINGS/ "),
+            Some(crate::tabs::SETTINGS)
+        );
+        assert_eq!(internal_address("axiom://tasks"), Some(crate::tabs::TASKS));
+        for url in [
+            "silqo://localhost/",
+            "https://settings",
+            "silqo://settings.evil",
+            "axiom://tasks/extra",
+        ] {
+            assert_eq!(internal_address(url), None);
+        }
+    }
+
+    #[test]
     fn recognizes_typed_history_addresses() {
         for input in [
+            "silqo://history",
             "axiom://history",
             " chrome://history/ ",
             "CHROME://HISTORY",
@@ -444,7 +488,7 @@ mod tests {
             "chrome://settings",
             "history",
             "https://history/",
-            "axiom://newtab",
+            "silqo://newtab",
         ] {
             assert!(!is_history_address(input), "{input}");
         }
@@ -466,7 +510,7 @@ mod tests {
             "https://a.ru/p?x=1",
             "https://a.ru/p?x=2#top"
         ));
-        assert!(!same_document("axiom://newtab", "https://a.ru/#top"));
+        assert!(!same_document("silqo://newtab", "https://a.ru/#top"));
         assert!(!same_document("data:text/html,x", "data:text/html,x#y"));
     }
 
@@ -492,6 +536,7 @@ mod tests {
             url("https://github.com/tauri-apps/wry")
         );
         assert_eq!(resolve(NEWTAB), url(NEWTAB));
+        assert_eq!(resolve("axiom://newtab"), url(NEWTAB));
     }
 
     #[test]

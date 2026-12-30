@@ -56,7 +56,7 @@ function createNewtab(ax) {
   // ---------- плитки ----------
   // Есть ли у сайта значок: запоминаем, чтобы при следующем открытии
   // не мелькала буква, пока значок грузится из кэша.
-  const ICONS_KEY = 'axiom.newtab.icons';
+  const ICONS_KEY = 'silqo.newtab.icons';
   let known = {};
   try { known = JSON.parse(localStorage.getItem(ICONS_KEY) || '{}') || {}; } catch { known = {}; }
   function remember(origin, ok) {

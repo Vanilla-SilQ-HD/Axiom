@@ -111,7 +111,7 @@ mod imp {
         OURS.store(seq, Ordering::SeqCst);
         if seq != 0 {
             let _ = std::thread::Builder::new()
-                .name("axiom-clipboard".into())
+                .name("silqo-clipboard".into())
                 .spawn(move || {
                     std::thread::sleep(super::CLEAR_AFTER);
                     clear_if_ours(seq);

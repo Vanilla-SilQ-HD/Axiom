@@ -135,7 +135,7 @@ impl super::App {
         self.extensions_busy = true;
         self.send(&ToUi::ExtensionInstallState { busy: true });
         if let Err(error) = std::thread::Builder::new()
-            .name("axiom-chrome-web-store".into())
+            .name("silqo-chrome-web-store".into())
             .spawn(move || {
                 let result = store::prepare(&root, id, chromium);
                 let _ = events.send_event(UserEvent::Extensions(Event::StorePrepared(result)));
@@ -164,7 +164,7 @@ impl super::App {
         self.extensions_busy = true;
         self.send(&ToUi::ExtensionInstallState { busy: true });
         if let Err(error) = std::thread::Builder::new()
-            .name("axiom-firefox-addons".into())
+            .name("silqo-firefox-addons".into())
             .spawn(move || {
                 let result = firefox::prepare(&root, slug);
                 let _ = events.send_event(UserEvent::Extensions(Event::StorePrepared(result)));

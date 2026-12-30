@@ -704,7 +704,7 @@ function createIsland(ax) {
     // него, а остров раздаётся из обычной чёлки.
     const base = z && z.mode === 'bar' && (m.video || m.wide) ? zone(false) : z;
     sendDock(want && !collapsed ? z : null, (base && base.iw) || W);
-    // Только для разработки (debug-сборка, `AXIOM_UI_HASH=peek`): видео из чёлки без мыши.
+    // Только для разработки (debug-сборка, `SILQO_UI_HASH=peek`): видео из чёлки без мыши.
     if (location.hash === '#peek' && !testPeeked && want && !collapsed && m.tab && isVideo(m.tab.id)) {
       testPeeked = true;
       setTimeout(peek, 1500);

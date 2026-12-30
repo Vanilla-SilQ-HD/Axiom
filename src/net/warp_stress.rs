@@ -1,6 +1,6 @@
 //! Проверки с настоящими архивами, ciadpi и usque. Включаются переменными:
-//! `AXIOM_TEST_DL` — папка со скачанными `usque.zip`, `byedpi.tgz`, `usque`, `ciadpi-x86_64`;
-//! `AXIOM_TEST_NET=1` — ходить в сеть (GitHub, Cloudflare).
+//! `SILQO_TEST_DL` — папка со скачанными `usque.zip`, `byedpi.tgz`, `usque`, `ciadpi-x86_64`;
+//! `SILQO_TEST_NET=1` — ходить в сеть (GitHub, Cloudflare).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -14,11 +14,11 @@ use std::{net::Ipv4Addr, path::PathBuf, process::Command, time::Duration};
 use super::*;
 
 fn dl() -> Option<PathBuf> {
-    std::env::var_os("AXIOM_TEST_DL").map(PathBuf::from)
+    std::env::var_os("SILQO_TEST_DL").map(PathBuf::from)
 }
 
 fn net() -> bool {
-    std::env::var("AXIOM_TEST_NET").is_ok()
+    std::env::var("SILQO_TEST_NET").is_ok()
 }
 
 fn tmp(name: &str) -> PathBuf {
@@ -198,7 +198,7 @@ fn fetch_routes_and_checksum() {
 /// Полная установка в пустой профиль: ciadpi, usque, регистрация WARP.
 #[test]
 fn full_install_into_empty_profile() {
-    if !net() || std::env::var("AXIOM_TEST_REGISTER").is_err() {
+    if !net() || std::env::var("SILQO_TEST_REGISTER").is_err() {
         return;
     }
     let root = tmp("install");
@@ -215,7 +215,7 @@ fn full_install_into_empty_profile() {
     );
     assert!(ciadpi(&root).is_some(), "ciadpi не поставлен");
     assert!(exe(&root).is_file(), "usque не поставлен");
-    if let Some(keep) = std::env::var_os("AXIOM_TEST_KEEP") {
+    if let Some(keep) = std::env::var_os("SILQO_TEST_KEEP") {
         let _ = fs::remove_dir_all(&keep);
         let _ = Command::new("cp").arg("-a").arg(&root).arg(&keep).status();
     }
@@ -234,12 +234,12 @@ fn full_install_into_empty_profile() {
 /// супервизор перебирает пути, не крутится вхолостую и всё убирает при выключении.
 #[test]
 fn sidecar_under_hostile_network() {
-    let Some(keep) = std::env::var_os("AXIOM_TEST_PROFILE") else {
+    let Some(keep) = std::env::var_os("SILQO_TEST_PROFILE") else {
         return;
     };
     let root = PathBuf::from(keep);
     assert!(installed(&root));
-    let secs: u64 = std::env::var("AXIOM_TEST_SECS")
+    let secs: u64 = std::env::var("SILQO_TEST_SECS")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(60);
@@ -396,10 +396,10 @@ fn swapped_file_is_named_as_such() {
 }
 
 /// Поиск пути к API: все пути проверяются разом и быстро, отмена срабатывает сразу,
-/// ciadpi и curl неответивших путей убираются. `AXIOM_TEST_CIADPI` — путь к ciadpi.
+/// ciadpi и curl неответивших путей убираются. `SILQO_TEST_CIADPI` — путь к ciadpi.
 #[test]
 fn search_checks_all_paths_at_once_and_cancels() {
-    let Some(ci) = std::env::var_os("AXIOM_TEST_CIADPI") else {
+    let Some(ci) = std::env::var_os("SILQO_TEST_CIADPI") else {
         return;
     };
     let root = tmp("search");
@@ -452,7 +452,7 @@ fn install_cancels_quickly() {
 }
 
 /// Настоящий endpoint WARP отвечает на проверочный ClientHello хотя бы с одним из
-/// имён (`AXIOM_TEST_NET=1`). Строки «имя …: …» в выводе — что глушит эта сеть.
+/// имён (`SILQO_TEST_NET=1`). Строки «имя …: …» в выводе — что глушит эта сеть.
 #[test]
 fn real_endpoint_answers_name_check() {
     if !net() {

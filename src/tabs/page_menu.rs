@@ -237,7 +237,7 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
                 let entry = match insert {
                     Insert::Separator => ContextMenuItem::new_separator(),
                     Insert::Item => {
-                        let action = gio::SimpleAction::new("axiom-page-menu", None);
+                        let action = gio::SimpleAction::new("silqo-page-menu", None);
                         let events = events.clone();
                         action.connect_activate(move |_, _| {
                             let _ = events.send_event(UserEvent::PageMenu(tab, item));

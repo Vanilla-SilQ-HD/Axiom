@@ -1,5 +1,5 @@
 'use strict';
-// Диспетчер задач — вкладка axiom://tasks (Shift+Esc). Своего webview у неё нет:
+// Диспетчер задач — вкладка silqo://tasks (Shift+Esc). Своего webview у неё нет:
 // пока она активна, app.js показывает эту страницу в области контента (как историю).
 // Раз в секунду просим у Rust замер: сколько оперативной памяти и процессора
 // занимает каждая вкладка и сам браузер (src/taskman). Память — частный рабочий
@@ -25,7 +25,7 @@ function tkCpu(p) {
   return `${v < 10 ? tkNum(v, 1) : tkNum(Math.round(v), 0)} %`;
 }
 const tkHost = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
-const tkInternal = (t) => String(t?.url || '').startsWith('axiom://');
+const tkInternal = (t) => String(t?.url || '').startsWith('silqo://');
 
 function createTasks(ax) {
   const $ = (s, r = document) => r.querySelector(s);

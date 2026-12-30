@@ -2,7 +2,7 @@
 // и сам вызывает: start — начать, take — отдать порцию текста, apply — вставить
 // перевод, revert — вернуть оригинал. Сама страница ничего не запрашивает.
 (() => {
-  if (window.__axiomTr) return;
+  if (window.__silqoTr) return;
   // Код, поля ввода, редактируемое и помеченное «не переводить» не трогаем.
   const SKIP = 'script,style,noscript,template,code,pre,kbd,samp,var,textarea,input,svg,math,iframe,object,canvas,'
     + '[translate="no"],.notranslate,[contenteditable]:not([contenteditable="false"])';
@@ -282,7 +282,7 @@
     doneAttr = new WeakMap();
   }
 
-  Object.defineProperty(window, '__axiomTr', {
+  Object.defineProperty(window, '__silqoTr', {
     value: Object.freeze({ start, take, apply, revert, active: () => on }),
   });
 })();

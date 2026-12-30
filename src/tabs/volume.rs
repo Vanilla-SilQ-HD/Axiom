@@ -18,7 +18,7 @@
 //!
 //! Браузер задаёт множитель через [`apply`] (`script::run`, без жеста пользователя)
 //! в главном фрейме; тот пересылает его своим фреймам `postMessage` с меткой
-//! `__axiomVolume`, фреймы — своим. Новый фрейм сам спрашивает множитель у родителя.
+//! `__silqoVolume`, фреймы — своим. Новый фрейм сам спрашивает множитель у родителя.
 //! Фрейм принимает множитель только от родителя, поэтому страница своим сообщением
 //! может поменять громкость только себе и своим фреймам. Сообщения с меткой страницы
 //! не видят, а ошибки скрипта не выходят наружу и не пишутся в консоль.
@@ -32,7 +32,7 @@ pub const FULL: u8 = 100;
 /// Скрипт в каждом фрейме вкладки (см. описание модуля).
 pub const SCRIPT: &str = r#"(() => {
   const W = window;
-  const TAG = '__axiomVolume';
+  const TAG = '__silqoVolume';
   const call = Reflect.apply;
   const desc = Object.getOwnPropertyDescriptor;
   const quiet = (f) => { try { return f(); } catch {} };
@@ -317,7 +317,7 @@ pub const SUPPORTED: bool = !cfg!(target_os = "linux");
 
 pub fn apply(volume: u8) -> String {
     let k = f64::from(page_volume(volume)) / f64::from(FULL);
-    format!("typeof window.__axiomVolume === 'function' && window.__axiomVolume({k})")
+    format!("typeof window.__silqoVolume === 'function' && window.__silqoVolume({k})")
 }
 
 #[cfg(test)]
@@ -328,13 +328,13 @@ mod tests {
     fn apply_passes_a_fraction() {
         assert_eq!(
             apply(40),
-            "typeof window.__axiomVolume === 'function' && window.__axiomVolume(0.4)"
+            "typeof window.__silqoVolume === 'function' && window.__silqoVolume(0.4)"
         );
-        assert!(apply(100).ends_with("window.__axiomVolume(1)"));
-        assert!(apply(5).ends_with("window.__axiomVolume(0.05)"));
-        assert!(apply(1).ends_with("window.__axiomVolume(0.01)"));
+        assert!(apply(100).ends_with("window.__silqoVolume(1)"));
+        assert!(apply(5).ends_with("window.__silqoVolume(0.05)"));
+        assert!(apply(1).ends_with("window.__silqoVolume(0.01)"));
         // Больше 100 % не бывает.
-        assert!(apply(250).ends_with("window.__axiomVolume(1)"));
+        assert!(apply(250).ends_with("window.__silqoVolume(1)"));
         assert_eq!(clamp(101), FULL);
         assert_eq!(clamp(35), 35);
     }
@@ -343,10 +343,10 @@ mod tests {
     fn zero_volume() {
         if ZERO_IS_MUTE {
             // Звук движка выключен, страница звучит на 1 % — WebView2 видит, что она играет.
-            assert!(apply(0).ends_with("window.__axiomVolume(0.01)"));
+            assert!(apply(0).ends_with("window.__silqoVolume(0.01)"));
             assert!(engine_muted(false, 0));
         } else {
-            assert!(apply(0).ends_with("window.__axiomVolume(0)"));
+            assert!(apply(0).ends_with("window.__silqoVolume(0)"));
             assert!(!engine_muted(false, 0));
         }
         assert_eq!(page_volume(7), 7);
@@ -358,9 +358,9 @@ mod tests {
     #[test]
     fn script_answers_apply() {
         // Браузер зовёт ту же функцию, что ставит скрипт, и её метка — та же, что в сообщениях.
-        assert!(SCRIPT.contains("const TAG = '__axiomVolume';"));
+        assert!(SCRIPT.contains("const TAG = '__silqoVolume';"));
         assert!(SCRIPT.contains("Object.defineProperty(W, TAG,"));
-        assert!(apply(50).contains("window.__axiomVolume("));
+        assert!(apply(50).contains("window.__silqoVolume("));
         // Ничего не пишет в консоль.
         assert!(!SCRIPT.contains("console."));
     }

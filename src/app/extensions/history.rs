@@ -2,7 +2,7 @@
 //!
 //! `chrome.history` у WebView2 свой — по истории движка: в ней нет перенесённого из
 //! других браузеров, а удалённое через него остаётся в истории Axiom
-//! (`storage::history`: подсказки адресной строки, плитки и `axiom://history`).
+//! (`storage::history`: подсказки адресной строки, плитки и `silqo://history`).
 //! Страницам расширения, объявившего разрешение `history`, скрипт `history_shim.js`
 //! подменяет `chrome.history`: вызовы приходят сюда через `chrome.webview.postMessage`,
 //! ответы и события (`onVisited`, `onVisitRemoved`) уходят обратно через
@@ -36,7 +36,7 @@ use crate::{
 pub(crate) const SHIM: &str = include_str!("history_shim.js");
 
 /// Метка сообщений моста: остальные сообщения страницы не наши.
-const TAG: &str = "axiomHistory";
+const TAG: &str = "silqoHistory";
 /// Вызов `chrome.history` короче: адрес и пара чисел.
 const MAX_MESSAGE: usize = 64 * 1024;
 /// Сколько вызовов ждёт списка расширений (первые секунды после запуска).
@@ -98,7 +98,7 @@ struct Range {
 
 #[derive(Deserialize)]
 struct Message {
-    #[serde(rename = "axiomHistory")]
+    #[serde(rename = "silqoHistory")]
     tag: u8,
     id: u64,
     method: String,
@@ -441,7 +441,7 @@ mod tests {
 
     #[test]
     fn accepts_calls_only_from_extension_pages() {
-        let body = r#"{"axiomHistory":1,"id":7,"method":"search","args":{"text":"wry","startTime":0,"maxResults":0}}"#;
+        let body = r#"{"silqoHistory":1,"id":7,"method":"search","args":{"text":"wry","startTime":0,"maxResults":0}}"#;
         let Some(call) = parse(&page(), body, Target::Tab(3)) else {
             panic!("вызов со страницы расширения не принят");
         };
@@ -470,13 +470,13 @@ mod tests {
         assert!(
             parse(
                 &page(),
-                r#"{"axiomHistory":2,"id":1,"method":"deleteAll"}"#,
+                r#"{"silqoHistory":2,"id":1,"method":"deleteAll"}"#,
                 Target::Tab(3)
             )
             .is_none()
         );
         let huge = format!(
-            r#"{{"axiomHistory":1,"id":1,"method":"deleteUrl","args":{{"url":"https://a/{}"}}}}"#,
+            r#"{{"silqoHistory":1,"id":1,"method":"deleteUrl","args":{{"url":"https://a/{}"}}}}"#,
             "a".repeat(MAX_MESSAGE)
         );
         assert!(parse(&page(), &huge, Target::Tab(3)).is_none());
@@ -486,12 +486,12 @@ mod tests {
     fn reads_every_method_and_rejects_bad_arguments() {
         let method = |body: &str| parse(&page(), body, Target::Popup(1)).map(|call| call.method);
         assert_eq!(
-            method(r#"{"axiomHistory":1,"id":1,"method":"deleteAll"}"#),
+            method(r#"{"silqoHistory":1,"id":1,"method":"deleteAll"}"#),
             Some(Method::DeleteAll)
         );
         assert_eq!(
             method(
-                r#"{"axiomHistory":1,"id":1,"method":"deleteRange","args":{"startTime":1000,"endTime":2000.5}}"#
+                r#"{"silqoHistory":1,"id":1,"method":"deleteRange","args":{"startTime":1000,"endTime":2000.5}}"#
             ),
             Some(Method::DeleteRange(Range {
                 start_time: 1000.0,
@@ -500,7 +500,7 @@ mod tests {
         );
         assert_eq!(
             method(
-                r#"{"axiomHistory":1,"id":1,"method":"addUrl","args":{"url":"https://a.example/","title":"A"}}"#
+                r#"{"silqoHistory":1,"id":1,"method":"addUrl","args":{"url":"https://a.example/","title":"A"}}"#
             ),
             Some(Method::AddUrl(Details {
                 url: "https://a.example/".into(),
@@ -508,10 +508,10 @@ mod tests {
             }))
         );
         for body in [
-            r#"{"axiomHistory":1,"id":1,"method":"deleteUrl"}"#,
-            r#"{"axiomHistory":1,"id":1,"method":"search","args":{"text":5}}"#,
-            r#"{"axiomHistory":1,"id":1,"method":"deleteRange","args":{"startTime":1}}"#,
-            r#"{"axiomHistory":1,"id":1,"method":"eval","args":{}}"#,
+            r#"{"silqoHistory":1,"id":1,"method":"deleteUrl"}"#,
+            r#"{"silqoHistory":1,"id":1,"method":"search","args":{"text":5}}"#,
+            r#"{"silqoHistory":1,"id":1,"method":"deleteRange","args":{"startTime":1}}"#,
+            r#"{"silqoHistory":1,"id":1,"method":"eval","args":{}}"#,
         ] {
             assert_eq!(method(body), Some(Method::Invalid), "{body}");
         }

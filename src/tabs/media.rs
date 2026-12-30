@@ -5,7 +5,7 @@
 //! обработчики кнопок мультимедиа, которые ставит страница
 //! (`navigator.mediaSession.setActionHandler`): по ним работают «дальше» и «назад»,
 //! как у кнопок на клавиатуре. Сам `setActionHandler` остаётся настоящим и вызывается
-//! как есть. Браузер спрашивает страницу через `window.__axiomMedia` без жеста
+//! как есть. Браузер спрашивает страницу через `window.__silqoMedia` без жеста
 //! пользователя ([`QUERY`], [`action`]); страница видит эту функцию, но через неё
 //! может только нажать свои же кнопки.
 //!
@@ -82,7 +82,7 @@ pub const SCRIPT: &str = r#"(() => {
     return true;
   };
   // ---------- видео в островке: поверх всего на чёрном, в заданном месте ----------
-  const MARK = 'data-axiom-mini';
+  const MARK = 'data-silqo-mini';
   const hasPopover = typeof W.HTMLElement.prototype.showPopover === 'function';
   let sheet = null;
   let place = ''; // где видео: правила из последнего mini()
@@ -319,7 +319,7 @@ pub const SCRIPT: &str = r#"(() => {
     });
     return false;
   }
-  Object.defineProperty(W, '__axiomMedia', { value: (a, ...args) => quiet(() => (a ? act(String(a), args) : info())) ?? null });
+  Object.defineProperty(W, '__silqoMedia', { value: (a, ...args) => quiet(() => (a ? act(String(a), args) : info())) ?? null });
 })();"#;
 
 /// Скрипт для вкладок: на всех платформах (на Linux тоже: что играет, кнопки и видео
@@ -328,7 +328,7 @@ pub const PAGE_SCRIPT: &str = SCRIPT;
 
 /// Спросить страницу, что играет (ответ — [`Info::parse`]).
 pub const QUERY: &str =
-    "typeof window.__axiomMedia === 'function' ? window.__axiomMedia('') : null";
+    "typeof window.__silqoMedia === 'function' ? window.__silqoMedia('') : null";
 
 /// Кнопка островка.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -367,7 +367,7 @@ impl Action {
 /// Скрипт кнопки.
 pub fn action(a: Action) -> String {
     format!(
-        "typeof window.__axiomMedia === 'function' && window.__axiomMedia('{}')",
+        "typeof window.__silqoMedia === 'function' && window.__silqoMedia('{}')",
         a.name()
     )
 }
@@ -377,7 +377,7 @@ pub fn action(a: Action) -> String {
 pub fn mini_fade(on: bool, ms: f64, curve: Bezier) -> String {
     let Bezier(x1, y1, x2, y2) = curve;
     format!(
-        "typeof window.__axiomMedia === 'function' && window.__axiomMedia('{}', {}, '{},{},{},{}')",
+        "typeof window.__silqoMedia === 'function' && window.__silqoMedia('{}', {}, '{},{},{},{}')",
         if on { "miniin" } else { "miniout" },
         ms.max(0.0).round(),
         x1,
@@ -390,14 +390,14 @@ pub fn mini_fade(on: bool, ms: f64, curve: Bezier) -> String {
 /// Проверить через два кадра, что видео в верхнем слое. Нет кадров 500 мс — `false`.
 /// Для [`crate::tabs::script::ask_after`].
 pub const MINI_PAINTED: &str =
-    "typeof window.__axiomMedia === 'function' ? window.__axiomMedia('painted') : false";
+    "typeof window.__silqoMedia === 'function' ? window.__silqoMedia('painted') : false";
 
 /// Вывести видео поверх страницы в прямоугольник `x, y, w, h` (логические px окна от
 /// верха вкладки; `scale` — масштаб экрана, свой масштаб страницы она учтёт сама).
 /// Ответ — `true`, если видео в верхнем слое. Повторный вызов только двигает его.
 pub fn mini_script(x: f64, y: f64, w: f64, h: f64, scale: f64) -> String {
     format!(
-        "typeof window.__axiomMedia === 'function' && window.__axiomMedia('mini', {}, {}, {}, {}, {})",
+        "typeof window.__silqoMedia === 'function' && window.__silqoMedia('mini', {}, {}, {}, {}, {})",
         x.round(),
         y.round(),
         w.round(),
@@ -502,11 +502,11 @@ mod tests {
     fn actions() {
         assert_eq!(
             action(Action::Next),
-            "typeof window.__axiomMedia === 'function' && window.__axiomMedia('next')"
+            "typeof window.__silqoMedia === 'function' && window.__silqoMedia('next')"
         );
         assert_eq!(
             action(Action::Peek),
-            "typeof window.__axiomMedia === 'function' && window.__axiomMedia('size')"
+            "typeof window.__silqoMedia === 'function' && window.__silqoMedia('size')"
         );
         assert_eq!(
             serde_json::from_str::<Action>(r#""unpeek""#).ok(),
@@ -514,12 +514,12 @@ mod tests {
         );
         assert_eq!(
             mini_script(8.4, 30.0, 384.0, 216.6, 1.25),
-            "typeof window.__axiomMedia === 'function' && window.__axiomMedia('mini', 8, 30, 384, 217, 1.25)"
+            "typeof window.__silqoMedia === 'function' && window.__silqoMedia('mini', 8, 30, 384, 217, 1.25)"
         );
         assert!(serde_json::from_str::<Action>(r#""eval""#).is_err());
         assert_eq!(
             mini_fade(false, 210.4, Bezier(0.4, 0.0, 0.2, 1.0)),
-            "typeof window.__axiomMedia === 'function' && window.__axiomMedia('miniout', 210, '0.4,0,0.2,1')"
+            "typeof window.__silqoMedia === 'function' && window.__silqoMedia('miniout', 210, '0.4,0,0.2,1')"
         );
         assert!(
             mini_fade(true, 460.0, Bezier(0.3, 0.3, 0.0, 1.0))

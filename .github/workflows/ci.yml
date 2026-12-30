@@ -21,7 +21,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: cargo test --locked -- --skip adblock::tests::checks_take_microseconds
+      - name: Скорость блокировщика без параллельных тестов
+        run: cargo test --locked --bin silqo adblock::tests::checks_take_microseconds -- --exact --test-threads=1 --nocapture
 
   linux:
     runs-on: ubuntu-22.04
@@ -39,11 +41,15 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: cargo test --locked -- --skip adblock::tests::checks_take_microseconds
+      - name: Скорость блокировщика без параллельных тестов
+        run: cargo test --locked --bin silqo adblock::tests::checks_take_microseconds -- --exact --test-threads=1 --nocapture
       - name: Расширение WebKitGTK — правила локальной сети
         run: |
-          cc -DAXIOM_WEBEXT_TEST -Wall -Wno-unused-function -Werror=implicit-function-declaration src/tabs/webext.c \
-            -o "$RUNNER_TEMP/webext-test" $(pkg-config --cflags --libs webkit2gtk-web-extension-4.1)
+          flags=$(pkg-config --cflags --libs webkit2gtk-web-extension-4.1)
+          read -r -a webkit <<< "$flags"
+          cc -DSILQO_WEBEXT_TEST -Wall -Wno-unused-function -Werror=implicit-function-declaration src/tabs/webext.c \
+            -o "$RUNNER_TEMP/webext-test" "${webkit[@]}"
           "$RUNNER_TEMP/webext-test"
 
   deps:
@@ -61,8 +67,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Проверка описаний Preview
+        run: python3 -B -m unittest discover -s packaging -p 'test_*.py'
       - run: |
+          bash -n packaging/preview-release.sh
+          sh -n packaging/aur/bump.sh
           sh -n install.sh
           shellcheck -S warning install.sh
           if grep -nE '/(beta|dev2?)/(null|tty)' install.sh | grep -v '/dev/'; then echo "сломан путь к устройству"; exit 1; fi
-          for d in $(grep -oE '/dev/[a-z]+' install.sh | sort -u); do test -e "$d" || { echo "нет $d"; exit 1; }; done
+          while IFS= read -r d; do
+            test -e "$d" || { echo "нет $d"; exit 1; }
+          done < <(grep -oE '/dev/[a-z]+' install.sh | sort -u)

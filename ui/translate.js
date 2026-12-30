@@ -211,7 +211,7 @@ function createTranslate(ax) {
   // Из app.js при каждой отрисовке адресной строки.
   function render(t, tabs) {
     if (Array.isArray(tabs)) for (const id of views.keys()) if (!tabs.some((x) => x.id === id)) views.delete(id);
-    const id = t && !t.sleeping && !/^axiom:/.test(t.url) ? t.id : null;
+    const id = t && !t.sleeping && !/^silqo:/.test(t.url) ? t.id : null;
     if (id !== tab) { tab = id; close(); }
     renderBtn();
   }

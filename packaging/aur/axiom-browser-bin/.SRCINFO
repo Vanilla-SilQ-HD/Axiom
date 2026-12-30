@@ -1,7 +1,7 @@
 pkgbase = silqo-browser-bin
-	pkgdesc = Lightweight Rust browser with DuckDuckGo and a Google AI Mode side panel (prebuilt binary)
+	pkgdesc = Silqo browser with Russian and English UI (prebuilt binary)
 	pkgver = 0.8.5
-	pkgrel = 1
+	pkgrel = 1.7
 	url = https://github.com/Vanilla-SilQ-HD/Axiom
 	arch = x86_64
 	license = MIT
@@ -25,7 +25,7 @@ pkgbase = silqo-browser-bin
 	conflicts = silqo-browser
 	options = !strip
 	options = !debug
-	source = silqo-browser-bin-0.8.5.tar.gz::https://github.com/Vanilla-SilQ-HD/Axiom/releases/download/v0.8.5/silqo-linux-x86_64.tar.gz
-	sha256sums = b38eaa514c600f9c0424216319ed6b78e5bbda61fac3f984f6f3a12790572ab3
+	source = silqo-browser-bin-0.8.5.tar.gz::https://github.com/Vanilla-SilQ-HD/Axiom/releases/download/preview-0.8.5-7-59ce6a8/silqo-linux-x86_64.tar.gz
+	sha256sums = 59128529ed1e9b8b6cb33f76dc50289715307efedaa20341b5375509fe717092
 
 pkgname = silqo-browser-bin

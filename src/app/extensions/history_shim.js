@@ -20,7 +20,7 @@
   let seq = 0;
   webview.addEventListener('message', (event) => {
     const message = event.data;
-    if (!message || typeof message !== 'object' || message.axiomHistory !== 1) return;
+    if (!message || typeof message !== 'object' || message.silqoHistory !== 1) return;
     if (typeof message.event === 'string') {
       for (const listener of [...(listeners[message.event] || [])]) {
         try {
@@ -95,7 +95,7 @@
     const result = new Promise((resolve, reject) => {
       seq += 1;
       pending.set(seq, { resolve, reject });
-      post(JSON.stringify({ axiomHistory: 1, id: seq, method: name, args: request }));
+      post(JSON.stringify({ silqoHistory: 1, id: seq, method: name, args: request }));
     });
     if (!callback) return result;
     result.then(

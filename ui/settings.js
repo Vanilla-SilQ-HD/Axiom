@@ -98,7 +98,7 @@ function searchQueryOf(href, custom) {
   if (search && (domain('bing.com') || domain('ecosia.org') || host === 'search.brave.com')) return clean(p('q'));
   if (domain('startpage.com') && (search || /^\/(sp\/search|do\/d?search)$/.test(u.pathname))) return clean(p('query') || p('q'));
   if (!searchTemplateOk(custom)) return null;
-  const MARK = 'axiomquerymark';
+  const MARK = 'silqoquerymark';
   const t = new URL(String(custom).trim().replaceAll('%s', MARK));
   if (t.hostname !== u.hostname) return null;
   const cut = (s, tpl) => {
@@ -1293,7 +1293,7 @@ function createPanels(ax) {
   // ---------- WARP и прокси ----------
   // Состояние щита (net::View): галочка включает и выключает сам прокси, как и щит.
   let PX = { ready: false, on: false, state: 'absent', kind: 'warp', addr: '', env: false };
-  // Чем сейчас должны идти вкладки: AXIOM_PROXY важнее настроек.
+  // Чем сейчас должны идти вкладки: SILQO_PROXY важнее настроек.
   const pickedMode = () => (ax.B.proxy_mode === 'custom' ? 'custom' : 'warp');
   const proxyMode = () => (PX.env ? 'custom' : pickedMode());
   function onProxy(m) {
@@ -1334,7 +1334,7 @@ function createPanels(ax) {
     const input = $('#pxIn', box);
     if (document.activeElement !== input) input.value = ax.B.proxy_custom || '';
     syncBypass(box);
-    $('#pxNote', box).textContent = PX.env ? `${uiText('Сейчас действует AXIOM_PROXY:')} ${PX.addr} ${uiText('— настройки применятся без неё')}`
+    $('#pxNote', box).textContent = PX.env ? `${uiText('Прокси из переменной окружения:')} ${PX.addr} ${uiText('— настройки применятся без неё')}`
       : picked === 'warp' ? uiText('Бесплатно и вписывать ничего не нужно: сайты видят адрес Cloudflare, а не ваш')
       : uiText('Свой SOCKS5- или HTTP-прокси: впишите его адрес ниже');
   }

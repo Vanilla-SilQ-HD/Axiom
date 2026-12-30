@@ -357,20 +357,20 @@ fn error_lines(text: &str, max: usize) -> Vec<String> {
 
 fn installed() -> bool {
     // Только для проверки этого окна (debug-сборка): будто WebView2 нет.
-    if cfg!(debug_assertions) && std::env::var_os("AXIOM_NO_WEBVIEW2").is_some() {
+    if cfg!(debug_assertions) && std::env::var_os("SILQO_NO_WEBVIEW2").is_some() {
         return false;
     }
     wry::webview_version().is_ok()
 }
 
 /// Только для проверки окон установки (debug-сборка): установщики берутся с
-/// подставного сервера `AXIOM_WEBVIEW2_URL=http://127.0.0.1:<порт>` (`/bootstrapper`,
+/// подставного сервера `SILQO_WEBVIEW2_URL=http://127.0.0.1:<порт>` (`/bootstrapper`,
 /// `/standalone`), а не с сайта Microsoft.
 fn test_server() -> Option<String> {
     if !cfg!(debug_assertions) {
         return None;
     }
-    let base = std::env::var("AXIOM_WEBVIEW2_URL").ok()?;
+    let base = std::env::var("SILQO_WEBVIEW2_URL").ok()?;
     base.starts_with("http://127.0.0.1:")
         .then(|| base.trim_end_matches('/').to_string())
 }

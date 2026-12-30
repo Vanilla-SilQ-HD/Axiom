@@ -478,7 +478,7 @@ mod tests {
         assert_eq!(site("http://localhost:8080/").as_deref(), Some("localhost"));
         assert_eq!(site("http://[::1]:3000/").as_deref(), Some("[::1]"));
         assert_eq!(site("file:///C:/a.html"), None);
-        assert_eq!(site("axiom://newtab"), None);
+        assert_eq!(site("silqo://newtab"), None);
         assert_eq!(site("view-source:https://example.com/"), None);
         assert_eq!(site("data:text/html,x"), None);
     }

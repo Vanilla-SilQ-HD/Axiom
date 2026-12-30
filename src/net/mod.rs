@@ -12,7 +12,7 @@
 //!
 //! Вместо WARP можно выбрать свой прокси («Настройки → Прокси»): например, свой
 //! `usque socks` на `socks5://127.0.0.1:18080`. Кнопка включает и выключает его так же.
-//! `AXIOM_PROXY=socks5://…` подставляет свой прокси на один запуск — для проверок.
+//! `SILQO_PROXY=socks5://…` подставляет свой прокси на один запуск — для проверок.
 //!
 //! Локальная сеть и сам компьютер (`localhost`, 192.168.…, 10.…) идут мимо прокси,
 //! как у WARP: роутер и домашний сервер открываются и с включённым прокси.
@@ -155,7 +155,7 @@ enum Source {
     Unset,
     /// Свой WARP.
     Warp,
-    /// Свой прокси: из настроек или из `AXIOM_PROXY` (`env`, на этот запуск).
+    /// Свой прокси: из настроек или из `SILQO_PROXY` (`env`, на этот запуск).
     Custom {
         addr: String,
         route: Route,
@@ -249,7 +249,7 @@ pub struct View<'a> {
     pub kind: &'static str,
     /// Адрес своего прокси.
     pub addr: &'a str,
-    /// Свой прокси задан переменной `AXIOM_PROXY`: настройки на этот запуск не действуют.
+    /// Свой прокси задан переменной `SILQO_PROXY`: настройки на этот запуск не действуют.
     pub env: bool,
     /// Под эту систему есть WARP.
     pub supported: bool,
@@ -267,7 +267,9 @@ impl TabProxy {
         choice: &Choice,
         events: &EventLoopProxy<UserEvent>,
     ) -> Self {
-        let env = std::env::var("AXIOM_PROXY")
+        let env = std::env::var("SILQO_PROXY")
+            // Сохраняем маршрут при обновлении с Preview 7.
+            .or_else(|_| std::env::var("AXIOM_PROXY"))
             .ok()
             .map(|raw| raw.trim().to_string())
             .filter(|raw| !raw.is_empty())
@@ -278,7 +280,7 @@ impl TabProxy {
                     env: true,
                 }),
                 _ => {
-                    eprintln!("AXIOM_PROXY не подошёл ({raw}) — берём настройки");
+                    eprintln!("Прокси из переменной окружения не подошёл — берём настройки");
                     None
                 }
             });
@@ -377,12 +379,12 @@ impl TabProxy {
         self.on && self.relay.is_some() && self.source.relayed()
     }
 
-    /// Свой прокси (из настроек или `AXIOM_PROXY`).
+    /// Свой прокси (из настроек или `SILQO_PROXY`).
     pub fn is_custom(&self) -> bool {
         matches!(self.source, Source::Custom { .. })
     }
 
-    /// Прокси из `AXIOM_PROXY`: его «включён» не сохраняется.
+    /// Прокси из `SILQO_PROXY`: его «включён» не сохраняется.
     pub fn is_env(&self) -> bool {
         matches!(self.source, Source::Custom { env: true, .. })
     }
@@ -486,7 +488,7 @@ impl TabProxy {
         let cancel = Arc::clone(&self.cancel);
         let (root, events) = (self.root.clone(), self.events.clone());
         let spawned = std::thread::Builder::new()
-            .name("axiom-warp-setup".into())
+            .name("silqo-warp-setup".into())
             .spawn(move || {
                 let step = |step| send(&events, WarpEvent::Step(step));
                 let result = warp::install(&root, &step, &cancel);

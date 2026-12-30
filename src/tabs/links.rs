@@ -32,18 +32,18 @@ pub const TRACKER: &str = r"(() => {
   addEventListener('auxclick', note, true);
   addEventListener('click', note, true);
   const answer = (name, value) => { try { Object.defineProperty(window, name, { value }); } catch {} };
-  answer('__axiomBackground', (url) => {
+  answer('__silqoBackground', (url) => {
     if (!link || now() - link.at > 3000) return false;
     try { return new URL(url).href === link.href; } catch { return false; }
   });
-  answer('__axiomInputAgo', () => now() - input);
+  answer('__silqoInputAgo', () => now() - input);
 })();";
 
 /// Вопрос странице: открыть ли `url` в фоне. Ответ разбирает [`answer`].
 pub fn probe(url: &str) -> String {
     let url = serde_json::to_string(url).unwrap_or_else(|_| "\"\"".into());
     format!(
-        "typeof window.__axiomBackground === 'function' && window.__axiomBackground({url}) === true"
+        "typeof window.__silqoBackground === 'function' && window.__silqoBackground({url}) === true"
     )
 }
 
@@ -59,16 +59,16 @@ mod tests {
     #[test]
     fn tracker_answers_both_probes() {
         // Оба вопроса спрашивают то, что ставит общий скрипт.
-        assert!(TRACKER.contains("'__axiomBackground'"));
-        assert!(TRACKER.contains("'__axiomInputAgo'"));
-        assert!(probe("https://e.example/").contains("window.__axiomBackground("));
-        assert!(crate::tabs::external::INPUT_PROBE.contains("window.__axiomInputAgo()"));
+        assert!(TRACKER.contains("'__silqoBackground'"));
+        assert!(TRACKER.contains("'__silqoInputAgo'"));
+        assert!(probe("https://e.example/").contains("window.__silqoBackground("));
+        assert!(crate::tabs::external::INPUT_PROBE.contains("window.__silqoInputAgo()"));
     }
 
     #[test]
     fn probe_quotes_the_url() {
         let js = probe(r#"https://e.example/?q="x"</script>"#);
-        assert!(js.contains(r#"window.__axiomBackground("https://e.example/?q=\"x\"</script>")"#));
+        assert!(js.contains(r#"window.__silqoBackground("https://e.example/?q=\"x\"</script>")"#));
         assert!(answer("true\n"));
         assert!(!answer("false"));
         assert!(!answer("null"));

@@ -27,7 +27,8 @@ function Get-SilqoRelease {
             $build = [int]$Matches[2]
             if ($build -gt 65535) { continue }
         } elseif ($item.prerelease -eq $false -and $tag -cmatch "^v$version\z") {
-            $build = 0
+            # Как в Version::cmp. С 1.0.0 стабильная версия старше любой её беты.
+            $build = if ($Matches[1].StartsWith('0.')) { 0 } else { 65536 }
         } else { continue }
 
         $key = [version]"$($Matches[1]).$build"

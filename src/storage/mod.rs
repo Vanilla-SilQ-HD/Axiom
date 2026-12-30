@@ -73,7 +73,7 @@ pub fn drop_dir(dir: PathBuf) {
         return;
     }
     let _ = std::thread::Builder::new()
-        .name("axiom-old-data".into())
+        .name("silqo-old-data".into())
         .spawn(move || {
             if let Err(err) = fs::remove_dir_all(&dir) {
                 eprintln!("не удалось убрать {}: {err}", dir.display());
@@ -98,7 +98,7 @@ pub fn drop_ai_data(root: &Path) {
         return;
     }
     let _ = std::thread::Builder::new()
-        .name("axiom-ai-data".into())
+        .name("silqo-ai-data".into())
         .spawn(move || {
             for dir in old {
                 if let Err(err) = fs::remove_dir_all(&dir) {

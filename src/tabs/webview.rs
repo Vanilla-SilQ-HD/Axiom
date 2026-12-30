@@ -91,21 +91,21 @@ pub fn styled(builder: WebViewBuilder<'_>, look: Look) -> WebViewBuilder<'_> {
 /// в полном экране (`requestFullscreen` → «not granted»), и видео не разворачивается.
 ///
 /// `AudioServiceOutOfProcess` выключен, чтобы звук страниц выводил сам браузерный процесс
-/// WebView2, прямой потомок axiom.exe. Иначе звук идёт из служебного процесса под ним,
-/// то есть из «внука» axiom.exe. Discord, когда показывают окно Axiom, берёт звук
+/// WebView2, прямой потомок silqo.exe. Иначе звук идёт из служебного процесса под ним,
+/// то есть из «внука» silqo.exe. Discord, когда показывают окно Silqo, берёт звук
 /// процесса, которому принадлежит окно, через process loopback Windows
 /// (`PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE`), а оно на деле ловит только сам
 /// процесс и его прямых потомков. Поэтому звук внука зрители не слышали. Звук внутри
 /// браузерного процесса — обычный режим Chromium на Android. Если упадёт звуковой
 /// драйвер, теперь упадёт весь браузерный процесс, а не только служебный, но после
-/// такого сбоя Axiom сам открывается снова с вкладками (`reports::engine_lost`).
+/// такого сбоя Silqo сам открывается снова с вкладками (`reports::engine_lost`).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn browser_args(force_dark: bool) -> String {
     // Chromium берёт только последний `--enable-features` и `--disable-features`:
     // каждый список — одним аргументом.
-    // `msWindowsTaskManager` не выключаем: собрать процессы движка в строку «Axiom»
+    // `msWindowsTaskManager` не выключаем: собрать процессы движка в строку «Silqo»
     // диспетчера задач Windows 11 он не мешает — у программы без пакета MSIX WebView2
-    // всё равно показывает их отдельно, — а без него строки теряют значок и подпись Axiom
+    // всё равно показывает их отдельно, — а без него строки теряют значок и подпись Silqo
     // и выглядят чужими («Обработчик», «Процесс графического процессора»). Проверено
     // в #145 вживую восемью вариантами флагов, профилей и AppUserModelID.
     let mut disable = vec![
@@ -115,7 +115,7 @@ pub fn browser_args(force_dark: bool) -> String {
     ];
     let mut enable: Vec<String> = Vec::new();
     // Страницы одного сайта — в одном процессе движка: вкладки одного сайта и интерфейсы
-    // всех окон (все — `axiom.localhost`) не держат по своему процессу. Каждое лишнее
+    // всех окон (все — `silqo.localhost`) не держат по своему процессу. Каждое лишнее
     // окно стоило ~20 МБ, каждая лишняя вкладка того же сайта — 10–20 МБ. Сайты друг от
     // друга по-прежнему в разных процессах, а профили (вкладки, интерфейс, ИИ,
     // инкогнито) процессов не делят никогда.
@@ -124,7 +124,7 @@ pub fn browser_args(force_dark: bool) -> String {
     // «не видна» — страницы не рисуют кадров и не грузят видео. Пусть живёт как видимая
     // (только debug-сборка с DevTools-протоколом).
     #[cfg(debug_assertions)]
-    if std::env::var("AXIOM_CDP_PORT").is_ok_and(|p| p.parse::<u16>().is_ok()) {
+    if std::env::var("SILQO_CDP_PORT").is_ok_and(|p| p.parse::<u16>().is_ok()) {
         disable.push("CalculateNativeWinOcclusion".to_owned());
         args.push("--disable-backgrounding-occluded-windows".to_owned());
     }
@@ -133,14 +133,14 @@ pub fn browser_args(force_dark: bool) -> String {
     }
     // Отладка: DevTools-протокол для автотестов интерфейса (только debug-сборка).
     #[cfg(debug_assertions)]
-    if let Ok(port) = std::env::var("AXIOM_CDP_PORT")
+    if let Ok(port) = std::env::var("SILQO_CDP_PORT")
         && port.parse::<u16>().is_ok()
     {
         args.push(format!("--remote-debugging-port={port}"));
     }
     // Отладка: поддельные микрофон и камера, чтобы автотест разрешений не включал настоящие.
     #[cfg(debug_assertions)]
-    if std::env::var_os("AXIOM_FAKE_MEDIA").is_some() {
+    if std::env::var_os("SILQO_FAKE_MEDIA").is_some() {
         args.push("--use-fake-device-for-media-stream".to_owned());
     }
     if let Some(proxy) = crate::net::browser_args() {
@@ -160,9 +160,9 @@ pub fn browser_args(force_dark: bool) -> String {
                 })
                 .unwrap_or_default()
         };
-        enable.extend(list("AXIOM_EXTRA_ENABLE"));
-        disable.extend(list("AXIOM_EXTRA_DISABLE"));
-        if let Ok(extra) = std::env::var("AXIOM_EXTRA_ARGS") {
+        enable.extend(list("SILQO_EXTRA_ENABLE"));
+        disable.extend(list("SILQO_EXTRA_DISABLE"));
+        if let Ok(extra) = std::env::var("SILQO_EXTRA_ARGS") {
             args.push(extra);
         }
     }
@@ -177,10 +177,10 @@ pub fn browser_args(force_dark: bool) -> String {
     out
 }
 
-/// Режим автотестов (`AXIOM_CDP_PORT` в debug-сборке): открыт DevTools-порт, а окно
+/// Режим автотестов (`SILQO_CDP_PORT` в debug-сборке): открыт DevTools-порт, а окно
 /// никогда не забирает фокус, чтобы тестовая копия не перехватывала ввод пользователя.
 pub fn test_mode() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("AXIOM_CDP_PORT").is_some()
+    cfg!(debug_assertions) && std::env::var_os("SILQO_CDP_PORT").is_some()
 }
 
 /// Меняет тему сайтов на лету (WebView2 хранит её в профиле, поэтому
@@ -319,7 +319,7 @@ fn tab_builder<'a>(
     };
     // Linux: Referer меняет расширение веб-процесса — процесс вкладки грузит его сразу.
     let builder = super::identity::with_extension(builder);
-    // Страница расширения: `chrome.history` — история Axiom (см. `extensions::history`).
+    // Страница расширения: `chrome.history` — история Silqo (см. `extensions::history`).
     #[cfg(windows)]
     let builder = match &extension {
         Some(_) => builder
@@ -663,7 +663,7 @@ pub fn pin_scale(webview: &WebView, scale: f64) {
     };
     // SAFETY: контроллер принадлежит живому webview, указатели — на локальные переменные.
     unsafe {
-        // Иначе размер текста, сменённый при открытом Axiom, вернул бы ошибку.
+        // Иначе размер текста, сменённый при открытом Silqo, вернул бы ошибку.
         let mut detect = windows_core::BOOL(0);
         if controller
             .ShouldDetectMonitorScaleChanges(&mut detect)
@@ -685,7 +685,7 @@ pub fn pin_scale(webview: &WebView, scale: f64) {
 #[cfg(not(windows))]
 pub fn pin_scale(_webview: &WebView, _scale: f64) {}
 
-/// Тест #166 без смены настроек Windows: отладочная сборка с `AXIOM_TEXT_SCALE=1.2`
+/// Тест #166 без смены настроек Windows: отладочная сборка с `SILQO_TEXT_SCALE=1.2`
 /// рисует каждый новый webview так, как WebView2 при «Размере текста» 120 % — масштаб
 /// отрисовки умножен на 1,2.
 #[cfg(windows)]
@@ -696,7 +696,7 @@ fn text_scale_test(webview: &WebView) {
     if !cfg!(debug_assertions) {
         return;
     }
-    let Some(text) = std::env::var("AXIOM_TEXT_SCALE")
+    let Some(text) = std::env::var("SILQO_TEXT_SCALE")
         .ok()
         .and_then(|v| v.parse::<f64>().ok())
         .filter(|v| (0.5..=3.0).contains(v))
@@ -1134,7 +1134,7 @@ pub fn set_background(webview: &WebView, background: bool) {
     use wry::{MemoryUsageLevel, WebViewExtWindows};
     // Отладка: сравнить память и плавность возврата без экономного режима.
     #[cfg(debug_assertions)]
-    if background && std::env::var_os("AXIOM_NO_BG_LOW").is_some() {
+    if background && std::env::var_os("SILQO_NO_BG_LOW").is_some() {
         return;
     }
     let level = if background {
@@ -1232,7 +1232,7 @@ mod args_tests {
         assert_eq!(args.matches("--disable-features=").count(), 1);
         assert_eq!(args.matches("--enable-features=").count(), 1);
         assert!(args.contains("msSmartScreenProtection"));
-        // Без регистрации в диспетчере задач строки движка теряют значок Axiom (#145).
+        // Без регистрации в диспетчере задач строки движка теряют значок Silqo (#145).
         assert!(!args.contains("msWindowsTaskManager"));
         assert!(args.contains("--enable-features=WebContentsForceDark"));
         assert!(!browser_args(false).contains("--enable-features="));

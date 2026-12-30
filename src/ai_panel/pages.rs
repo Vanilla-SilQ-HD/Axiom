@@ -156,7 +156,7 @@ pub fn guard(_webview: &WebView, _events: EventLoopProxy<UserEvent>) {}
 /// Вопрос панели: сколько миллисекунд назад человек кликал или нажимал клавишу
 /// (`links::TRACKER`, `-1` — неизвестно) и не во фрейме ли страницы фокус —
 /// клики во фреймах скрипт главной страницы не видит. Ответ разбирает [`clicked`].
-pub const CLICK_PROBE: &str = "[typeof window.__axiomInputAgo === 'function' ? window.__axiomInputAgo() : -1, document.activeElement instanceof HTMLIFrameElement]";
+pub const CLICK_PROBE: &str = "[typeof window.__silqoInputAgo === 'function' ? window.__silqoInputAgo() : -1, document.activeElement instanceof HTMLIFrameElement]";
 
 /// Сколько после клика переход ещё считается «по клику». Дольше, чем у ссылок на
 /// приложения (`external::INPUT_FRESH_MS`): скрипт Google уходит со страницы не
@@ -327,7 +327,7 @@ mod tests {
         for raw in ["", "null", "true", "120", "[\"120\",false]", "[120]"] {
             assert!(!clicked(raw), "{raw}");
         }
-        assert!(CLICK_PROBE.contains("window.__axiomInputAgo()"));
-        assert!(crate::tabs::links::TRACKER.contains("'__axiomInputAgo'"));
+        assert!(CLICK_PROBE.contains("window.__silqoInputAgo()"));
+        assert!(crate::tabs::links::TRACKER.contains("'__silqoInputAgo'"));
     }
 }

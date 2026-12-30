@@ -42,21 +42,21 @@ stop() {
 }
 
 # 1. Первый запуск: правила компилируются; страница — когда они готовы.
-"$BIN" "about:blank" >"$OUT/axiom-1.log" 2>&1 &
+"$BIN" "about:blank" >"$OUT/silqo-1.log" 2>&1 &
 pid=$!
-for _ in $(seq 120); do grep -qE "правила WebKit|не принял" "$OUT/axiom-1.log" && break; sleep 1; done
-grep "блокировка рекламы" "$OUT/axiom-1.log"
+for _ in $(seq 120); do grep -qE "правила WebKit|не принял" "$OUT/silqo-1.log" && break; sleep 1; done
+grep "блокировка рекламы" "$OUT/silqo-1.log"
 "$BIN" "$PAGE?run=1" >>"$OUT/second.log" 2>&1
 sleep 12
 import -window root "$OUT/1-compiled.png"
 stop "$pid"
 
 # 2. Новый запуск с теми же правилами: страница сразу при старте.
-"$BIN" "$PAGE?run=2" >"$OUT/axiom-2.log" 2>&1 &
+"$BIN" "$PAGE?run=2" >"$OUT/silqo-2.log" 2>&1 &
 pid=$!
 sleep 15
 import -window root "$OUT/2-restart.png"
-grep "блокировка рекламы" "$OUT/axiom-2.log"
+grep "блокировка рекламы" "$OUT/silqo-2.log"
 stop "$pid"
 
 fail=0
@@ -79,7 +79,7 @@ if bad:
     sys.exit(f"запуск {run}: " + ", ".join(bad))
 PY
 done
-count=$(grep -c "заблокировано во вкладке" "$OUT/axiom-2.log" || true)
+count=$(grep -c "заблокировано во вкладке" "$OUT/silqo-2.log" || true)
 echo "счётчик (второй запуск): $count"
 [ "$count" -gt 0 ] || { echo "счётчик не работает"; fail=1; }
 exit $fail

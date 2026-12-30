@@ -179,7 +179,7 @@ pub struct App {
     #[cfg(windows)]
     host_win: WinId,
     context: WebContext,
-    /// Окна браузера; пустым список не бывает: последнее окно закрывает Axiom.
+    /// Окна браузера; пустым список не бывает: последнее окно закрывает Silqo.
     wins: Vec<Win>,
     /// Окно, ради которого обрабатывается событие: откуда пришла команда интерфейса,
     /// чья вкладка прислала событие. Ему — ответы, сообщения и новые вкладки.
@@ -214,7 +214,7 @@ pub struct App {
     closed: bool,
     /// Закрыли последнюю вкладку: окно закрывается так же, как кнопкой ×.
     quit: bool,
-    /// Окно закрывается, чтобы Axiom запустился заново (поставили WARP).
+    /// Окно закрывается, чтобы Silqo запустился заново (поставили WARP).
     restart: bool,
     /// Когда открылось окно: движок, умерший сразу после запуска, не перезапускаем по кругу.
     started: Instant,
@@ -265,7 +265,7 @@ impl App {
         crate::reports::on_engine_failure(events.clone());
         let mut updater = Updater::new();
         updater.set_updated_from(updated_from);
-        // Пакет обновили apt или pacman — Axiom узнаёт об этом по записи в профиле.
+        // Пакет обновили apt или pacman — Silqo узнаёт об этом по записи в профиле.
         let just_updated = just_updated || updated_from.is_some();
         updater.set_beta(settings.beta_channel(crate::update::Version::current().is_beta()));
         crate::stats::set_beta(updater.beta());
@@ -278,7 +278,7 @@ impl App {
         let zoom = zoom::State::load(&paths);
         // Сессия — до первого окна: оно встаёт туда, где было в прошлый раз.
         // «Восстанавливать вкладки» выключено — только окно и закреплённые вкладки,
-        // но не после обновления, перезапуска самим Axiom и вылета: там вкладки ждут.
+        // но не после обновления, перезапуска самим Silqo и вылета: там вкладки ждут.
         let restore = settings.restore_tabs
             || just_updated
             || updated_from.is_some()
@@ -325,7 +325,7 @@ impl App {
         };
         #[cfg(target_os = "linux")]
         tab_webview::apply_theme_globally(ui_look.theme);
-        // Расширения из магазинов, поставленные прежней версией Axiom, — с нынешними
+        // Расширения из магазинов, поставленные прежней версией Silqo, — с нынешними
         // прослойками: движок прочтёт их фон, когда загрузит профиль вкладок. Движок
         // общий с интерфейсом и запускается вместе с ним — поэтому до интерфейса.
         #[cfg(windows)]
@@ -1222,7 +1222,10 @@ impl App {
                     self.push_update(false);
                 }
             }
-            UiCmd::UpdateNotes { which } => self.updater.notes(which, &self.events),
+            UiCmd::UpdateNotes { which } => {
+                self.updater
+                    .notes(which, self.settings.ui_language, &self.events)
+            }
             UiCmd::Translate => self.translate_active(),
             UiCmd::TranslateOriginal => self.translate_original(),
             UiCmd::TranslatePrefs { prefs } => self.translate_prefs(prefs),
@@ -1693,12 +1696,22 @@ impl App {
         Ok(())
     }
 
+    fn open_typed_page(&mut self, input: &str) -> bool {
+        match omnibox::internal_address(input) {
+            Some(SETTINGS) => self.open_settings(),
+            Some(crate::tabs::TASKS) => self.open_tasks(),
+            Some(crate::tabs::DOWNLOADS) => self.open_downloads(),
+            _ => return false,
+        }
+        true
+    }
+
     fn navigate(&mut self, input: &str) -> Result<()> {
         if omnibox::is_history_address(input) {
             self.open_history_typed();
             return Ok(());
         }
-        if self.open_typed_app(input) {
+        if self.open_typed_page(input) || self.open_typed_app(input) {
             return Ok(());
         }
         let Some(target) = omnibox::resolve_typed(input) else {
@@ -1781,7 +1794,7 @@ impl App {
             self.open_history(false);
             return;
         }
-        if input.is_some_and(|i| self.open_typed_app(i)) {
+        if input.is_some_and(|i| self.open_typed_page(i) || self.open_typed_app(i)) {
             return;
         }
         let url = input
@@ -2426,8 +2439,8 @@ impl App {
             let file = path.is_absolute() && path.exists();
             // `mailto:`, `tg:` и другие ссылки на приложения — как набранные в адресной
             // строке: открываются программой (опасные схемы — нет), а не ищутся.
-            // Windows сама передаёт Axiom только веб-адреса и файлы, такие ссылки
-            // приходят от программы, которая запустила `axiom.exe` с ней.
+            // Windows сама передаёт Silqo только веб-адреса и файлы, такие ссылки
+            // приходят от программы, которая запустила `silqo.exe` с ней.
             if !file && self.open_typed_app(arg) {
                 continue;
             }
@@ -2618,7 +2631,7 @@ impl App {
             Reconf::Applied => {}
             Reconf::Restart => {
                 // Прокси движку дают только при запуске: окошко щита скажет
-                // «Перезапускаю Axiom», потом окно закроется и откроется снова.
+                // «Перезапускаю Silqo», потом окно закроется и откроется снова.
                 self.send(&ToUi::Toast {
                     text: "Silqo перезапустится, чтобы подключить прокси",
                 });
@@ -2630,7 +2643,7 @@ impl App {
 
     /// Умер браузерный процесс WebView2 (отчёты №148, №195–201, №217, №225): окно и
     /// вкладки остались мёртвыми, а каждое обращение к ним — `0x8007139F`. Поднять
-    /// движок в том же процессе нельзя (окружение одно на весь запуск), поэтому Axiom
+    /// движок в том же процессе нельзя (окружение одно на весь запуск), поэтому Silqo
     /// закрывается как обычно — вкладки сохраняются — и запускается заново. Отчёт о
     /// падении успевает записаться: выход — после его паузы. Если движок умер в первые
     /// полминуты, по кругу не перезапускаемся — пусть человек увидит, что случилось.
@@ -2652,7 +2665,7 @@ impl App {
         });
     }
 
-    /// Закрыть окно через полторы секунды и запустить Axiom заново.
+    /// Закрыть окно через полторы секунды и запустить Silqo заново.
     fn restart_soon(&mut self) {
         self.restart = true;
         let events = self.events.clone();
@@ -2666,7 +2679,7 @@ impl App {
     fn toggle_proxy(&mut self, on: bool) {
         match self.net.set_on(on) {
             Toggle::Changed => {
-                // AXIOM_PROXY — на один запуск: его «включён» не сохраняем.
+                // SILQO_PROXY — на один запуск: его «включён» не сохраняем.
                 if !self.net.is_env() {
                     self.settings.proxy_on = on;
                     self.persist_settings();
@@ -2701,7 +2714,7 @@ impl App {
             }
             After::Restart => {
                 // Движок запущен без релея — прокси ему на ходу не дать. Окошко кнопки
-                // успевает сказать «Перезапускаю Axiom», потом окно закрывается.
+                // успевает сказать «Перезапускаю Silqo», потом окно закрывается.
                 self.settings.proxy_on = true;
                 self.persist_settings();
                 self.restart_soon();
@@ -2726,7 +2739,7 @@ impl App {
         self.push_proxy();
     }
 
-    /// После выхода запустить Axiom заново (поставили WARP).
+    /// После выхода запустить Silqo заново (поставили WARP).
     pub fn wants_restart(&self) -> bool {
         self.restart
     }
@@ -3626,7 +3639,7 @@ impl App {
         }
     }
 
-    /// Сайты сразу получают тему Axiom через `prefers-color-scheme`.
+    /// Сайты сразу получают тему Silqo через `prefers-color-scheme`.
     fn apply_site_theme(&self) {
         let theme = self.settings.colors.theme();
         #[cfg(windows)]
@@ -3744,12 +3757,12 @@ fn build_ui(
     let ipc_events = events.clone();
     // Linux: интерфейсы всех окон — в одном окружении WebKitGTK, а протокол
     // регистрируется на окружение один раз.
-    let registered = cfg!(target_os = "linux") && context.is_custom_protocol_registered("axiom");
+    let registered = cfg!(target_os = "linux") && context.is_custom_protocol_registered("silqo");
     let builder = WebViewBuilder::new_with_web_context(context);
-    // Только текущий бинарник с AXIOM_BETA_BUILD, независимо от подписки на обновления.
+    // Только текущий бинарник с SILQO_BETA_BUILD, независимо от подписки на обновления.
     let builder = if crate::update::Version::current().is_beta() {
         builder.with_initialization_script_for_main_only(
-            "Object.defineProperty(window, 'axiomBeta', {value: true});",
+            "Object.defineProperty(window, 'silqoBeta', {value: true});",
             true,
         )
     } else {
@@ -3758,7 +3771,7 @@ fn build_ui(
     let builder = if registered {
         builder
     } else {
-        builder.with_custom_protocol("axiom".into(), |_id, request| ui::serve(&request))
+        builder.with_custom_protocol("silqo".into(), |_id, request| ui::serve(&request))
     };
     let builder = builder
         .with_url(ui::url_for(private, language))
@@ -3882,7 +3895,7 @@ mod startup_tests {
     }
 
     #[test]
-    fn recovers_from_one_disconnect_without_restarting_axiom() {
+    fn recovers_from_one_disconnect_without_restarting_silqo() {
         let mut calls = 0;
         let created = retry_startup(Path::new("unused-test-profile"), || {
             calls += 1;

@@ -38,12 +38,25 @@ const EVERY_BETA: Duration = Duration::from_secs(30 * 60);
 /// Повтор после неудачной проверки (например, не было сети).
 const RETRY: Duration = Duration::from_secs(30 * 60);
 /// Release задаёт номер предварительной сборки.
-const BETA_BUILD: Option<&str> = option_env!("AXIOM_BETA_BUILD");
+const BETA_BUILD: Option<&str> = option_env!("SILQO_BETA_BUILD");
 
-/// Версия: выпуск `1.2.3` или бета-версия `1.2.3-beta.N` после него.
-/// Порядок полей задаёт сравнение: `1.2.3` < `1.2.3-beta.5` < `1.2.3-beta.9` < `1.2.4`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// Линейка 0.x выпускала беты после стабильной версии с тем же номером.
+/// У Silqo с 1.0.0 предварительная сборка предшествует стабильной.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Version(u32, u32, u32, Option<u32>);
+
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let key = |v: &Self| (v.0, v.1, v.2, v.0 > 0 && !v.is_beta(), v.3);
+        key(self).cmp(&key(other))
+    }
+}
+
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
 
 /// Число без знака и ведущего `+`, не длиннее 9 цифр.
 fn number(p: &str) -> Option<u32> {
@@ -135,7 +148,7 @@ impl Release {
     }
 }
 
-/// Версия этой сборки строкой: `0.8.5` или `0.8.5-beta.5`.
+/// Версия этой сборки строкой: `1.0.0` или `1.0.0-beta.8`.
 pub fn current_string() -> &'static str {
     static TEXT: LazyLock<String> = LazyLock::new(|| Version::current().to_string());
     &TEXT
@@ -301,7 +314,12 @@ impl Updater {
     }
 
     /// «Что нового»: скачать список изменений в фоне.
-    pub fn notes(&self, which: NotesWhich, events: &EventLoopProxy<UserEvent>) {
+    pub fn notes(
+        &self,
+        which: NotesWhich,
+        language: crate::ui::Language,
+        events: &EventLoopProxy<UserEvent>,
+    ) {
         let current = Version::current();
         let range = match (which, self.latest.as_ref()) {
             (NotesWhich::Next, Some(latest)) => NotesRange {
@@ -316,7 +334,8 @@ impl Updater {
         let tag = self.tag_for(range.to);
         let events = events.clone();
         thread::spawn(move || {
-            let result = notes::fetch(range, tag.as_deref()).map_err(|e| format!("{e:#}"));
+            let result =
+                notes::fetch(range, tag.as_deref(), language).map_err(|e| format!("{e:#}"));
             let _ = events.send_event(UserEvent::Update(UpdateEvent::Notes(which, range, result)));
         });
     }
@@ -1076,6 +1095,14 @@ mod tests {
     }
 
     #[test]
+    fn silqo_preview_precedes_its_stable_version() {
+        assert!(beta(0, 8, 5, 7) < beta(1, 0, 0, 8));
+        assert!(beta(1, 0, 0, 8) < beta(1, 0, 0, 9));
+        assert!(beta(1, 0, 0, 65535) < v(1, 0, 0));
+        assert!(v(1, 0, 0) < beta(1, 0, 1, 10));
+    }
+
+    #[test]
     fn beta_builds_sit_between_releases() {
         assert_eq!(Version::parse("0.5.4-beta.312"), Some(beta(0, 5, 4, 312)));
         assert_eq!(Version::parse("v0.5.4-beta.7\n"), Some(beta(0, 5, 4, 7)));
@@ -1149,6 +1176,23 @@ mod tests {
         );
         assert_eq!(select_release("[]")?, None);
         assert!(select_release("not JSON").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn preview_seven_updates_to_silqo_then_to_stable() -> Result<()> {
+        let old = published("preview-0.8.5-7-59ce6a8", true);
+        let new = published("preview-1.0.0-8-1234abc", true);
+        let mut feed = vec![new, old];
+        assert_eq!(
+            select_release(&serde_json::to_string(&feed)?)?,
+            Release::preview("preview-1.0.0-8-1234abc")
+        );
+        feed.push(published("v1.0.0", false));
+        assert_eq!(
+            select_release(&serde_json::to_string(&feed)?)?,
+            Release::stable("v1.0.0")
+        );
         Ok(())
     }
 

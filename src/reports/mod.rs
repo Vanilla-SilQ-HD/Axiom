@@ -252,10 +252,10 @@ pub fn start(root: &Path, heavy: bool) {
     write_marker(root, false);
     // Только для проверки отчётов (debug-сборка): паника в фоновом потоке через 5 с.
     #[cfg(debug_assertions)]
-    if std::env::var_os("AXIOM_TEST_PANIC").is_some() {
+    if std::env::var_os("SILQO_TEST_PANIC").is_some() {
         let _ = thread::Builder::new().name("test-panic".into()).spawn(|| {
             thread::sleep(Duration::from_secs(5));
-            panic!("проверка отчёта о панике (AXIOM_TEST_PANIC)");
+            panic!("проверка отчёта о панике (SILQO_TEST_PANIC)");
         });
     }
 }
@@ -750,8 +750,8 @@ fn send_pending() {
     let Some(state) = STATE.get() else { return };
     let _one_at_a_time = SENDING.lock().unwrap_or_else(PoisonError::into_inner);
     let auto = AUTO.load(Ordering::Relaxed);
-    // Тестовые запуски release-сборки (`AXIOM_NO_STATS=1`) сами отчётов не шлют.
-    let quiet = std::env::var_os("AXIOM_NO_STATS").is_some_and(|v| !v.is_empty() && v != "0");
+    // Тестовые запуски release-сборки (`SILQO_NO_STATS=1`) сами отчётов не шлют.
+    let quiet = std::env::var_os("SILQO_NO_STATS").is_some_and(|v| !v.is_empty() && v != "0");
     let Some(url) = endpoint("r") else { return };
     for (path, report) in pending(&state.root.join(DIR)) {
         if report.kind != Kind::User {

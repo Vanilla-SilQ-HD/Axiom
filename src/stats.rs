@@ -94,7 +94,7 @@ enum Import {
 const AXIOM_BORN: u64 = 1_795_392_000;
 
 /// `stats.json` этого профиля; пусто, пока счётчик выключен (debug-сборка,
-/// `AXIOM_NO_STATS`) — тогда и импорт не отмечаем.
+/// `SILQO_NO_STATS`) — тогда и импорт не отмечаем.
 static FILE: OnceLock<PathBuf> = OnceLock::new();
 /// Файл пишут два потока: счётчик и импорт. Без замка отметка об импорте,
 /// сделанная, пока идёт отправка, затёрлась бы.
@@ -745,7 +745,7 @@ mod tests {
 
         let sent = sent.into_inner();
         assert_eq!(sent.len(), 3);
-        // Бета-сборка (AXIOM_BETA_BUILD=N) отмечается своим номером.
+        // Бета-сборка (SILQO_BETA_BUILD=N) отмечается своим номером.
         let v = format!(r#"{{"v":"{}","#, crate::update::current_string());
         assert!(sent[0].starts_with(&v), "{}", sent[0]);
         assert!(sent[0].ends_with(r#""o":true}"#), "{}", sent[0]);

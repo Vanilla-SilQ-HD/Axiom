@@ -17,19 +17,19 @@
     const bytes = Uint8Array.from(atob(jpeg), c => c.charCodeAt(0));
     const data = new DataTransfer();
     data.items.add(new File([bytes], 'image.jpg', { type: 'image/jpeg' }));
-    plate.dataset.axiomImage = id;
+    plate.dataset.silqoImage = id;
     field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
     return 'pasted';
   }
-  if (plate.dataset.axiomImage !== id) return 'error';
+  if (plate.dataset.silqoImage !== id) return 'error';
   if (action === 'cancel') {
     // Google добавляет миниатюру асинхронно. Отмена может прийти раньше неё.
     let tries = 0;
     const discard = () => {
-      if (plate.dataset.axiomImage !== id || !plate.isConnected) return;
+      if (plate.dataset.silqoImage !== id || !plate.isConnected) return;
       const button = plate.querySelector('[data-s2a-modality="image"] :is([role="button"],button)');
       if (!button && ++tries < 40) { setTimeout(discard, 250); return; }
-      delete plate.dataset.axiomImage;
+      delete plate.dataset.silqoImage;
       button?.click();
     };
     discard();
@@ -41,7 +41,7 @@
   if (field.value !== text) return 'error';
   const send = plate.querySelector('[data-xid="input-plate-send-button"]');
   if (!send || send.disabled || send.getAttribute('aria-disabled') === 'true') return 'wait';
-  delete plate.dataset.axiomImage;
+  delete plate.dataset.silqoImage;
   send.click();
   return 'ok';
 }

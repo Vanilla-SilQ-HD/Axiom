@@ -11,12 +11,12 @@
 // разрешён этот сайт; иначе — прежний ответ.
 (() => {
   // Адрес вкладки под окном расширения; в фоне расширения — null.
-  const page = __AXIOM_PAGE__;
+  const page = __SILQO_PAGE__;
   const api = globalThis.chrome;
   const tabs = api && api.tabs;
   if (!tabs || typeof tabs.query !== 'function' || !api.runtime) return;
   const CURRENT = -2; // windows.WINDOW_ID_CURRENT
-  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('axiom:current-tab') : null;
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('silqo:current-tab') : null;
   const bare = (url) => String(url).split('#')[0];
   const path = (url) => {
     try {

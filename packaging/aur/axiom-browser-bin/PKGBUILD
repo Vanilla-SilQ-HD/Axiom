@@ -5,8 +5,9 @@
 pkgname=silqo-browser-bin
 _pkgname=silqo-browser
 pkgver=0.8.5
-pkgrel=1
-pkgdesc='Lightweight Rust browser with DuckDuckGo and a Google AI Mode side panel (prebuilt binary)'
+pkgrel=1.7
+_tag=preview-0.8.5-7-59ce6a8
+pkgdesc='Silqo browser with Russian and English UI (prebuilt binary)'
 arch=('x86_64')
 url='https://github.com/Vanilla-SilQ-HD/Axiom'
 license=('MIT')
@@ -20,8 +21,8 @@ provides=("$_pkgname=$pkgver")
 conflicts=("$_pkgname")
 # Бинарник в архиве уже без отладочных символов.
 options=('!strip' '!debug')
-source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/silqo-linux-x86_64.tar.gz")
-sha256sums=('b38eaa514c600f9c0424216319ed6b78e5bbda61fac3f984f6f3a12790572ab3')
+source=("$pkgname-$pkgver.tar.gz::$url/releases/download/$_tag/silqo-linux-x86_64.tar.gz")
+sha256sums=('59128529ed1e9b8b6cb33f76dc50289715307efedaa20341b5375509fe717092')
 
 package() {
   cd silqo

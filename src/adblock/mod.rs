@@ -891,16 +891,25 @@ mod tests {
             "https://www.example.com/images/photo.jpg?w=640",
             "https://mc.yandex.ru/watch/123456",
         ];
-        let rounds = 2000u32;
-        let started = Instant::now();
-        for _ in 0..rounds {
-            for url in urls {
-                let _ = should_block(e, url, "https://news.example.com/", Kind::Script);
+        // Прогрев кэшей не входит в замер. Медиана сохраняет порог при
+        // единичных паузах планировщика на общих машинах CI.
+        let measure = || {
+            let rounds = 2000u32;
+            let started = Instant::now();
+            for _ in 0..rounds {
+                for url in urls {
+                    let _ = should_block(e, url, "https://news.example.com/", Kind::Script);
+                }
             }
+            started.elapsed() / (rounds * urls.len() as u32)
+        };
+        for url in urls {
+            let _ = should_block(e, url, "https://news.example.com/", Kind::Script);
         }
-        let each = started.elapsed() / (rounds * urls.len() as u32);
-        // В выпуске ~2 мкс; в тестах наш код без оптимизации (движок — с ней,
-        // см. Cargo.toml) и машина CI медленнее.
+        let mut samples = std::array::from_fn::<_, 5, _>(|_| measure());
+        samples.sort_unstable();
+        let each = samples[2];
+        eprintln!("Блокировщик: {samples:?}, медиана {each:?}");
         assert!(each < Duration::from_micros(100), "{each:?} на запрос");
     }
 

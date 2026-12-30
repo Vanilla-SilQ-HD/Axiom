@@ -1,8 +1,8 @@
 [package]
 name = "silqo"
-version = "0.8.5"
+version = "1.0.0"
 edition = "2024"
-description = "Лёгкий десктопный браузер на Rust: минимум памяти, DuckDuckGo и панель Google AI Mode"
+description = "Silqo — браузер на Rust с интерфейсом на русском и английском языках"
 repository = "https://github.com/Vanilla-SilQ-HD/Axiom"
 readme = "README.md"
 license = "MIT"
@@ -104,7 +104,7 @@ winresource = "0.1.34"
 [package.metadata.deb]
 name = "silqo-browser"
 maintainer = "Vanilla-SilQ-HD <222036104+Vanilla-SilQ-HD@users.noreply.github.com>"
-copyright = "2026, Axiom contributors"
+copyright = "2026, Silqo and Axiom contributors"
 section = "web"
 priority = "optional"
 depends = "$auto, xdg-utils, curl, gstreamer1.0-plugins-good"
@@ -112,9 +112,9 @@ depends = "$auto, xdg-utils, curl, gstreamer1.0-plugins-good"
 # secret-tool для системной связки ключей менеджера паролей.
 recommends = "gstreamer1.0-libav, libsecret-tools"
 extended-description = """\
-Лёгкий браузер на Rust и системном WebView (WebKitGTK). Двойной поиск: \
-DuckDuckGo во вкладке и Google AI Mode в боковой панели, прокси только для \
-панели ИИ, спящие вкладки и тонкая настройка внешнего вида."""
+Silqo использует системный WebKitGTK. Поддерживает спящие вкладки, \
+рабочие пространства, блокировку рекламы, перенос закладок и истории \
+из других браузеров и подключение своего ИИ-помощника."""
 assets = [
     ["target/release/silqo", "usr/bin/silqo-browser", "755"],
     ["packaging/linux/axiom-browser.desktop", "usr/share/applications/silqo-browser.desktop", "644"],

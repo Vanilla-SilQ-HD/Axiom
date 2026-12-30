@@ -152,18 +152,19 @@ function createUpdate(ax) {
   }
 
   // «0.6.1 — 26 ноября 2026»: номер крупно, дата мельче.
-  function section(s) {
+  function section(s, singleVersion) {
     const title = String(s.title || '');
     const [ver, date] = title.split(' — ');
     const head = date ? `<b>${ax.esc(ver)}</b><small>${ax.esc(date)}</small>` : `<b>${ax.esc(title)}</b>`;
-    return `<section class="upn-sec"><h4>${head}</h4>${markdown(s.text || '')}</section>`;
+    const heading = title === singleVersion ? '' : `<h4>${head}</h4>`;
+    return `<section class="upn-sec">${heading}${markdown(s.text || '')}</section>`;
   }
 
   function notesBody() {
     const n = notes.get(notesKey());
     const next = which === 'next' && !!U.latest;
     const from = next ? U.current : n?.from || U.updated_from || '';
-    const sub = next ? `Silqo ${ax.esc(U.latest)} · Silqo ${ax.esc(U.current)}`
+    const sub = next ? `Silqo ${ax.esc(U.current)} → ${ax.esc(U.latest)}`
       : from ? `Silqo ${ax.esc(U.current)} · ${uiText('было')} ${ax.esc(from)}` : `${uiText('Установлен Silqo')} ${ax.esc(U.current)}`;
     const head = `<div class="upp-head"><span class="upp-logo">${logoSvg(36)}</span>
       <span class="upp-t"><b>${uiText('Что нового')}</b><small>${sub}</small></span></div>`;
@@ -175,7 +176,8 @@ function createUpdate(ax) {
     } else if (!n.sections.length) {
       list = `<p class="upp-msg">${uiText('Подробного списка для этой версии нет — он есть на странице релиза.')}</p>`;
     } else {
-      list = `<div class="upn">${n.sections.map(section).join('')}</div>`;
+      const singleVersion = n.sections.length === 1 ? `Silqo ${next ? U.latest : U.current}` : null;
+      list = `<div class="upn">${n.sections.map(s => section(s, singleVersion)).join('')}</div>`;
     }
     const github = n ? `<button class="lnk upn-gh" data-u="page" title="${uiText('Страница релиза на GitHub')}">${uiText('На GitHub')}${icon('popout')}</button>` : '';
     let acts;

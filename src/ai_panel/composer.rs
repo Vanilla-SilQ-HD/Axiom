@@ -27,9 +27,9 @@
 pub const HIDE: &str = r#"(() => {
   if (window !== window.top) return;
   const put = () => {
-    if (document.getElementById('axiom-ai-composer')) return;
+    if (document.getElementById('silqo-ai-composer')) return;
     const style = document.createElement('style');
-    style.id = 'axiom-ai-composer';
+    style.id = 'silqo-ai-composer';
     style.textContent = '[data-xid="aim-mars-input-plate"], [data-xid="m3fCN"], body > header[jsname="kNXmHc"] { display: none !important; }'
       + ' [data-xid="Lr04i"], [data-xid="Lr04i"] > * { grid-template-columns: 4px repeat(12, minmax(0, 1fr)) 4px !important; }';
     (document.head || document.documentElement).appendChild(style);

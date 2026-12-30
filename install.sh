@@ -36,7 +36,7 @@ for release in json.load(sys.stdin):
         match = re.fullmatch("v" + version, tag)
         if not match:
             continue
-        key = tuple(map(int, match.groups())) + (0,)
+        key = tuple(map(int, match.groups())) + (65536 if int(match[1]) else 0,)
     else:
         continue
     if best is None or key > best[0]:

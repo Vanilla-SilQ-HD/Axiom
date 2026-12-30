@@ -28,7 +28,7 @@ pub(super) fn current_tab_script(page: Option<&str>) -> String {
         || "null".to_owned(),
         |page| serde_json::to_string(page).unwrap_or_else(|_| "\"\"".to_owned()),
     );
-    CURRENT_TAB_CODE.replace("__AXIOM_PAGE__", &page)
+    CURRENT_TAB_CODE.replace("__SILQO_PAGE__", &page)
 }
 
 /// Путь прослойки «текущей вкладки» от корня расширения — для `prepend`.
@@ -271,7 +271,7 @@ mod tests {
     fn current_tab_script_embeds_the_page_as_a_js_string() {
         let script = current_tab_script(Some("https://a.test/\"';</script>\n"));
         assert!(script.contains(r#"const page = "https://a.test/\"';</script>\n";"#));
-        assert!(!script.contains("__AXIOM_PAGE__"));
+        assert!(!script.contains("__SILQO_PAGE__"));
         assert!(current_tab_script(Some("")).contains(r#"const page = "";"#));
         assert!(current_tab_script(None).contains("const page = null;"));
     }

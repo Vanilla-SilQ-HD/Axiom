@@ -310,7 +310,7 @@ impl Manager {
         let status = store.status();
         let (tx, rx) = mpsc::channel();
         let worker = std::thread::Builder::new()
-            .name("axiom-passwords".into())
+            .name("silqo-passwords".into())
             .spawn(move || run(store, rx, events))
             .ok();
         Self {

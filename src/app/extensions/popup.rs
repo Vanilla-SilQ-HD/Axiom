@@ -318,7 +318,7 @@ fn message(source: &str, body: &str, id: &str, token: u64) -> Option<Event> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct OpenTab {
-        #[serde(rename = "axiomOpenTab")]
+        #[serde(rename = "silqoOpenTab")]
         url: String,
         active: bool,
     }
@@ -378,7 +378,7 @@ mod tests {
     const SITE: &str = "https://example.test/account?mode=all";
 
     fn open(url: &str, active: bool) -> String {
-        serde_json::json!({"axiomOpenTab": url, "active": active}).to_string()
+        serde_json::json!({"silqoOpenTab": url, "active": active}).to_string()
     }
 
     #[test]
@@ -414,7 +414,7 @@ mod tests {
             "javascript:void(0)",
             "data:text/html,test",
             "ms-settings:",
-            "axiom://settings",
+            "silqo://settings",
             "blob:https://example.test/1",
             "relative/path",
         ] {
@@ -433,7 +433,7 @@ mod tests {
         assert!(
             message(
                 SOURCE,
-                r#"{"axiomOpenTab":"https://example.test","active":"false"}"#,
+                r#"{"silqoOpenTab":"https://example.test","active":"false"}"#,
                 ID,
                 1
             )

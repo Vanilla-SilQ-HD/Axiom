@@ -246,7 +246,7 @@ mod tests {
             source_url("file:///C:/x.html").as_deref(),
             Some("view-source:file:///C:/x.html")
         );
-        assert_eq!(source_url("axiom://newtab"), None);
+        assert_eq!(source_url("silqo://newtab"), None);
         assert_eq!(source_url("data:text/html,<b>x</b>"), None);
         assert_eq!(source_url("javascript:alert(1)"), None);
         assert!(is_source("view-source:https://example.com/"));

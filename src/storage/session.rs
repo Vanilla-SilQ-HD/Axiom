@@ -173,7 +173,12 @@ impl Session {
             let mut paired = false;
             // Новый номер каждой вкладки окна (выброшенная — `None`).
             let mut moved = Vec::with_capacity(window.tabs);
-            for (i, tab) in tabs.by_ref().take(window.tabs).enumerate() {
+            for (i, mut tab) in tabs.by_ref().take(window.tabs).enumerate() {
+                if let Some(url) = crate::tabs::omnibox::internal_address(&tab.url)
+                    && tab.url != url
+                {
+                    tab.url = url.into();
+                }
                 let extra = (tab.url == SETTINGS && std::mem::replace(&mut settings, true))
                     || (tab.url == HISTORY && std::mem::replace(&mut history, true))
                     || (tab.url == TASKS && std::mem::replace(&mut tasks, true))
@@ -798,6 +803,39 @@ mod tests {
         assert_eq!(windows[0].0.active, 1);
         assert_eq!(urls(windows[1].1), ["https://c.example/"]);
         assert!(windows[1].0.maximized);
+    }
+
+    #[test]
+    fn restores_preview_seven_pages_before_deduplication() {
+        let session = Session {
+            groups: Vec::new(),
+            tabs: vec![
+                tab("axiom://newtab"),
+                tab("axiom://settings"),
+                tab(SETTINGS),
+                tab("axiom://history"),
+                tab("axiom://tasks"),
+                tab("axiom://downloads"),
+                tab("axiom://localhost/"),
+                tab("https://example.org/"),
+            ],
+            active: 7,
+            windows: Vec::new(),
+        }
+        .normalized()
+        .unwrap_or_else(|| panic!("сессия Preview 7 не восстановилась"));
+        assert_eq!(
+            urls(&session.tabs),
+            [
+                crate::tabs::omnibox::NEWTAB,
+                SETTINGS,
+                HISTORY,
+                TASKS,
+                DOWNLOADS,
+                "https://example.org/"
+            ]
+        );
+        assert_eq!(session.windows[0].active, 5);
     }
 
     #[test]

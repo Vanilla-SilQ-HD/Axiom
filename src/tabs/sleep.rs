@@ -38,7 +38,7 @@ pub const DRAFT_TRACKER: &str = r"(() => {
     const t = e.composedPath()[0];
     if (e.isTrusted && t && !skip.test(t.type || '')) field = t;
   }, true);
-  Object.defineProperty(window, '__axiomDraft', {
+  Object.defineProperty(window, '__silqoDraft', {
     value: () => {
       const f = field;
       if (!f || !f.isConnected) return false;
@@ -50,7 +50,7 @@ pub const DRAFT_TRACKER: &str = r"(() => {
 
 /// Вопрос странице перед усыплением: место прокрутки и остался ли недописанный текст.
 pub const PROBE: &str = "(() => ({ y: window.scrollY, \
-    keep: typeof window.__axiomDraft === 'function' && window.__axiomDraft() }))()";
+    keep: typeof window.__silqoDraft === 'function' && window.__silqoDraft() }))()";
 
 /// Ответ страницы на [`PROBE`].
 #[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize)]
@@ -369,7 +369,7 @@ mod tests {
             "ftp://example.com/",
             "javascript:alert(1)",
             "file:///C:/x.html",
-            "axiom://settings",
+            "silqo://settings",
             "about:blank",
             "a..b.com",
             "exa$mple.com",
@@ -401,7 +401,7 @@ mod tests {
             "https://youtube.com.evil.example/",
             "https://youtu.be/xyz",
             "http://127.0.0.10/",
-            "axiom://newtab",
+            "silqo://newtab",
             "about:blank",
             "file:///C:/youtube.com",
             "",
@@ -473,7 +473,7 @@ mod tests {
         assert_eq!(list, sites(&["github.com"]));
         assert!(!site_kept(&list, "https://music.youtube.com/"));
         // У служебных страниц и адресов из одного слова сайта для списка нет.
-        assert_eq!(toggle_site(&mut list, "axiom://newtab"), None);
+        assert_eq!(toggle_site(&mut list, "silqo://newtab"), None);
         assert_eq!(toggle_site(&mut list, "http://intranet/"), None);
         // Список полон: новый сайт не добавляется, а убрать можно.
         let mut full: Vec<String> = (0..MAX_SITES).map(|i| format!("s{i}.example")).collect();

@@ -246,7 +246,7 @@ mod tests {
         assert_eq!(normalize(""), None);
         assert_eq!(normalize("javascript:alert(1)"), None);
         assert_eq!(normalize("file:///C:/Windows/win.ini"), None);
-        assert_eq!(normalize("axiom://settings"), None);
+        assert_eq!(normalize("silqo://settings"), None);
         assert_eq!(normalize("https://bank.ru@evil.example/"), None);
         assert_eq!(
             normalize(&format!("https://a.example/{}", "x".repeat(3000))),

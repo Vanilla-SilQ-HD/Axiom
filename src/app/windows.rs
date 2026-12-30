@@ -986,7 +986,7 @@ fn rect_contains(rect: Rect, scale: f64, x: f64, y: f64) -> bool {
 pub(super) fn send_ui(ui: &WebView, message: &ToUi<'_>) {
     match serde_json::to_string(message) {
         Ok(json) => {
-            let js = format!("window.axiom&&window.axiom.recv({json})");
+            let js = format!("window.silqo&&window.silqo.recv({json})");
             if let Err(err) = ui.evaluate_script(&js) {
                 eprintln!("интерфейс недоступен: {err}");
             }

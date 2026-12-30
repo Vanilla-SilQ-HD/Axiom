@@ -351,7 +351,7 @@ mod tests {
             ("http://127.0.0.1:18905/", "http://127.0.0.1:18906/", false),
             // Не сайт — не трогаем: интерфейс, файлы, пустая вкладка, кривой адрес.
             (
-                "axiom://localhost/",
+                "silqo://localhost/",
                 "http://192.168.0.1/favicon.ico",
                 false,
             ),
@@ -369,11 +369,11 @@ mod tests {
         assert!(wrong.is_empty(), "неверно: {wrong:#?}");
     }
 
-    /// Интерфейс на Windows — `https://axiom.localhost/`: этот компьютер, ему можно всё.
+    /// Интерфейс на Windows — `https://silqo.localhost/`: этот компьютер, ему можно всё.
     #[test]
     fn ui_and_lookalikes() {
         assert!(!crosses_into_local(
-            "https://axiom.localhost/index.html",
+            "https://silqo.localhost/index.html",
             "http://192.168.0.1/favicon.ico"
         ));
         // Шаблон `localhost*` ловит и такие адреса — правило их пропускает.

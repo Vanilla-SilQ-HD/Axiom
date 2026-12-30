@@ -951,7 +951,7 @@ const englishUi = uiLanguage === 'en' ? new Map([
   ['Включён, но не подключается — страницы не открываются', 'On, but the connection failed and pages can\'t load'],
   ['Включён, но прокси не отвечает — страницы не открываются', 'On, but the proxy isn\'t responding and pages can\'t load'],
   ['Включён, подключается…', 'On. Connecting…'],
-  ['Сейчас действует AXIOM_PROXY:', 'AXIOM_PROXY is currently set to'],
+  ['Прокси из переменной окружения:', 'Proxy set by environment variable:'],
   ['— настройки применятся без неё', '— remove it to use these settings'],
   ['Бесплатно и вписывать ничего не нужно: сайты видят адрес Cloudflare, а не ваш', 'Free with no setup required. Websites see Cloudflare\'s address.'],
   ['Свой SOCKS5- или HTTP-прокси: впишите его адрес ниже', 'Enter your SOCKS5 or HTTP proxy address below'],

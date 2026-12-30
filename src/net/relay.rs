@@ -171,7 +171,7 @@ impl Relay {
         });
         let accept = Arc::clone(&shared);
         thread::Builder::new()
-            .name("axiom-relay".into())
+            .name("silqo-relay".into())
             .spawn(move || accept_loop(&listener, &accept))?;
         Ok(Self { addr, shared })
     }
@@ -219,7 +219,7 @@ impl Relay {
     pub fn check(&self) {
         let shared = Arc::clone(&self.shared);
         let _ = thread::Builder::new()
-            .name("axiom-relay-check".into())
+            .name("silqo-relay-check".into())
             .stack_size(512 * 1024)
             .spawn(move || {
                 let (route, _, epoch) = shared.snapshot();
@@ -311,7 +311,7 @@ fn accept_loop(listener: &TcpListener, shared: &Arc<Shared>) {
                 let shared = Arc::clone(shared);
                 // Стек с запасом: в этом потоке и разрешение имён (NSS на Linux).
                 let spawned = thread::Builder::new()
-                    .name("axiom-relay-conn".into())
+                    .name("silqo-relay-conn".into())
                     .stack_size(512 * 1024)
                     .spawn(move || serve(&shared, stream));
                 if let Err(err) = spawned {
@@ -680,7 +680,7 @@ fn pipe(client: &TcpStream, upstream: &TcpStream) {
         return;
     };
     let up = thread::Builder::new()
-        .name("axiom-relay-pipe".into())
+        .name("silqo-relay-pipe".into())
         .stack_size(128 * 1024)
         .spawn(move || forward(&from_client, &to_upstream));
     forward(upstream, client);

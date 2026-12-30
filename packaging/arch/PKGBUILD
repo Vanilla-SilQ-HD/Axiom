@@ -1,9 +1,9 @@
 # Maintainer: Vanilla-SilQ-HD <222036104+Vanilla-SilQ-HD@users.noreply.github.com>
 pkgname=silqo-browser
 _repo=silqo
-pkgver=0.8.5
+pkgver=1.0.0
 pkgrel=1
-pkgdesc='Лёгкий браузер на Rust: минимум памяти, DuckDuckGo и панель Google AI Mode'
+pkgdesc='Silqo — браузер на Rust с интерфейсом на русском и английском языках'
 arch=('x86_64')
 url='https://github.com/Vanilla-SilQ-HD/Axiom'
 license=('MIT')
@@ -15,7 +15,7 @@ depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'gdk-pixbuf2' 'dbus'
 optdepends=('libsecret: password manager via Secret Service')
 makedepends=('cargo')
 options=('!lto' '!debug')
-# Локальный git archive из Release или README. Тег v0.8.5 унаследован от Axiom.
+# Локальный git archive из Release или README.
 source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
 
