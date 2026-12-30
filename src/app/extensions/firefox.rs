@@ -125,12 +125,12 @@ struct Release {
 fn release(addon: &Value, slug: &str) -> Result<Release> {
     match addon["type"].as_str().unwrap_or_default() {
         "extension" => {}
-        "statictheme" => bail!("Это тема оформления Firefox — в Axiom ставятся только расширения"),
+        "statictheme" => bail!("Это тема оформления Firefox — в Silqo ставятся только расширения"),
         "dictionary" => bail!(
-            "Это словарь для проверки орфографии Firefox — в Axiom ставятся только расширения"
+            "Это словарь для проверки орфографии Firefox — в Silqo ставятся только расширения"
         ),
-        "language" => bail!("Это языковой пакет Firefox — в Axiom ставятся только расширения"),
-        _ => bail!("Это не расширение — в Axiom ставятся только расширения"),
+        "language" => bail!("Это языковой пакет Firefox — в Silqo ставятся только расширения"),
+        _ => bail!("Это не расширение — в Silqo ставятся только расширения"),
     }
     ensure!(
         addon["status"] == "public" && addon["is_disabled"] != true,
@@ -363,7 +363,7 @@ fn convert(manifest: &mut Value, root: &Path, key: String) -> Result<()> {
     };
     ensure!(
         !object.contains_key("experiment_apis"),
-        "Расширение использует внутренние API Firefox — в Axiom оно работать не может"
+        "Расширение использует внутренние API Firefox — в Silqo оно работать не может"
     );
     // Только для Firefox. `update_url` убираем ещё и затем, чтобы движок сам не ходил
     // за обновлениями по адресу из пакета.

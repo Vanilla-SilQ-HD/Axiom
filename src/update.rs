@@ -1,23 +1,8 @@
-//! Обновления: Axiom сам узнаёт о новом релизе и предлагает обновиться.
-//!
-//! Номер последней версии берём из перенаправления `releases/latest` →
-//! `releases/tag/vX.Y.Z`: это обычная страница GitHub, а не API, поэтому лимита
-//! запросов нет, и кроме номера версии ничего не скачивается. На Windows
-//! обновления используют WinHTTP (он есть и в Windows 8, где нет `curl.exe`), а если
-//! WinHTTP не достучался — системный `curl.exe`; на Linux — системный `curl`.
-//!
-//! Windows: новый exe скачивается рядом с текущим, сверяется с SHA256SUMS.txt
-//! релиза и встаёт на его место. Работающий exe можно переименовать, но нельзя
-//! удалить, поэтому старый файл уезжает в `axiom.exe.old`, а новый процесс
-//! (`--updated`) ждёт, пока старый закроется. `axiom.exe.old` остаётся, пока
-//! новая версия не проработает 10 минут: если она не запускается, достаточно
-//! закрыть Axiom, удалить `axiom.exe` и переименовать `axiom.exe.old` в `axiom.exe`.
-//!
-//! Linux: Axiom стоит пакетом, обновлять его — дело apt или pacman.
-//! Показываем готовую команду.
-//!
-//! Открытая бета на Windows и Arch. По выбору пользователя проверяем ещё
-//! и пре-релиз GitHub beta. Версия 0.8.5-beta.362 новее 0.8.5 и старее 0.8.6.
+//! Silqo проверяет выпуски Vanilla-SilQ-HD/Axiom. Обычный канал использует
+//! releases/latest, канал Preview — список выпусков GitHub, включая предварительные.
+//! Windows скачивает exe и SHA256SUMS.txt из одного тега, проверяет файл,
+//! сохраняет резервную копию и перезапускает браузер. Linux открывает выпуск
+//! с пакетами форка. Проверка и скачивание выполняются в фоновых потоках.
 
 use std::{
     path::{Path, PathBuf},
@@ -38,24 +23,21 @@ mod notes;
 mod winhttp;
 pub use notes::{Range as NotesRange, Section as NotesSection, Which as NotesWhich};
 
-const REPO: &str = "https://github.com/mylifeitsbest/axiom";
+const REPO: &str = "https://github.com/Vanilla-SilQ-HD/Axiom";
+const RELEASES_API: &str = "https://api.github.com/repos/Vanilla-SilQ-HD/Axiom/releases";
 #[cfg_attr(not(windows), allow(dead_code))]
 const ASSET: &str = "Axiom-windows-x64.exe";
 #[cfg_attr(not(windows), allow(dead_code))]
 const SUMS: &str = "SHA256SUMS.txt";
 /// Аргумент запуска новой версии сразу после обновления.
 pub const UPDATED_FLAG: &str = "--updated";
-/// Как часто проверять, пока Axiom открыт.
+/// Как часто проверять, пока Silqo открыт.
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
-/// Бета-версии выходят с каждым коммитом — их проверяем чаще.
+/// Для предварительных сборок сохранён более частый интервал.
 const EVERY_BETA: Duration = Duration::from_secs(30 * 60);
 /// Повтор после неудачной проверки (например, не было сети).
 const RETRY: Duration = Duration::from_secs(30 * 60);
-/// Пре-релиз с бета-версиями и файл с номером последней из них
-/// (первая строка — версия, вторая — коммит).
-const BETA_TAG: &str = "beta";
-const VERSION_FILE: &str = "VERSION";
-/// Номер бета-версии задаёт CI (beta.yml); в обычной сборке его нет.
+/// Release задаёт номер предварительной сборки.
 const BETA_BUILD: Option<&str> = option_env!("AXIOM_BETA_BUILD");
 
 /// Версия: выпуск `1.2.3` или бета-версия `1.2.3-beta.N` после него.
@@ -100,15 +82,6 @@ impl Version {
     pub fn is_beta(&self) -> bool {
         self.3.is_some()
     }
-
-    /// Тег на GitHub, где лежат файлы этой версии.
-    fn tag(&self) -> String {
-        if self.is_beta() {
-            BETA_TAG.to_string()
-        } else {
-            format!("v{self}")
-        }
-    }
 }
 
 impl std::fmt::Display for Version {
@@ -121,110 +94,73 @@ impl std::fmt::Display for Version {
     }
 }
 
-/// Страница релиза на GitHub, где лежит эта версия.
-pub fn release_page(version: Version) -> String {
-    format!("{REPO}/releases/tag/{}", version.tag())
+/// Конкретный выпуск Silqo. У Preview номер версии не определяет тег целиком:
+/// в конце тега есть ещё и короткий SHA. Сохраняем его до скачивания файлов.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    version: Version,
+    tag: String,
 }
 
-/// Версия этой сборки строкой: `0.5.4` или `0.5.4-beta.312`.
+impl Release {
+    fn stable(tag: &str) -> Option<Self> {
+        let version = Version::parse(tag)?;
+        (!version.is_beta() && tag == format!("v{version}")).then(|| Self {
+            version,
+            tag: tag.to_owned(),
+        })
+    }
+
+    fn preview(tag: &str) -> Option<Self> {
+        let mut parts = tag.strip_prefix("preview-")?.split('-');
+        let base = parts.next()?;
+        let version = Version::parse(base)?;
+        let build = parts.next()?;
+        let n = build.parse::<u16>().ok()?;
+        let sha = parts.next()?;
+        if parts.next().is_some()
+            || version.is_beta()
+            || base != version.to_string()
+            || n == 0
+            || build != n.to_string()
+            || sha.len() != 7
+            || !sha.bytes().all(|c| c.is_ascii_hexdigit())
+        {
+            return None;
+        }
+        Some(Self {
+            version: Version::new(version.0, version.1, version.2, Some(n.into())),
+            tag: tag.to_owned(),
+        })
+    }
+}
+
+/// Версия этой сборки строкой: `0.8.5` или `0.8.5-beta.5`.
 pub fn current_string() -> &'static str {
     static TEXT: LazyLock<String> = LazyLock::new(|| Version::current().to_string());
     &TEXT
 }
 
-/// Команда установки открытой беты в Arch.
-const BETA_LINUX_COMMAND: &str = "curl -fsSL https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.sh | sh -s -- --beta";
-
-/// Чем обновляется эта копия Axiom. Каждая система использует свои варианты.
-#[allow(dead_code)]
+/// В Linux форк выпускает самостоятельные пакеты. Команды для системных
+/// репозиториев Axiom установили бы другой браузер поверх Silqo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum How {
-    /// Сам: скачать, проверить и перезапуститься (Windows).
     InPlace,
-    Apt,
-    Pacman,
-    /// Пакет `axiom-browser-bin` из AUR (или собранный по его PKGBUILD через makepkg).
-    Aur,
-    /// Только вручную: страница релиза (архив на Linux, другие системы).
     Manual,
 }
 
 impl How {
     fn detect() -> Self {
         #[cfg(debug_assertions)]
-        if let Ok(how) = std::env::var("AXIOM_UPDATE_HOW") {
-            match how.as_str() {
-                "apt" => return Self::Apt,
-                "pacman" => return Self::Pacman,
-                "aur" => return Self::Aur,
-                "manual" => return Self::Manual,
-                _ => {}
-            }
+        if std::env::var("AXIOM_UPDATE_HOW").as_deref() == Ok("manual") {
+            return Self::Manual;
         }
-        #[cfg(windows)]
-        let how = Self::InPlace;
-        #[cfg(target_os = "linux")]
-        let how = linux_how();
-        #[cfg(not(any(windows, target_os = "linux")))]
-        let how = Self::Manual;
-        how
-    }
-
-    /// Бета-версии есть только для Windows и Arch (пакет `axiom-browser-bin`).
-    fn has_beta(self) -> bool {
-        matches!(self, Self::InPlace | Self::Pacman | Self::Aur)
-    }
-
-    fn command(self, beta: bool) -> String {
-        match self {
-            Self::Pacman | Self::Aur if beta => BETA_LINUX_COMMAND,
-            Self::Apt => "sudo apt update && sudo apt install --only-upgrade axiom-browser",
-            // В Arch обновляют всю систему сразу: частичное обновление (-Sy) её ломает.
-            Self::Pacman => "sudo pacman -Syu",
-            // Скрипт сам выберет yay/paru или makepkg и не обновляет всю систему.
-            Self::Aur => {
-                "curl -fsSL https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.sh | sh"
-            }
-            Self::InPlace | Self::Manual => "",
+        if cfg!(windows) {
+            Self::InPlace
+        } else {
+            Self::Manual
         }
-        .into()
-    }
-}
-
-/// Пакет из нашего репозитория обновится командой; поставленный вручную .deb —
-/// только новым .deb со страницы релиза.
-#[cfg(target_os = "linux")]
-fn linux_how() -> How {
-    let exists = |p: &str| Path::new(p).exists();
-    if exists("/var/lib/dpkg/info/axiom-browser.list")
-        && (exists("/etc/apt/sources.list.d/axiom.list")
-            || exists("/etc/apt/sources.list.d/axiom.sources"))
-    {
-        return How::Apt;
-    }
-    // Каталог пакета в базе pacman: `<имя>-<версия>-<сборка>`.
-    let pacman_has = |name: &str| {
-        std::fs::read_dir("/var/lib/pacman/local").is_ok_and(|dir| {
-            dir.flatten().any(|e| {
-                e.file_name()
-                    .to_str()
-                    .and_then(|n| n.strip_prefix(name))
-                    .and_then(|rest| rest.strip_prefix('-'))
-                    .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
-            })
-        })
-    };
-    if pacman_has("axiom-browser-bin") {
-        return How::Aur;
-    }
-    let pacman_pkg = pacman_has("axiom-browser");
-    let pacman_repo = std::fs::read_to_string("/etc/pacman.conf")
-        .is_ok_and(|conf| conf.lines().any(|l| l.trim() == "[axiom]"));
-    if pacman_pkg && pacman_repo {
-        How::Pacman
-    } else {
-        How::Manual
     }
 }
 
@@ -252,7 +188,7 @@ pub enum Checked {
 #[derive(Debug)]
 pub enum UpdateEvent {
     /// Итог проверки и следила ли она за бета-версиями.
-    Checked(Result<Version, String>, bool),
+    Checked(Result<Option<Release>, String>, bool),
     /// Сколько байт скачано (только Windows).
     #[cfg_attr(not(windows), allow(dead_code))]
     Progress(u64),
@@ -285,8 +221,6 @@ pub struct View {
     pub checked: Checked,
     pub check_error: String,
     pub how: How,
-    /// Команда для терминала (apt, pacman).
-    pub command: String,
     /// Страница релиза с описанием изменений.
     pub page: String,
     /// Ответ на «Проверить» в настройках: интерфейс покажет итог.
@@ -299,13 +233,13 @@ pub struct View {
     pub beta_build: bool,
     /// Бета-версии для этой системы есть: показываем переключатель.
     pub beta_available: bool,
-    /// Axiom только что обновился с этой версии: интерфейс предложит «Что нового».
+    /// Silqo только что обновился с этой версии: интерфейс предложит «Что нового».
     pub updated_from: Option<String>,
 }
 
 pub struct Updater {
     phase: Phase,
-    latest: Option<Version>,
+    latest: Option<Release>,
     received: u64,
     error: String,
     checked: Checked,
@@ -316,7 +250,7 @@ pub struct Updater {
     how: How,
     /// Следить и за бета-версиями (если они есть для этой системы).
     beta: bool,
-    /// С какой версии Axiom обновился перед этим запуском.
+    /// С какой версии Silqo обновился перед этим запуском.
     updated_from: Option<Version>,
 }
 
@@ -342,22 +276,47 @@ impl Updater {
         self.updated_from = from.filter(|&v| v < Version::current());
     }
 
+    fn tag_for(&self, version: Version) -> Option<String> {
+        if let Some(release) = self.latest.as_ref().filter(|r| r.version == version) {
+            return Some(release.tag.clone());
+        }
+        if let Some(n) = version.3 {
+            let sha = option_env!("SILQO_PREVIEW_SHA")?.get(..7)?;
+            let tag = format!(
+                "preview-{}.{}.{}-{n}-{sha}",
+                version.0, version.1, version.2
+            );
+            return Release::preview(&tag)
+                .filter(|r| r.version == Version::current())
+                .map(|r| r.tag);
+        }
+        Some(format!("v{version}"))
+    }
+
+    pub fn release_page(&self, version: Version) -> String {
+        match self.tag_for(version) {
+            Some(tag) => format!("{REPO}/releases/tag/{tag}"),
+            None => format!("{REPO}/releases"),
+        }
+    }
+
     /// «Что нового»: скачать список изменений в фоне.
     pub fn notes(&self, which: NotesWhich, events: &EventLoopProxy<UserEvent>) {
         let current = Version::current();
-        let range = match (which, self.latest) {
+        let range = match (which, self.latest.as_ref()) {
             (NotesWhich::Next, Some(latest)) => NotesRange {
                 from: Some(current),
-                to: latest,
+                to: latest.version,
             },
             _ => NotesRange {
                 from: self.updated_from,
                 to: current,
             },
         };
+        let tag = self.tag_for(range.to);
         let events = events.clone();
         thread::spawn(move || {
-            let result = notes::fetch(range).map_err(|e| format!("{e:#}"));
+            let result = notes::fetch(range, tag.as_deref()).map_err(|e| format!("{e:#}"));
             let _ = events.send_event(UserEvent::Update(UpdateEvent::Notes(which, range, result)));
         });
     }
@@ -365,7 +324,6 @@ impl Updater {
     /// Включает или выключает бета-версии. Канал сменился — прежний ответ
     /// не годится: проверим заново при ближайшем тике. `true` — канал сменился.
     pub fn set_beta(&mut self, beta: bool) -> bool {
-        let beta = beta && self.how.has_beta();
         if beta == self.beta {
             return false;
         }
@@ -410,7 +368,7 @@ impl Updater {
     }
 
     /// Итог проверки. `true` — её запросил пользователь.
-    pub fn on_checked(&mut self, latest: Result<Version, String>, beta: bool) -> bool {
+    pub fn on_checked(&mut self, latest: Result<Option<Release>, String>, beta: bool) -> bool {
         if self.phase == Phase::Checking {
             self.phase = Phase::Idle;
         }
@@ -420,11 +378,11 @@ impl Updater {
             return std::mem::take(&mut self.manual);
         }
         match latest {
-            Ok(version) => {
+            Ok(release) => {
                 self.next_check = Instant::now() + if self.beta { EVERY_BETA } else { EVERY };
                 self.checked = Checked::Ok;
                 self.check_error.clear();
-                self.latest = (version > Version::current()).then_some(version);
+                self.latest = release.filter(|r| r.version > Version::current());
             }
             Err(error) => {
                 self.next_check = Instant::now() + RETRY;
@@ -437,7 +395,7 @@ impl Updater {
 
     /// «Обновить»: скачать новую версию в фоне (только там, где умеем сами).
     pub fn install(&mut self, events: &EventLoopProxy<UserEvent>) -> bool {
-        let Some(version) = self.latest else {
+        let Some(release) = self.latest.clone() else {
             return false;
         };
         if self.how != How::InPlace || !matches!(self.phase, Phase::Idle | Phase::Failed) {
@@ -448,7 +406,7 @@ impl Updater {
         self.error.clear();
         let events = events.clone();
         thread::spawn(move || {
-            let result = download(version, &events).map_err(|e| format!("{e:#}"));
+            let result = download(&release, &events).map_err(|e| format!("{e:#}"));
             let _ = events.send_event(UserEvent::Update(UpdateEvent::Downloaded(result)));
         });
         true
@@ -480,26 +438,25 @@ impl Updater {
     }
 
     pub fn view(&self, manual: bool, busy: bool) -> View {
-        let page = match self.latest {
-            Some(v) => release_page(v),
-            None => format!("{REPO}/releases/latest"),
+        let page = match &self.latest {
+            Some(r) => self.release_page(r.version),
+            None => format!("{REPO}/releases"),
         };
         View {
             current: current_string().to_string(),
-            latest: self.latest.map(|v| v.to_string()),
+            latest: self.latest.as_ref().map(|r| r.version.to_string()),
             phase: self.phase,
             received: self.received,
             error: self.error.clone(),
             checked: self.checked,
             check_error: self.check_error.clone(),
             how: self.how,
-            command: self.how.command(self.latest.is_some_and(|v| v.is_beta())),
             page,
             manual,
             busy,
             beta: self.beta,
             beta_build: Version::current().is_beta(),
-            beta_available: self.how.has_beta(),
+            beta_available: true,
             updated_from: self.updated_from.map(|v| v.to_string()),
         }
     }
@@ -553,7 +510,7 @@ pub(crate) fn curl() -> Command {
     // `-q` первым: не читать пользовательский .curlrc.
     cmd.args(["-q", "--silent", "--show-error", "--connect-timeout", "15"])
         .arg("--user-agent")
-        .arg(format!("Axiom/{}", Version::current()))
+        .arg(format!("Silqo/{}", Version::current()))
         .stdin(Stdio::null());
     if base_url().starts_with("https://") {
         // Только HTTPS, в том числе после перенаправлений на хранилище файлов.
@@ -583,24 +540,66 @@ fn curl_error(out: &std::process::Output) -> anyhow::Error {
     }
 }
 
-/// Самая новая версия: выпуск, а с `beta` — и бета-версия, если она новее.
-/// Если один канал недоступен, используем другой.
-fn fetch_latest(beta: bool) -> Result<Version> {
-    let stable = fetch_stable();
+/// У канала Preview свои неизменяемые теги. GitHub не возвращает их через
+/// releases/latest. В списке учитываются и более новые обычные выпуски.
+fn fetch_latest(beta: bool) -> Result<Option<Release>> {
     if !beta {
-        return stable;
+        return fetch_stable();
     }
-    let beta = fetch_beta();
-    match (stable, beta) {
-        (Ok(stable), Ok(beta)) => Ok(stable.max(beta)),
-        (Ok(version), Err(_)) | (Err(_), Ok(version)) => Ok(version),
-        (Err(err), Err(_)) => Err(err),
-    }
+    let base = base_url();
+    let url = if base == REPO {
+        format!("{RELEASES_API}?per_page=20")
+    } else {
+        format!("{base}/releases?per_page=20")
+    };
+    select_release(&get_text(&url, 30)?)
 }
 
-fn fetch_beta() -> Result<Version> {
-    let url = format!("{}/releases/download/{BETA_TAG}/{VERSION_FILE}", base_url());
-    beta_version(&get_text(&url, 30)?).ok_or_else(|| anyhow!("GitHub не назвал бета-версию"))
+fn select_release(text: &str) -> Result<Option<Release>> {
+    #[derive(serde::Deserialize)]
+    struct Published {
+        tag_name: String,
+        draft: bool,
+        prerelease: bool,
+        assets: Vec<Asset>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Asset {
+        name: String,
+        state: String,
+        size: u64,
+    }
+
+    let releases: Vec<Published> =
+        serde_json::from_str(text).context("не удалось прочитать список выпусков Silqo")?;
+    Ok(releases
+        .into_iter()
+        .filter_map(|item| {
+            let uploaded = |name| {
+                item.assets
+                    .iter()
+                    .any(|a| a.name == name && a.state == "uploaded" && a.size > 0)
+            };
+            let binary = if cfg!(windows) {
+                ASSET
+            } else {
+                "axiom-linux-x86_64.tar.gz"
+            };
+            if item.draft || !uploaded(binary) || !uploaded(SUMS) {
+                return None;
+            }
+            if item.prerelease {
+                // До перехода на Silqo в Preview не было NOTES.txt. Эти сборки
+                // обновлялись из исходного Axiom и не должны возвращаться в канал.
+                if !uploaded(notes::BETA_NOTES) {
+                    return None;
+                }
+                Release::preview(&item.tag_name)
+            } else {
+                Release::stable(&item.tag_name)
+            }
+        })
+        .max_by_key(|r| r.version))
 }
 
 /// Небольшие текстовые файлы обоих каналов. Если WinHTTP недоступен, попробуем curl.
@@ -632,16 +631,9 @@ fn get_text(url: &str, seconds: u32) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn beta_version(text: &str) -> Option<Version> {
-    text.lines()
-        .next()
-        .and_then(Version::parse)
-        .filter(Version::is_beta)
-}
-
 /// Номер последнего релиза из адреса, куда GitHub перенаправляет `releases/latest`.
 #[cfg(windows)]
-fn fetch_stable() -> Result<Version> {
+fn fetch_stable() -> Result<Option<Release>> {
     let url = format!("{}/releases/latest", base_url());
     let target = match winhttp::Response::get(&url, false, 30) {
         Ok(response) => response.location()?,
@@ -650,15 +642,15 @@ fn fetch_stable() -> Result<Version> {
         }
         Err(err) => return Err(err),
     };
-    version_from_tag_url(&target).ok_or_else(|| anyhow!("GitHub не назвал последнюю версию"))
+    release_from_redirect(&target)
 }
 
 #[cfg(not(windows))]
-fn fetch_stable() -> Result<Version> {
+fn fetch_stable() -> Result<Option<Release>> {
     fetch_stable_curl()
 }
 
-fn fetch_stable_curl() -> Result<Version> {
+fn fetch_stable_curl() -> Result<Option<Release>> {
     let out = curl()
         .args(["--max-time", "30", "--output", NULL_DEVICE])
         .args(["--write-out", "%{redirect_url}"])
@@ -669,18 +661,27 @@ fn fetch_stable_curl() -> Result<Version> {
         return Err(curl_error(&out));
     }
     let target = String::from_utf8_lossy(&out.stdout);
-    version_from_tag_url(target.trim()).ok_or_else(|| anyhow!("GitHub не назвал последнюю версию"))
+    release_from_redirect(target.trim())
 }
 
-fn version_from_tag_url(url: &str) -> Option<Version> {
-    let (_, rest) = url.split_once("/releases/tag/")?;
-    Version::parse(rest.split(['?', '#', '/']).next()?)
+fn release_from_redirect(url: &str) -> Result<Option<Release>> {
+    // Если опубликованы только Preview, GitHub ведёт на общий список.
+    let releases = format!("{}/releases", base_url());
+    if url.trim_end_matches('/') == releases {
+        return Ok(None);
+    }
+    let release = url
+        .strip_prefix(&format!("{releases}/tag/"))
+        .and_then(Release::stable)
+        .ok_or_else(|| anyhow!("GitHub не назвал последнюю версию Silqo"))?;
+    Ok(Some(release))
 }
 
 // ---------- установка (Windows) ----------
 
 #[cfg(windows)]
-fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Downloaded> {
+fn download(release: &Release, events: &EventLoopProxy<UserEvent>) -> Result<Downloaded> {
+    let version = release.version;
     use std::fs;
 
     let exe = std::env::current_exe().context("не найден путь к axiom.exe")?;
@@ -688,7 +689,7 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
         .parent()
         .ok_or_else(|| anyhow!("не найдена папка Axiom"))?;
     let part = dir.join(format!("axiom-{version}.download"));
-    let base = format!("{}/releases/download/{}", base_url(), version.tag());
+    let base = format!("{}/releases/download/{}", base_url(), release.tag);
     let sums = get_text(&format!("{base}/{SUMS}"), 60).context("контрольные суммы")?;
     let expected =
         checksum_for(&sums, ASSET).ok_or_else(|| anyhow!("в {SUMS} нет строки для {ASSET}"))?;
@@ -775,8 +776,8 @@ fn download_curl(url: &str, part: &Path, events: &EventLoopProxy<UserEvent>) -> 
 }
 
 #[cfg(not(windows))]
-fn download(_version: Version, _events: &EventLoopProxy<UserEvent>) -> Result<Downloaded> {
-    bail!("на этой системе Axiom обновляется пакетным менеджером")
+fn download(_release: &Release, _events: &EventLoopProxy<UserEvent>) -> Result<Downloaded> {
+    bail!("скачайте подходящий пакет Silqo со страницы выпуска")
 }
 
 /// Строка `sha256  имя` из вывода `sha256sum`.
@@ -925,7 +926,7 @@ fn open_locked(path: &Path) -> std::io::Result<std::fs::File> {
 
 #[cfg(not(windows))]
 fn install_and_launch(_part: &Path, _sha256: &str) -> Result<()> {
-    bail!("на этой системе Axiom обновляется пакетным менеджером")
+    bail!("скачайте подходящий пакет Silqo со страницы выпуска")
 }
 
 /// Exe ещё запущен: Windows не даёт открыть его на запись (а переименовать даёт).
@@ -1079,50 +1080,105 @@ mod tests {
         assert!(beta(0, 5, 4, 9) < beta(0, 5, 4, 312));
         assert!(beta(0, 5, 4, 312) < v(0, 5, 5));
         assert!(v(0, 5, 5) < beta(0, 5, 5, 313));
-        assert_eq!(beta(0, 5, 4, 312).tag(), "beta");
-        assert_eq!(v(0, 5, 4).tag(), "v0.5.4");
+    }
+
+    fn published(tag: &str, prerelease: bool) -> serde_json::Value {
+        let assets: Vec<_> = [ASSET, "axiom-linux-x86_64.tar.gz", SUMS, notes::BETA_NOTES]
+            .iter()
+            .map(|name| serde_json::json!({"name": name, "state": "uploaded", "size": 20}))
+            .collect();
+        serde_json::json!({"tag_name": tag, "prerelease": prerelease, "draft": false, "assets": assets})
     }
 
     #[test]
-    fn reads_beta_version_file() {
-        let text = "0.5.4-beta.312\n06ddbe2c0ffee\n";
-        assert_eq!(beta_version(text), Some(beta(0, 5, 4, 312)));
-        // Выпуск в файле бета-версий — не ответ.
-        assert_eq!(beta_version("0.5.4\n"), None);
-        assert_eq!(beta_version("<html>Not Found</html>"), None);
-        assert_eq!(beta_version(""), None);
+    fn preview_pins_the_tag_and_skips_incomplete_uploads() -> Result<()> {
+        let tag = "preview-9.9.9-10-abcdef0";
+        let mut releases = vec![
+            published("preview-9.9.9-9-111aaaa", true),
+            published(tag, true),
+            published("preview-9.9.9-11-222bbbb", true),
+            published("preview-9.9.9-12-333cccc", true),
+            published("preview-9.9.9-13-444dddd", true),
+            published("preview-9.9.9-14-555eeee", true),
+            published("preview-9.9.9-15-666ffff", false),
+            published("windows-0.8.5-2845b31", true),
+        ];
+        releases[2]["draft"] = true.into();
+        releases[3]["assets"][2]["state"] = "new".into();
+        releases[4]["assets"][2]["size"] = 0.into();
+        // В старых Preview с обновлением из Axiom нет NOTES.txt.
+        releases[5]["assets"][3]["name"] = "LICENSE.txt".into();
+        let latest = select_release(&serde_json::to_string(&releases)?)?;
+        assert_eq!(latest, Release::preview(tag));
+        let mut up = Updater::new();
+        up.set_beta(true);
+        up.on_checked(Ok(latest), true);
+        let view = up.view(false, false);
+        assert_eq!(view.latest.as_deref(), Some("9.9.9-beta.10"));
+        assert_eq!(view.page, format!("{REPO}/releases/tag/{tag}"));
+        assert_eq!(up.tag_for(beta(9, 9, 9, 10)).as_deref(), Some(tag));
+        releases.push(published("v9.9.10", false));
+        assert_eq!(
+            select_release(&serde_json::to_string(&releases)?)?,
+            Release::stable("v9.9.10")
+        );
+        assert_eq!(select_release("[]")?, None);
+        assert!(select_release("not JSON").is_err());
+        Ok(())
     }
 
     #[test]
-    fn beta_only_where_builds_exist() {
-        assert!(How::InPlace.has_beta() && How::Aur.has_beta() && How::Pacman.has_beta());
-        assert!(!How::Apt.has_beta() && !How::Manual.has_beta());
-        assert_eq!(How::Aur.command(true), BETA_LINUX_COMMAND);
-        assert_eq!(How::Pacman.command(true), BETA_LINUX_COMMAND);
-        assert_eq!(How::Pacman.command(false), "sudo pacman -Syu");
-        assert!(How::Apt.command(true).starts_with("sudo apt"));
+    fn invalid_or_noncanonical_tags_are_not_download_paths() {
+        for tag in [
+            "beta",
+            "preview-1.2.3-0-aaaaaaa",
+            "preview-1.2.3-65536-aaaaaaa",
+            "preview-1.2.3-01-aaaaaaa",
+            "preview-v1.2.3-9-aaaaaaa",
+            "preview-1.2.3-5-../evil",
+            "preview-1.2.3-5-aaaaaaa/path",
+            "preview-1.2.3-5-zzzzzzz",
+            "preview-1.2.3-5-aaaaaaa-ignored",
+        ] {
+            assert!(Release::preview(tag).is_none(), "{tag}");
+        }
+        assert!(Release::stable("1.2.3").is_none());
+        assert!(Release::stable("v1.2.3-beta.1").is_none());
+    }
+
+    #[test]
+    fn same_build_does_not_offer_itself() {
+        let mut up = Updater::new();
+        let current = Version::current();
+        up.on_checked(
+            Ok(Some(Release {
+                version: current,
+                tag: String::new(),
+            })),
+            false,
+        );
+        assert!(up.view(false, false).latest.is_none());
+        if let Some(sha) = option_env!("SILQO_PREVIEW_SHA") {
+            assert!(up.release_page(current).ends_with(&sha[..7]));
+        }
     }
 
     #[test]
     fn switching_channel_drops_stale_answer() {
         let mut up = Updater::new();
-        up.how = How::InPlace;
-        up.latest = Some(v(0, 5, 5));
+        up.latest = Release::stable("v0.5.5");
         up.checked = Checked::Ok;
         up.set_beta(true);
         assert!(up.beta && up.latest.is_none() && up.checked == Checked::Never);
-        // Ответ проверки, начатой до переключения, пропускаем.
         up.phase = Phase::Checking;
-        up.on_checked(Ok(v(9, 9, 9)), false);
+        up.on_checked(Ok(Release::stable("v9.9.9")), false);
         assert_eq!(up.latest, None);
         assert_eq!(up.phase, Phase::Idle);
-        up.on_checked(Ok(beta(9, 9, 9, 1)), true);
-        assert_eq!(up.latest, Some(beta(9, 9, 9, 1)));
-        // Где бета-версий нет, канал не включается.
-        let mut apt = Updater::new();
-        apt.how = How::Apt;
-        apt.set_beta(true);
-        assert!(!apt.beta);
+        let preview = Release::preview("preview-9.9.9-1-123abcd");
+        up.on_checked(Ok(preview.clone()), true);
+        assert_eq!(up.latest, preview);
+        up.set_beta(false);
+        assert!(up.latest.is_none());
     }
 
     #[test]
@@ -1145,14 +1201,16 @@ mod tests {
     }
 
     #[test]
-    fn reads_tag_from_redirect() {
-        let url = "https://github.com/mylifeitsbest/axiom/releases/tag/v0.3.1";
-        assert_eq!(version_from_tag_url(url), Some(v(0, 3, 1)));
+    fn reads_tag_from_redirect() -> Result<()> {
+        let releases = format!("{}/releases", base_url());
         assert_eq!(
-            version_from_tag_url("https://github.com/mylifeitsbest/axiom/releases"),
-            None
+            release_from_redirect(&format!("{releases}/tag/v0.3.1"))?,
+            Release::stable("v0.3.1")
         );
-        assert_eq!(version_from_tag_url(""), None);
+        assert_eq!(release_from_redirect(&releases)?, None);
+        assert!(release_from_redirect("https://example.org/releases/tag/v9.0.0").is_err());
+        assert!(release_from_redirect("").is_err());
+        Ok(())
     }
 
     #[test]

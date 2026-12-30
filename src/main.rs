@@ -1,4 +1,4 @@
-//! Axiom — лёгкий браузер на системном WebView.
+//! Silqo — лёгкий браузер на системном WebView.
 //!
 //! Архитектура: окна `tao`, в каждом служебный webview с интерфейсом (`ui/`)
 //! и дочерние webview для вкладок и панели ИИ поверх области контента.
@@ -73,7 +73,7 @@ fn run() -> Result<()> {
     }
     if command == Some("--install") {
         let path = system::install()?;
-        println!("Axiom установлен: {}", path.display());
+        println!("Silqo установлен: {}", path.display());
         return Ok(());
     }
     if command == Some("--check-import") {
@@ -193,7 +193,7 @@ fn relaunch() {
     let spawned = std::env::current_exe()
         .and_then(|exe| std::process::Command::new(exe).arg(RELAUNCH_FLAG).spawn());
     if let Err(err) = spawned {
-        eprintln!("не удалось запустить Axiom заново: {err}");
+        eprintln!("не удалось запустить Silqo заново: {err}");
     }
 }
 
@@ -212,7 +212,7 @@ fn quit_on_signals(proxy: tao::event_loop::EventLoopProxy<UserEvent>) {
     for (signal, name) in signals {
         let proxy = proxy.clone();
         gtk::glib::unix_signal_add(signal, move || {
-            eprintln!("получен {name}: Axiom закрывается");
+            eprintln!("получен {name}: Silqo закрывается");
             // Закрыть попросила система: даже если она оборвёт процесс раньше, чем он
             // закроется сам (выход из сеанса), это не вылет.
             reports::closing_on_request();
@@ -264,7 +264,7 @@ fn absolute_file(arg: String) -> String {
 /// Пишет фатальную ошибку в stderr и в файл рядом с профилем,
 /// потому что в release-сборке на Windows консоли нет.
 fn report_fatal(err: &anyhow::Error) {
-    let text = format!("Axiom не смог запуститься: {err:#}");
+    let text = format!("Silqo не смог запуститься: {err:#}");
     eprintln!("{text}");
     if let Ok(paths) = storage::Paths::resolve() {
         use std::io::Write;

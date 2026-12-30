@@ -1408,7 +1408,7 @@ impl App {
             crate::system::dialog::Pick::SaveCsv,
             "Куда сохранить пароли",
             crate::downloads::folder().as_deref(),
-            Some("Пароли Axiom.csv"),
+            Some("Пароли Silqo.csv"),
         );
         let Some(path) = picked else {
             self.password_cancelled(request);

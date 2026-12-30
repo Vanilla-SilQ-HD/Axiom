@@ -125,12 +125,12 @@ pub use self::linux::{is_default_browser, make_default};
 
 #[cfg(not(windows))]
 pub fn install() -> anyhow::Result<PathBuf> {
-    anyhow::bail!("на этой системе Axiom ставится через пакетный менеджер")
+    anyhow::bail!("на этой системе Silqo ставится через пакетный менеджер")
 }
 
 #[cfg(not(windows))]
 pub fn uninstall() -> anyhow::Result<()> {
-    anyhow::bail!("на этой системе Axiom удаляется через пакетный менеджер")
+    anyhow::bail!("на этой системе Silqo удаляется через пакетный менеджер")
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -140,5 +140,5 @@ pub fn is_default_browser() -> bool {
 
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn make_default() -> anyhow::Result<bool> {
-    anyhow::bail!("выберите Axiom браузером по умолчанию в настройках системы")
+    anyhow::bail!("выберите Silqo браузером по умолчанию в настройках системы")
 }

@@ -55,7 +55,7 @@ impl PasswordStore {
             self.create(&secret)
         } else {
             self.unlock(&secret).map_err(|_| anyhow::anyhow!(
-                "Не удалось открыть пароли. Проверьте системное хранилище ключей и доступ к профилю Axiom"
+                "Не удалось открыть пароли. Проверьте системное хранилище ключей и доступ к профилю Silqo"
             ))
         }
     }

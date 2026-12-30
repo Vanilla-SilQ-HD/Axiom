@@ -29,6 +29,16 @@ pub enum Language {
     En,
 }
 
+pub const DISPLAY_NAME: &str = "Silqo";
+
+pub fn window_title(private: bool, language: Language) -> &'static str {
+    match (private, language) {
+        (false, _) => DISPLAY_NAME,
+        (true, Language::Ru) => "Silqo — инкогнито",
+        (true, Language::En) => "Silqo — Incognito",
+    }
+}
+
 pub fn url() -> String {
     // Только для разработки: открыть нужный экран сразу (`AXIOM_UI_HASH=settings:look`).
     #[cfg(debug_assertions)]
@@ -81,6 +91,11 @@ struct Asset {
 }
 
 const ASSETS: &[Asset] = &[
+    Asset {
+        path: "/logo.svg",
+        mime: "image/svg+xml",
+        bytes: include_bytes!("../../assets/logo.svg"),
+    },
     Asset {
         path: "/window-icons.png",
         mime: "image/png",
@@ -318,6 +333,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn titles_and_logo_use_the_display_name() {
+        for language in [Language::Ru, Language::En] {
+            assert_eq!(window_title(false, language), "Silqo");
+        }
+        assert_eq!(window_title(true, Language::Ru), "Silqo — инкогнито");
+        assert_eq!(window_title(true, Language::En), "Silqo — Incognito");
+        assert!(ASSETS.iter().any(|a| {
+            a.path == "/logo.svg"
+                && a.mime == "image/svg+xml"
+                && String::from_utf8_lossy(a.bytes).contains("<title>Silqo</title>")
+        }));
+    }
+
+    #[test]
     fn origin_check() {
         assert!(is_ui_origin(&url()));
         assert!(is_ui_origin(&url_for(true, Language::En)));
@@ -380,7 +409,7 @@ mod tests {
         for attr in ["src=\"", "href=\""] {
             for part in index.split(attr).skip(1) {
                 let name = part.split('"').next().unwrap_or_default();
-                if !(name.ends_with(".js") || name.ends_with(".css")) {
+                if !(name.ends_with(".js") || name.ends_with(".css") || name.ends_with(".svg")) {
                     continue;
                 }
                 files += 1;

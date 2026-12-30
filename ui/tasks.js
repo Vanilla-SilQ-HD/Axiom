@@ -34,8 +34,8 @@ function createTasks(ax) {
   // Части самого браузера: значок, название, что это. `linux` — подпись там,
   // где по вкладкам память не видна (WebKitGTK не говорит, чей процесс).
   const PARTS = {
-    ui: { ic: 'layout', name: uiText('Интерфейс Axiom'), note: uiText('Панель вкладок, адресная строка и служебные вкладки — эта тоже') },
-    app: { ic: 'spark', name: 'Axiom', note: uiText('Окно, вкладки, история и загрузки') },
+    ui: { ic: 'layout', name: uiText('Интерфейс Silqo'), note: uiText('Панель вкладок, адресная строка и служебные вкладки — эта тоже') },
+    app: { ic: 'spark', name: 'Silqo', note: uiText('Окно, вкладки, история и загрузки') },
     engine: { ic: 'globe', name: uiText('Движок WebView2'), note: uiText('Главный процесс: окна страниц, сеть, куки') },
     gpu: { ic: 'monitor', name: uiText('Видеокарта'), note: uiText('Отрисовка страниц и видео') },
     utility: { ic: 'database', name: uiText('Сеть, звук и службы'), note: uiText('Загрузка страниц, звук, хранилище сайтов') },
@@ -58,7 +58,7 @@ function createTasks(ax) {
         <div class="tk-hero">
           <div class="tk-hero-top">
             <span class="tk-hero-n">
-              <span class="tk-lbl">${uiText('Axiom занимает')}</span>
+              <span class="tk-lbl">${uiText('Silqo занимает')}</span>
               <span class="tk-big" id="tkMem"><b>—</b><small></small></span>
               <span class="tk-sub" id="tkMemSub">${uiText('Считаем…')}</span>
             </span>
@@ -128,8 +128,8 @@ function createTasks(ax) {
     if (ram) {
       meter.style.setProperty('--ax', `${(ax / ram) * 100}%`);
       meter.style.setProperty('--oth', `${(other / ram) * 100}%`);
-      meter.setAttribute('aria-label', `${uiText('Оперативная память компьютера')} ${tkMem(ram)}. Axiom ${tkMem(ax)}. ${uiText('Другие программы')} ${tkMem(other)}. ${uiText('Свободно')} ${tkMem(free)}`);
-      $('#tkLegend', page).innerHTML = `<span><i class="k-ax"></i>Axiom <b>${tkMem(ax)}</b></span>`
+      meter.setAttribute('aria-label', `${uiText('Оперативная память компьютера')} ${tkMem(ram)}. Silqo ${tkMem(ax)}. ${uiText('Другие программы')} ${tkMem(other)}. ${uiText('Свободно')} ${tkMem(free)}`);
+      $('#tkLegend', page).innerHTML = `<span><i class="k-ax"></i>Silqo <b>${tkMem(ax)}</b></span>`
         + `<span><i class="k-oth"></i>${uiText('Другие программы')} <b>${tkMem(other)}</b></span>`
         + `<span><i class="k-free"></i>${uiText('Свободно')} <b>${tkMem(free)}</b> ${uiText('из')} ${tkMem(ram)}</span>`;
     }
@@ -311,7 +311,7 @@ function createTasks(ax) {
       }
     }
     list.classList.toggle('empty', !tabs.length);
-    if (!tabs.length) list.dataset.empty = uiText('Открытых сайтов нет: только служебные вкладки Axiom');
+    if (!tabs.length) list.dataset.empty = uiText('Открытых сайтов нет: только служебные вкладки Silqo');
     $('#tkLinux', page).hidden = !!v.per_tab;
   }
   function collapse(el) {

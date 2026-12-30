@@ -58,12 +58,12 @@ pub fn shown(err: &anyhow::Error) -> bool {
 }
 
 // Строки разбиты вручную: сам MessageBox переносит русский текст посреди слова.
-const ASK: &str = "Axiom показывает страницы с помощью компонента\n\
+const ASK: &str = "Silqo показывает страницы с помощью компонента\n\
 Microsoft Edge WebView2, а в этой Windows его нет.\n\
 Так бывает, если Microsoft Edge удалили.\n\n\
-Установить WebView2 сейчас? Axiom скачает установщик\n\
+Установить WebView2 сейчас? Silqo скачает установщик\n\
 с сайта Microsoft (около 2 МБ), дальше он сам докачает\n\
-остальное. Когда установка закончится, Axiom откроется.";
+остальное. Когда установка закончится, Silqo откроется.";
 
 /// WebView2 есть или его удалось поставить — можно строить окно.
 pub fn ensure() -> Result<()> {
@@ -73,7 +73,7 @@ pub fn ensure() -> Result<()> {
     eprintln!("WebView2 не найден — предлагаем установить");
     if !ask(ASK) {
         tell(&format!(
-            "Без WebView2 Axiom не сможет открыться.\n\n\
+            "Без WebView2 Silqo не сможет открыться.\n\n\
              Установить его можно и позже со страницы Microsoft:\n\
              {PAGE}\n\
              (Ctrl+C скопирует этот текст.)"
@@ -91,7 +91,7 @@ pub fn ensure() -> Result<()> {
     edge_update_log(&marks);
     let offline = format!(
         "Не получилось установить WebView2:\n{err:#}.\n\n\
-         Попробовать полный установщик? Axiom скачает его\n\
+         Попробовать полный установщик? Silqo скачает его\n\
          с сайта Microsoft (около 290 МБ) и запустит: он\n\
          ставит WebView2 целиком, ничего не докачивая."
     );
@@ -119,7 +119,7 @@ pub fn ensure() -> Result<()> {
          {PAGE_HINT}:\n\
          {PAGE}\n\
          (Ctrl+C скопирует этот текст.)\n\n\
-         После установки запустите Axiom снова."
+         После установки запустите Silqo снова."
     ));
     Err(err.context(Shown("WebView2 не найден, установить не вышло")))
 }
@@ -154,17 +154,17 @@ fn start_failure_text(err: &anyhow::Error, language: Language, version: Option<&
             .unwrap_or_default();
         return match language {
             Language::Ru => format!(
-                "Axiom не смог восстановить связь с компонентом\n\
+                "Silqo не смог восстановить связь с компонентом\n\
                  Microsoft Edge WebView2{version}.\n\n\
                  Обновите или переустановите WebView2 с сайта Microsoft\n\
-                 ({PAGE_HINT}) и снова запустите Axiom.\n{PAGE}\n\n\
+                 ({PAGE_HINT}) и снова запустите Silqo.\n{PAGE}\n\n\
                  {code}\n\nCtrl+C скопирует этот текст."
             ),
             Language::En => format!(
-                "Axiom could not reconnect to\n\
+                "Silqo could not reconnect to\n\
                  Microsoft Edge WebView2{version}.\n\n\
                  Update or reinstall WebView2 from Microsoft using the\n\
-                 Evergreen Standalone Installer (x64), then start Axiom again.\n{PAGE}\n\n\
+                 Evergreen Standalone Installer (x64), then start Silqo again.\n{PAGE}\n\n\
                  {code}\n\nPress Ctrl+C to copy this message."
             ),
         };
@@ -177,21 +177,21 @@ fn start_failure_text(err: &anyhow::Error, language: Language, version: Option<&
     if language == Language::En {
         return if full.contains("WebView2") {
             format!(
-                "Axiom could not start Microsoft Edge WebView2.\n\n{detail}\n\n\
+                "Silqo could not start Microsoft Edge WebView2.\n\n{detail}\n\n\
                      Restart your computer. If the problem persists, reinstall\n\
                      WebView2 using the Evergreen Standalone Installer (x64).\n\
                      {PAGE}\n\nPress Ctrl+C to copy this message."
             )
         } else {
             format!(
-                "Axiom could not start.\n\n{detail}\n\n\
-                     Try starting Axiom again.\nPress Ctrl+C to copy this message."
+                "Silqo could not start.\n\n{detail}\n\n\
+                     Try starting Silqo again.\nPress Ctrl+C to copy this message."
             )
         };
     }
     if full.contains("WebView2") {
         format!(
-            "Axiom не смог открыться: не запустился компонент\n\
+            "Silqo не смог открыться: не запустился компонент\n\
              Microsoft Edge WebView2, которым он показывает страницы.\n\n\
              {detail}\n\n\
              Обычно помогает перезагрузить компьютер. Если нет —\n\
@@ -202,7 +202,7 @@ fn start_failure_text(err: &anyhow::Error, language: Language, version: Option<&
         )
     } else {
         format!(
-            "Axiom не смог открыться:\n\n{detail}\n\n\
+            "Silqo не смог открыться:\n\n{detail}\n\n\
              Попробуйте запустить его ещё раз.\n\
              (Ctrl+C скопирует этот текст.)"
         )
@@ -507,7 +507,7 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 fn message(text: &str, kind: u32) -> i32 {
-    let (text, caption) = (wide(text), wide("Axiom"));
+    let (text, caption) = (wide(text), wide(crate::ui::DISPLAY_NAME));
     // SAFETY: строки с нулём на конце живут до конца вызова; окна-владельца нет.
     unsafe {
         MessageBoxW(

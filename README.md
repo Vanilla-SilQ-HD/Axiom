@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/logo.svg" width="96" height="96" alt="Логотип Axiom">
+  <img src="assets/logo.svg" width="96" height="96" alt="Логотип Silqo">
 </p>
 
-<h1 align="center">Axiom</h1>
+<h1 align="center">Silqo</h1>
 
 <p align="center">
   <a href="https://github.com/Vanilla-SilQ-HD/Axiom/releases"><b>Скачать сборки форка RU/EN для Windows и Linux x64</b></a>
@@ -10,7 +10,7 @@
 
 Для нового выпуска откройте [Actions → Release](https://github.com/Vanilla-SilQ-HD/Axiom/actions/workflows/release.yml), выберите **Run workflow** и ветку `main`. Отметьте флажок публикации для создания отдельного предварительного релиза. Без флажка файлы останутся в разделе **Artifacts** выбранного запуска.
 
-Ссылки и команды установки ниже относятся к [исходному Axiom](https://github.com/mylifeitsbest/axiom). Встроенная проверка обновлений тоже обращается к исходному проекту.
+Silqo — независимый форк [Axiom](https://github.com/mylifeitsbest/axiom). Встроенные обновления Silqo берутся из [Releases форка](https://github.com/Vanilla-SilQ-HD/Axiom/releases). Имя файла `axiom.exe`, пакет `axiom-browser` и пути к профилю сохранены для совместимости. Установка может заменить Axiom.
 
 <p align="center">
   Лёгкий браузер на Rust. Минимум памяти, никакого лишнего шума<br>
@@ -18,16 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/mylifeitsbest/axiom/releases/latest/download/Axiom-windows-x64.exe"><b>Windows</b></a> ·
-  <a href="https://github.com/mylifeitsbest/axiom/releases/latest/download/axiom_amd64.deb"><b>Ubuntu / Debian / Kali</b></a> ·
-  <a href="https://github.com/mylifeitsbest/axiom/releases/latest/download/axiom-x86_64.pkg.tar.zst"><b>Arch</b></a> ·
-  <a href="https://github.com/mylifeitsbest/axiom/releases/latest">Все файлы</a>
-</p>
-
-<p align="center">
   <a href="PRIVACY.md">Конфиденциальность</a> ·
-  <a href="LICENSE">MIT</a> ·
-  <a href="https://www.donationalerts.com/r/senzorix">Поддержать автора</a>
+  <a href="LICENSE">MIT</a>
 </p>
 
 <p align="center">
@@ -69,106 +61,24 @@
 
 ## Установка
 
-### Windows 10 и 11
+Выберите [выпуск Silqo для Windows и Linux x64](https://github.com/Vanilla-SilQ-HD/Axiom/releases). Старые выпуски с названием Axiom использовали исходный канал обновлений. Для перехода на Silqo первую сборку с новым именем нужно скачать вручную.
 
-Одной командой в PowerShell (скачает последний релиз, проверит SHA256 и установит без прав администратора):
+| Система | Файл |
+| --- | --- |
+| Windows 10 и 11 с WebView2 | `Axiom-windows-x64.exe` или `Axiom-windows-x64.zip` |
+| Ubuntu 22.04+, Debian 12+, Kali | `axiom_amd64.deb` |
+| Arch Linux | `axiom-x86_64.pkg.tar.zst` |
+| Другие дистрибутивы Linux с WebKitGTK 4.1 | `axiom-linux-x86_64.tar.gz` |
 
-```powershell
-irm https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.ps1 | iex
-```
+Файлы сохранили технические имена Axiom. Контрольные суммы находятся в `SHA256SUMS.txt` того же выпуска. Установка в Windows использует `%LOCALAPPDATA%\Programs\Axiom\axiom.exe`, профиль — `%LOCALAPPDATA%\Axiom`. Более старая установленная копия может обновиться при запуске скачанного EXE. Чтобы открыть PDF, выберите Silqo в меню «Открыть с помощью».
 
-Или вручную: скачайте [`Axiom-windows-x64.exe`](https://github.com/mylifeitsbest/axiom/releases/latest/download/Axiom-windows-x64.exe) и запустите. Файл пока не подписан сертификатом (см. [«Подпись exe»](#подпись-exe)), поэтому SmartScreen может предупредить: «Подробнее» → «Выполнить в любом случае». При первом запуске откроется приветствие: выбор вида, перенос из другого браузера, «Установить» и выбор браузера по умолчанию.
-
-Нужен WebView2 Runtime. В Windows 10 и 11 он уже есть.
-
-Чтобы открыть локальный PDF во вкладке, выберите «Открыть с помощью» → «Axiom». Если Windows запрашивает путь к программе, укажите `%LOCALAPPDATA%\Programs\Axiom\axiom.exe`.
-
-Удаление: `axiom.exe --uninstall`, затем удалите папку `%LOCALAPPDATA%\Programs\Axiom` (профиль лежит в `%LOCALAPPDATA%\Axiom`).
+Скрипты `install.ps1` и `install.sh` и сторонние репозитории пакетов исходного проекта устанавливают Axiom. Для Silqo используйте файлы форка. Если в Linux у вас уже подключён репозиторий Axiom, системное обновление может заменить пакет Silqo.
 
 ### Обновления
 
-Раз в несколько часов Axiom узнаёт номер последнего релиза: открывает `github.com/mylifeitsbest/axiom/releases/latest` системным `curl` и читает, куда GitHub перенаправляет. Проверку можно выключить в настройках («Система» → «Проверять автоматически»), там же есть кнопка «Проверить».
+В разделе **Настройки → Система** можно запустить проверку вручную или выключить автоматические проверки. Обычный канал использует стабильные теги `vX.Y.Z`. Переключатель «Бета-версии» включает также предварительные выпуски Silqo. При первом запуске Preview он включается, если в профиле ещё нет явного выбора.
 
-Когда есть новая версия, в панели появляется кнопка «Обновить». На Windows Axiom скачивает `Axiom-windows-x64.exe` из релиза в свою папку, сверяет его с `SHA256SUMS.txt` и ставит на место текущего exe, затем перезапускается с теми же вкладками. Если папка недоступна для записи или сумма не совпала, ничего не меняется, и Axiom предложит скачать версию вручную. Прежняя версия остаётся рядом как `axiom.exe.old`, пока новая не проработает 10 минут: если новая не запускается, закройте Axiom, удалите `axiom.exe` и переименуйте `axiom.exe.old` в `axiom.exe`. На Linux Axiom стоит пакетом, поэтому кнопка показывает команду для apt или pacman.
-
-### Бета-версии
-
-Бета-тест открыт для Windows и Arch Linux. [Скачайте бету для Windows](https://github.com/mylifeitsbest/axiom/releases/download/beta/Axiom-windows-x64.exe) или откройте [страницу беты](https://github.com/mylifeitsbest/axiom/releases/tag/beta). Заявка, контакты и ключ не нужны. В версиях до 0.8.5 включительно ещё есть старая форма. Её можно пропустить и скачать новую сборку напрямую.
-
-- **Windows** — скачайте EXE выше или в новом окне PowerShell выполните `$env:AXIOM_BETA='1'; irm https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.ps1 | iex`.
-- **Arch Linux** — `curl -fsSL https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.sh | sh -s -- --beta`. Вернуться на текущий выпуск можно командой с `--stable` вместо `--beta`.
-
-Канал выбирается в «Настройки → Система → Бета-версии». У новой установки бета-сборки он включён, явный выбор пользователя сохраняется. Если выключить бету, Axiom предложит следующий стабильный выпуск, когда тот станет новее вашей сборки. Тестовые сборки могут содержать ошибки. [Сообщить о проблеме](https://github.com/mylifeitsbest/axiom/issues).
-
-### Linux одной командой
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.sh | sh
-```
-
-На Ubuntu, Debian и Kali скрипт подключит подписанный репозиторий Axiom, и браузер будет обновляться вместе с системой (`sudo apt upgrade`). На Arch он поставит пакет `axiom-browser-bin` из AUR (через `yay` или `paru`, а без них — `makepkg -si`) и систему не обновляет. Установку этим скриптом CI проверяет в чистых Ubuntu 22.04, Ubuntu 24.04, Kali и Arch.
-
-На Linux пакет и команда запуска называются `axiom-browser` (в AUR пакет — `axiom-browser-bin`). В Debian, Ubuntu и Kali уже есть пакет `axiom` (это система компьютерной алгебры), и так их не перепутать.
-
-### Ubuntu, Debian, Kali (apt) — вручную
-
-```sh
-curl -fsSL https://mylifeitsbest.github.io/axiom/axiom.gpg | sudo tee /usr/share/keyrings/axiom.gpg > /dev/null
-echo "deb [arch=amd64 signed-by=/usr/share/keyrings/axiom.gpg] https://mylifeitsbest.github.io/axiom/apt stable main" | sudo tee /etc/apt/sources.list.d/axiom.list
-sudo apt update && sudo apt install axiom-browser
-```
-
-apt сам поставит зависимости (WebKitGTK 4.1). Подходит для Ubuntu 22.04 и новее, Debian 12 и новее, Kali Rolling. Удаление: `sudo apt remove axiom-browser`.
-
-### Arch, Manjaro, EndeavourOS — из AUR
-
-Пакет [`axiom-browser-bin`](https://aur.archlinux.org/packages/axiom-browser-bin): готовая сборка из релиза, проверка по SHA-256, файлы раскладывает pacman.
-
-```sh
-yay -S axiom-browser-bin        # или paru -S axiom-browser-bin
-```
-
-Без помощника AUR — тот же `PKGBUILD` через `makepkg`, от обычного пользователя, не root:
-
-```sh
-mkdir axiom-browser-bin && cd axiom-browser-bin
-curl -fsSLO https://raw.githubusercontent.com/mylifeitsbest/axiom/main/packaging/aur/axiom-browser-bin/PKGBUILD
-makepkg -si
-```
-
-Зависимости (WebKitGTK 4.1, GTK 3, libsoup 3) ставятся через `pacman -S --needed`, остальная система не обновляется. Обновление: `yay -Syu` вместе с остальными пакетами, без помощника — снова `makepkg -si` со свежим `PKGBUILD` или скрипт выше. Удаление: `sudo pacman -R axiom-browser-bin`. Как пакет попадает в AUR, описано в [`packaging/aur`](packaging/aur/README.md).
-
-### Arch — репозиторий pacman
-
-> **Внимание:** установка из репозитория — это `sudo pacman -Syu`, то есть полное обновление системы, а не только Axiom. Если у вас есть пакеты из AUR или сторонних репозиториев, pacman может предложить заменить или удалить их. Подключайте репозиторий, только если и так регулярно обновляетесь через `pacman -Syu` и хотите получать Axiom вместе с системой.
-
-```sh
-curl -fsSL https://mylifeitsbest.github.io/axiom/axiom.asc | sudo pacman-key --add -
-sudo pacman-key --lsign-key 643C6DE601D4BBB661D5322AF2F379CD75CF5C03
-printf '\n[axiom]\nSigLevel = Required\nServer = https://mylifeitsbest.github.io/axiom/arch/$arch\n' | sudo tee -a /etc/pacman.conf
-sudo pacman -Syu axiom-browser
-```
-
-То же скриптом: `curl -fsSL https://raw.githubusercontent.com/mylifeitsbest/axiom/main/install.sh | sh -s -- --arch-repo`. Пакет называется `axiom-browser` и не ставится вместе с `axiom-browser-bin`. Удаление: `sudo pacman -R axiom-browser`. Сборка из исходников: `makepkg -si` по [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD).
-
-### Без репозитория
-
-Пакеты из релиза можно поставить и напрямую, но тогда обновлять их придётся вручную:
-
-```sh
-# Ubuntu, Debian, Kali
-wget https://github.com/mylifeitsbest/axiom/releases/latest/download/axiom_amd64.deb && sudo apt install ./axiom_amd64.deb
-# Arch
-sudo pacman -U https://github.com/mylifeitsbest/axiom/releases/latest/download/axiom-x86_64.pkg.tar.zst
-```
-
-Для других дистрибутивов есть архив [`axiom-linux-x86_64.tar.gz`](https://github.com/mylifeitsbest/axiom/releases/latest/download/axiom-linux-x86_64.tar.gz) с бинарником, `.desktop`-файлом и иконками (нужен установленный WebKitGTK 4.1).
-
-### Подпись пакетов
-
-Репозитории APT и pacman подписаны ключом «Axiom Packages», отпечаток `643C 6DE6 01D4 BBB6 61D5 322A F2F3 79CD 75CF 5C03`. Публичный ключ лежит в [`packaging/keys`](packaging/keys) и на [странице установки](https://mylifeitsbest.github.io/axiom/). Приватный ключ хранится только в секретах GitHub Actions.
-
-На Linux Axiom становится браузером по умолчанию кнопкой в настройках (через `xdg-settings`), а перенос данных находит и обычные установки браузеров, и snap- и flatpak-версии (Chromium, Firefox, Chrome, Brave, Edge, Zen).
+Браузер сверяет версии в [Vanilla-SilQ-HD/Axiom](https://github.com/Vanilla-SilQ-HD/Axiom/releases). В Windows кнопка «Обновить и перезапустить» скачивает EXE, сверяет SHA-256 и запускает установку. В Linux открывается страница выбранного выпуска с пакетами. Обе платформы используют полный тег выпуска, включая номер сборки и короткий SHA для Preview.
 
 ## Конфиденциальность
 
@@ -214,8 +124,8 @@ Axiom не пишет свой движок: страницы рендерит �
 ## Сборка из исходников
 
 ```powershell
-git clone https://github.com/mylifeitsbest/axiom
-cd axiom
+git clone https://github.com/Vanilla-SilQ-HD/Axiom.git
+cd Axiom
 cargo run            # debug: интерфейс читается с диска, правки ui/ видны без пересборки
 cargo build --release
 ```
@@ -279,10 +189,6 @@ assets/            логотип, иконка и скрипт, который 
 - [ ] macOS пока не поддерживается сборками.
 - [x] Свой репозиторий APT и pacman для обновлений через `apt upgrade` и `pacman -Syu`.
 
-## Поддержать автора
-
-Axiom бесплатный. Если браузер вам нравится, можно поддержать автора донатом на [DonationAlerts](https://www.donationalerts.com/r/senzorix). Та же кнопка есть в самом браузере: «Настройки → Система», рядом с версией.
-
 ## Участие в разработке
 
 Ошибки, идеи и вся работа над браузером — в открытых [Issues](https://github.com/mylifeitsbest/axiom/issues). Как мы работаем: [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -293,7 +199,7 @@ Axiom бесплатный. Если браузер вам нравится, м�
 
 Встроенные списки фильтров рекламы в [`assets/adblock`](assets/adblock) — под своими лицензиями: [EasyList](https://easylist.to/pages/licence.html) (GPLv3 или CC BY-SA 3.0) и [RuAdList](https://forums.lanik.us/viewforum.php?f=102) (CC BY 3.0). Движок фильтров — крейт [`adblock`](https://github.com/brave/adblock-rust) от Brave (MPL-2.0).
 
-## Связь со мной
+## Контакты автора исходного Axiom
 - [ ] TG - @senzor1x
 - [ ] TGс - @senzoriixas
 - [ ] gmail - zopak929@gmail.com

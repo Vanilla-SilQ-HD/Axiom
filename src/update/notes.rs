@@ -1,8 +1,8 @@
-//! «Что нового»: изменения между двумя версиями — в окошке Axiom, а не на GitHub.
+//! «Что нового»: изменения между двумя версиями — в окошке Silqo, а не на GitHub.
 //!
 //! Выпуски описаны в `CHANGELOG.md` (раздел `## X.Y.Z — дата` на версию), его
 //! берём из main: там разделы всех вышедших версий. У бета-версий раздела нет —
-//! beta.yml кладёт в пре-релиз `beta` файл `NOTES.txt`: первая строка — номер
+//! Release кладёт в соответствующий Preview файл `NOTES.txt`: первая строка — номер
 //! бета-версии, дальше по строке на коммит после выпуска, `N<TAB>заголовок`,
 //! где N — номер бета-версии с этим коммитом. Из заголовков коммитов в окошко
 //! попадают только изменения для людей (без CI, тестов, сборки пакетов).
@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{Version, base_url, number};
 
-/// Файл со списком изменений бета-версии в пре-релизе `beta`.
-const BETA_NOTES: &str = "NOTES.txt";
+/// Файл со списком изменений в конкретном Preview.
+pub(super) const BETA_NOTES: &str = "NOTES.txt";
 /// Больше разделов в окошке не нужно: всё остальное — на GitHub.
 const MAX_SECTIONS: usize = 12;
 
@@ -68,17 +68,13 @@ pub struct Section {
 }
 
 /// Скачивает и выбирает изменения. Один источник не ответил — показываем другой.
-pub fn fetch(range: Range) -> Result<Vec<Section>> {
+pub fn fetch(range: Range, tag: Option<&str>) -> Result<Vec<Section>> {
     let changelog = range
         .has_releases()
         .then(|| super::get_text(&format!("{}/raw/main/CHANGELOG.md", base_url()), 30));
-    let beta = range.to.is_beta().then(|| {
+    let beta = tag.filter(|_| range.to.is_beta()).map(|tag| {
         super::get_text(
-            &format!(
-                "{}/releases/download/{}/{BETA_NOTES}",
-                base_url(),
-                super::BETA_TAG
-            ),
+            &format!("{}/releases/download/{tag}/{BETA_NOTES}", base_url()),
             30,
         )
     });

@@ -1,64 +1,67 @@
-"""Рисует логотип Axiom во всех размерах: axiom.ico (Windows) и PNG для Linux.
+"""Собирает значки Silqo из трёх граней assets/logo.svg.
 
-Только стандартная библиотека: фигуры заданы как SDF (signed distance field),
-сглаживание — суперсэмплингом. Запуск: python assets/make_icons.py
+Только стандартная библиотека. Запуск: python assets/make_icons.py
 """
 
 import math
 import struct
+import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-# Плоский минимализм: тёмная плитка, белая «Λ», акцентная точка.
-TILE = (0x0F, 0x0F, 0x13)
-MARK = (0xF4, 0xF5, 0xFA)
-DOT = (0x8B, 0x9C, 0xFF)
+# В исходнике только сплошные многоугольники без преобразований.
+svg = ET.parse(HERE / "logo.svg").getroot()
+if svg.get("viewBox") != "0 0 256 256":
+    raise ValueError("Ожидался viewBox 0 0 256 256")
+faces = svg.findall("{http://www.w3.org/2000/svg}polygon")
+if len(faces) != 3:
+    raise ValueError("Для палитр Silqo нужны три грани")
+POLYGONS = [
+    [tuple(map(float, p.split(","))) for p in face.attrib["points"].split()]
+    for face in faces
+]
 
-# Геометрия в долях стороны.
-APEX, LEFT, RIGHT = (0.5, 0.285), (0.305, 0.715), (0.695, 0.715)
-STROKE = 0.074
-DOT_C, DOT_R = (0.5, 0.605), 0.047
-CORNER = 0.226
-
-
-def sd_round_rect(x, y, half, radius):
-    qx, qy = abs(x - 0.5) - half + radius, abs(y - 0.5) - half + radius
-    outside = math.hypot(max(qx, 0.0), max(qy, 0.0))
-    return outside + min(max(qx, qy), 0.0) - radius
-
-
-def sd_segment(x, y, a, b):
-    px, py = x - a[0], y - a[1]
-    bx, by = b[0] - a[0], b[1] - a[1]
-    t = max(0.0, min(1.0, (px * bx + py * by) / (bx * bx + by * by)))
-    return math.hypot(px - bx * t, py - by * t)
+# Порядок как в ui/app.js и src/app/window_icon.rs.
+PALETTES = [
+    [face.attrib["fill"] for face in faces],  # Классика
+    ["#465477", "#889bc9", "#c5d6fa"],  # Фарфор
+    ["#5330d9", "#087bdf", "#16d9d4"],  # Сияние
+    ["#aa164f", "#ff5425", "#ffb22e"],  # Закат
+    ["#095575", "#02aa9a", "#55edb7"],  # Полярная ночь
+]
 
 
-def color_at(x, y):
-    if sd_round_rect(x, y, 0.5, CORNER) > 0:
-        return None
-    if math.hypot(x - DOT_C[0], y - DOT_C[1]) < DOT_R:
-        return DOT
-    if min(sd_segment(x, y, APEX, LEFT), sd_segment(x, y, APEX, RIGHT)) < STROKE / 2:
-        return MARK
-    return TILE
-
-
-def render(size, ss=4, sample=color_at):
+def render(size, ss=4, palette=PALETTES[0]):
+    # Сканируем строки с субпиксельным шагом. Более поздние грани
+    # перекрывают ранние, как в SVG. Нулевой индекс — прозрачный фон.
+    width = size * ss
+    scale = width / 256
+    colors = [bytes.fromhex(color[1:]) for color in palette]
     rows = []
     for j in range(size):
+        samples = bytearray(width * ss)
+        for sub in range(ss):
+            y = (j * ss + sub + 0.5) / scale
+            for index, polygon in enumerate(POLYGONS, start=1):
+                cuts = []
+                for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+                    if (ay <= y < by) or (by <= y < ay):
+                        x = ax + (bx - ax) * (y - ay) / (by - ay)
+                        cuts.append(sub * width + math.ceil(x * scale - 0.5))
+                cuts.sort()
+                for left, right in zip(cuts[::2], cuts[1::2]):
+                    samples[left:right] = bytes([index]) * (right - left)
         row = bytearray()
-        for i in range(size):
-            r = g = b = hits = 0
-            for sj in range(ss):
-                for si in range(ss):
-                    c = sample((i + (si + 0.5) / ss) / size, (j + (sj + 0.5) / ss) / size)
-                    if c:
-                        r, g, b, hits = r + c[0], g + c[1], b + c[2], hits + 1
+        for i in range(0, width, ss):
+            pixel = b"".join(samples[k:k + ss] for k in range(i, len(samples), width))
+            counts = [pixel.count(n) for n in range(1, len(colors) + 1)]
+            hits = sum(counts)
             if hits:
-                row += bytes((round(r / hits), round(g / hits), round(b / hits), round(255 * hits / (ss * ss))))
+                for channel in zip(*colors):
+                    row.append(round(sum(c * n for c, n in zip(channel, counts)) / hits))
+                row.append(round(255 * hits / (ss * ss)))
             else:
                 row += b"\0\0\0\0"
         rows.append(bytes(row))
@@ -89,32 +92,7 @@ def ico(images):
 
 
 def window_icons():
-    # Порядок совпадает с ui/settings.js и src/app/window_icon.rs.
-    # Классика, Фарфор, Сияние, Закат, Полярная ночь.
-    def blend(a, b, t):
-        return tuple(round(i + (j - i) * t) for i, j in zip(a, b))
-
-    def variant(k, x, y):
-        layer = color_at(x, y)
-        if k == 0 or layer is None:
-            return layer
-        if k == 1:
-            return {TILE: (242, 245, 255), MARK: (23, 26, 48), DOT: (63, 98, 255)}[layer]
-        if k == 2:
-            if layer == TILE:
-                return blend((43, 232, 241), (96, 42, 226), (y * 2 + x) / 3)
-            return (255, 255, 255) if layer == MARK else (191, 255, 242)
-        if k == 3:
-            if math.hypot(x - 0.5, y - 0.5) > 0.5:
-                return None
-            if layer == TILE:
-                return blend((255, 192, 65), (224, 36, 107), y)
-            return (255, 252, 227) if layer == MARK else (76, 22, 75)
-        if layer == TILE:
-            return (6, 38, 45)
-        return blend((69, 249, 175), (77, 201, 255), x) if layer == MARK else (255, 237, 114)
-
-    images = [render(64, 4, lambda x, y: variant(k, x, y)) for k in range(5)]
+    images = [render(64, palette=palette) for palette in PALETTES]
     # Отдельные RGBA для tao и одна полоска для интерфейса. Декодер PNG не нужен.
     pixels = b"".join(row for rows in images for row in rows)
     (HERE / "window-icons.rgba.z").write_bytes(zlib.compress(pixels, 9))

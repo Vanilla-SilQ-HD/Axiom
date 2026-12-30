@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <title>Axiom</title>
-  <rect width="256" height="256" rx="58" fill="#0f0f13"/>
-  <path d="M78.1 183 L128 73 L177.9 183" fill="none" stroke="#f4f5fa" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="128" cy="154.9" r="12" fill="#8b9cff"/>
+  <title>Silqo</title>
+  <polygon fill="#27017d" points="28,124 48,104 124,180 148,180 168,205 142,231 112,231 28,147"/>
+  <polygon fill="#501dfa" points="28,124 128,24 207,103 182,128 128,74 53,149"/>
+  <polygon fill="#ab7bf9" points="204,100 229,125 167,187 203,187 236,224 178,224 164,210 124,210 124,180"/>
 </svg>

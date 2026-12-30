@@ -25,10 +25,10 @@ function createUpdate(ax) {
   // «Что нового» после обновления уже открывали — кнопка в панели больше не нужна.
   let freshSeen = false;
 
-  const mb = (n) => `${(n / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`;
+  const mb = (n) => `${(n / 1048576).toLocaleString(uiLocale, { maximumFractionDigits: 1 })} ${uiText('МБ')}`;
   const busy = () => U && (U.phase === 'downloading' || U.phase === 'restarting');
   const isOpen = () => panel.classList.contains('on');
-  // Axiom только что обновился, а «Что нового» ещё не открывали.
+  // Silqo только что обновился, а «Что нового» ещё не открывали.
   const fresh = () => !!U?.updated_from && !freshSeen;
   // Кнопка в панели сейчас про обновление, а не про «Что нового».
   const offersUpdate = () => !!U?.latest && (later !== U.latest || busy() || (isOpen() && view === 'main'));
@@ -45,9 +45,9 @@ function createUpdate(ax) {
     btn.classList.toggle('busy', !!busy());
     const ic = update ? 'up' : 'sparkles';
     if (ic !== btnIcon) { btnIcon = ic; btn.querySelector('[data-i]').innerHTML = icon(ic); }
-    label.textContent = busy() ? 'Обновляю…' : update ? 'Обновить' : 'Что нового';
-    btn.title = update ? `Доступна Axiom ${v}, у вас ${U.current}`
-      : U?.updated_from ? `Axiom обновлён: ${U.updated_from} → ${U.current}` : '';
+    label.textContent = busy() ? uiText('Обновляю…') : update ? uiText('Обновить Silqo') : uiText('Что нового');
+    btn.title = update ? `${uiText('Доступна версия Silqo')} ${v}${uiText(', у вас')} Silqo ${U.current}`
+      : U?.updated_from ? `${uiText('Silqo обновлён')} · ${U.updated_from} → ${U.current}` : '';
     if (appear && ax.speed()) {
       btn.classList.remove('in');
       void btn.offsetWidth;
@@ -61,19 +61,16 @@ function createUpdate(ax) {
 
   function message() {
     switch (U.phase) {
-      case 'downloading': return U.received ? `Скачиваю новую версию… ${mb(U.received)}` : 'Скачиваю новую версию…';
-      case 'restarting': return 'Перезапускаю Axiom…';
+      case 'downloading': return U.received ? `${uiText('Скачиваю новую версию…')} ${mb(U.received)}` : uiText('Скачиваю новую версию…');
+      case 'restarting': return uiText('Перезапускаю браузер…');
       default: return '';
     }
   }
 
-  // Бета-версия (`0.5.4-beta.312`) — каждый коммит в main до выхода версии.
-  const beta = () => /-beta\.\d+$/.test(U.latest || '');
-
   function body() {
-    const head = `<div class="upp-head"><span class="upp-logo">${logoSvg(36, 'upd')}</span>
-      <span class="upp-t"><b>${beta() ? 'Бета-версия' : 'Axiom'} ${ax.esc(U.latest)}</b><small>Сейчас установлена ${ax.esc(U.current)}</small></span>
-      <button class="lnk" data-u="notes" title="Что изменилось в новой версии">Что нового${icon('arrowR')}</button></div>`;
+    const head = `<div class="upp-head"><span class="upp-logo">${logoSvg(36)}</span>
+      <span class="upp-t"><b>Silqo ${ax.esc(U.latest)}</b><small>${uiText('Установлен Silqo')} ${ax.esc(U.current)}</small></span>
+      <button class="lnk" data-u="notes" title="${uiText('Что изменилось в новой версии')}">${uiText('Что нового')}${icon('arrowR')}</button></div>`;
     let text = '';
     let extra = '';
     let acts = '';
@@ -82,28 +79,16 @@ function createUpdate(ax) {
         text = ax.esc(message());
         extra = '<span class="dl-bar ind upp-bar"><i></i></span>';
       } else if (U.phase === 'failed') {
-        text = `<span class="upp-err">Не получилось: ${ax.esc(U.error)}</span>`;
-        acts = button('manual', 'Скачать вручную') + button('install', 'Повторить', true);
+        text = `<span class="upp-err">${uiText('Не получилось:')} ${ax.esc(U.error)}</span>`;
+        acts = button('manual', uiText('Скачать вручную')) + button('install', uiText('Повторить'), true);
       } else {
-        text = 'Axiom скачает новую версию, сверит контрольную сумму и перезапустится. Вкладки откроются снова.';
-        if (U.busy) extra = `<p class="upp-warn">${icon('download')}<span>Идут загрузки — перезапуск их прервёт.</span></p>`;
-        acts = button('later', 'Позже') + button('install', `${icon('up')}Обновить и перезапустить`, true);
+        text = uiText('Silqo скачает новую версию, сверит контрольную сумму и перезапустится. Вкладки откроются снова.');
+        if (U.busy) extra = `<p class="upp-warn">${icon('download')}<span>${uiText('Идут загрузки — перезапуск их прервёт.')}</span></p>`;
+        acts = button('later', uiText('Позже')) + button('install', `${icon('up')}${uiText('Обновить и перезапустить')}`, true);
       }
-    } else if (U.how === 'apt' || U.how === 'pacman' || U.how === 'aur') {
-      text = U.how === 'apt'
-        ? 'Axiom стоит из репозитория apt и обновится вместе с системой. Чтобы обновить сейчас, выполните в терминале:'
-        : beta()
-          ? 'Это бета-версия: её ставит установщик Axiom, вся система при этом не обновляется. Выполните в терминале:'
-          : U.how === 'aur'
-          ? 'Axiom стоит из AUR (axiom-browser-bin). Чтобы обновить только его, без обновления всей системы, выполните в терминале:'
-          : 'Axiom обновится вместе с системой. Чтобы обновить сейчас, выполните в терминале:';
-      // Переносы только между словами: `--only-upgrade` не разорвётся на дефисе.
-      const words = U.command.split(' ').map((w) => `<span>${ax.esc(w)}</span>`).join(' ');
-      extra = `<div class="upp-cmd"><code>${words}</code><button class="ib sm" data-u="copy" title="Скопировать">${icon('copy')}</button></div>`;
-      acts = button('later', 'Позже') + button('copy', 'Скопировать команду', true);
     } else {
-      text = 'Новую версию можно скачать со страницы релиза на GitHub.';
-      acts = button('later', 'Позже') + button('manual', 'Открыть страницу', true);
+      text = uiText('Новую версию можно скачать со страницы релиза на GitHub.');
+      acts = button('later', uiText('Позже')) + button('manual', uiText('Открыть страницу'), true);
     }
     return `${head}<p class="upp-msg">${text}</p>${extra}${acts ? `<div class="upp-acts">${acts}</div>` : ''}`;
   }
@@ -178,31 +163,29 @@ function createUpdate(ax) {
     const n = notes.get(notesKey());
     const next = which === 'next' && !!U.latest;
     const from = next ? U.current : n?.from || U.updated_from || '';
-    const sub = next ? `${beta() ? 'Бета-версия' : 'Axiom'} ${ax.esc(U.latest)} · у вас ${ax.esc(U.current)}`
-      : from ? `Axiom ${ax.esc(U.current)} · было ${ax.esc(from)}` : `Установлена Axiom ${ax.esc(U.current)}`;
-    const head = `<div class="upp-head"><span class="upp-logo">${logoSvg(36, 'upd')}</span>
-      <span class="upp-t"><b>Что нового</b><small>${sub}</small></span></div>`;
+    const sub = next ? `Silqo ${ax.esc(U.latest)} · Silqo ${ax.esc(U.current)}`
+      : from ? `Silqo ${ax.esc(U.current)} · ${uiText('было')} ${ax.esc(from)}` : `${uiText('Установлен Silqo')} ${ax.esc(U.current)}`;
+    const head = `<div class="upp-head"><span class="upp-logo">${logoSvg(36)}</span>
+      <span class="upp-t"><b>${uiText('Что нового')}</b><small>${sub}</small></span></div>`;
     let list;
     if (!n) {
-      list = '<div class="upn-wait"><span class="dl-bar ind upp-bar"><i></i></span><small>Загружаю список изменений…</small></div>';
+      list = `<div class="upn-wait"><span class="dl-bar ind upp-bar"><i></i></span><small>${uiText('Загружаю список изменений…')}</small></div>`;
     } else if (n.error) {
-      list = `<p class="upp-msg"><span class="upp-err">Не удалось загрузить: ${ax.esc(n.error)}</span></p>`;
+      list = `<p class="upp-msg"><span class="upp-err">${uiText('Не удалось загрузить:')} ${ax.esc(n.error)}</span></p>`;
     } else if (!n.sections.length) {
-      list = '<p class="upp-msg">Подробного списка для этой версии нет — он есть на странице релиза.</p>';
+      list = `<p class="upp-msg">${uiText('Подробного списка для этой версии нет — он есть на странице релиза.')}</p>`;
     } else {
       list = `<div class="upn">${n.sections.map(section).join('')}</div>`;
     }
-    const github = n ? `<button class="lnk upn-gh" data-u="page" title="Страница релиза на GitHub">На GitHub${icon('popout')}</button>` : '';
+    const github = n ? `<button class="lnk upn-gh" data-u="page" title="${uiText('Страница релиза на GitHub')}">${uiText('На GitHub')}${icon('popout')}</button>` : '';
     let acts;
     if (next) {
       const install = U.how === 'in_place' && !busy();
-      acts = button('back', 'Назад') + (install ? button('install', `${icon('up')}Обновить и перезапустить`, true) : '');
+      acts = button('back', uiText('Назад')) + (install ? button('install', `${icon('up')}${uiText('Обновить и перезапустить')}`, true) : '');
     } else {
-      acts = button('done', 'Понятно', true);
+      acts = button('done', uiText('Понятно'), true);
     }
-    // После обновления — тихая строчка со ссылкой на донаты (DONATE_URL — в settings.js).
-    const thanks = next ? '' : `<p class="upn-don">Axiom бесплатный. Нравится — <button class="lnk" data-u="donate">${icon('heart')}поддержите автора</button></p>`;
-    return `${head}${list}${thanks}<div class="upp-acts">${github}${acts}</div>`;
+    return `${head}${list}<div class="upp-acts">${github}${acts}</div>`;
   }
 
   // Прогресс приходит несколько раз в секунду: меняем только текст, чтобы полоска не дёргалась.
@@ -287,12 +270,10 @@ function createUpdate(ax) {
       case 'done': close(); break;
       case 'page': ax.send({ cmd: 'new_tab', input: notes.get(notesKey())?.page || U.page }); close(); break;
       case 'manual': ax.send({ cmd: 'new_tab', input: U.page }); close(); break;
-      case 'donate': ax.send({ cmd: 'new_tab', input: DONATE_URL }); close(); break;
-      case 'copy': ax.copyText(U.command); ax.toast('Команда скопирована'); break;
       case 'later':
         later = U.latest;
         close();
-        ax.toast('Обновиться можно в настройках, раздел «Система»');
+        ax.toast(uiText('Обновление доступно в настройках в разделе «Система»'));
         break;
       default: break;
     }
@@ -301,16 +282,12 @@ function createUpdate(ax) {
   // ---------- сообщения из Rust ----------
   function onState(m) {
     U = m;
-    const offerArchBeta = (m.how === 'aur' || m.how === 'pacman')
-      && m.beta && beta()
-      && m.latest !== announced && m.latest !== later
-      && !/-beta\.\d+$/.test(m.current);
     if (m.manual) {
-      if (m.latest) ax.toast(`Доступна Axiom ${m.latest}`);
-      else if (m.checked === 'failed') ax.toast(`Не удалось проверить: ${m.check_error}`);
-      else ax.toast(`У вас последняя версия — ${m.current}`);
+      if (m.latest) ax.toast(`${uiText('Доступна версия Silqo')} ${m.latest}`);
+      else if (m.checked === 'failed') ax.toast(`${uiText('Не удалось проверить:')} ${m.check_error}`);
+      else ax.toast(`${uiText('Новых версий Silqo нет')} · Silqo ${m.current}`);
     } else if (m.latest && m.latest !== announced && later !== m.latest) {
-      ax.toast(`Вышла Axiom ${m.latest}`);
+      ax.toast(`${uiText('Доступна версия Silqo')} ${m.latest}`);
     }
     if (m.latest) announced = m.latest;
     renderBtn();
@@ -318,8 +295,6 @@ function createUpdate(ax) {
       // Список изменений установленной версии от доступного обновления не зависит.
       if (view === 'notes' && !m.latest) which = 'current';
       if (m.latest || view === 'notes') { renderPanel(); position(); } else close();
-    } else if (offerArchBeta) {
-      open();
     } else {
       trySoon();
     }

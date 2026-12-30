@@ -54,7 +54,7 @@ impl Response {
         let port = url.port_or_known_default().context("неизвестный порт")?;
         let host = HSTRING::from(host);
         let target = HSTRING::from(&url[url::Position::BeforePath..url::Position::AfterQuery]);
-        let agent = HSTRING::from(format!("Axiom/{}", super::Version::current()));
+        let agent = HSTRING::from(format!("Silqo/{}", super::Version::current()));
         let mut status = 0u32;
         let mut length = size_of::<u32>() as u32;
 

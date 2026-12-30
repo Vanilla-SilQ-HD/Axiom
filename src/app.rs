@@ -575,7 +575,7 @@ impl App {
             UserEvent::MadeDefault(result) => match result {
                 Ok(true) => {
                     self.send(&ToUi::Toast {
-                        text: "Axiom — браузер по умолчанию",
+                        text: "Silqo — браузер по умолчанию",
                     });
                     self.send(&ToUi::System {
                         status: system::status(),
@@ -733,7 +733,7 @@ impl App {
                 self.show_window();
                 if std::mem::take(&mut self.just_updated) {
                     let text = format!(
-                        "Axiom обновлён до версии {}",
+                        "Silqo обновлён до версии {}",
                         crate::update::current_string()
                     );
                     self.send(&ToUi::Toast { text: &text });
@@ -2474,6 +2474,10 @@ impl App {
             });
             return;
         }
+        for win in &self.wins {
+            win.window
+                .set_title(ui::window_title(win.private, language));
+        }
         self.send(&ToUi::Settings {
             settings: &self.settings,
         });
@@ -2591,7 +2595,7 @@ impl App {
                 // Прокси движку дают только при запуске: окошко щита скажет
                 // «Перезапускаю Axiom», потом окно закроется и откроется снова.
                 self.send(&ToUi::Toast {
-                    text: "Axiom перезапустится, чтобы подключить прокси",
+                    text: "Silqo перезапустится, чтобы подключить прокси",
                 });
                 self.restart_soon();
             }
@@ -2650,7 +2654,7 @@ impl App {
                 self.send(&ToUi::Toast { text: &text });
             }
             Toggle::NeedsRestart => self.send(&ToUi::Toast {
-                text: "Прокси заработает после перезапуска Axiom",
+                text: "Прокси заработает после перезапуска Silqo",
             }),
             // Окошко кнопки само предложит поставить WARP.
             Toggle::NeedsSetup | Toggle::Same => {}
@@ -3467,7 +3471,7 @@ impl App {
                     which,
                     from: range.from.map(|v| v.to_string()),
                     to: range.to.to_string(),
-                    page: crate::update::release_page(range.to),
+                    page: self.updater.release_page(range.to),
                     sections,
                     error,
                 });
@@ -3658,11 +3662,7 @@ fn build_window(
     settings: &Settings,
 ) -> Result<Window> {
     // Заголовок видят панель задач и Alt+Tab: окно инкогнито — и там.
-    let title = if private {
-        "Axiom — инкогнито"
-    } else {
-        "Axiom"
-    };
+    let title = ui::window_title(private, settings.ui_language);
     let icon = window_icon::load(window_icon::selected(settings));
     let builder = WindowBuilder::new()
         .with_window_icon(icon.clone())

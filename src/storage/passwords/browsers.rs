@@ -122,7 +122,7 @@ pub(super) fn read(source: Source, profile_root: &Path) -> Result<Read> {
         Source::Browser(browser) => (
             import::chromium_root(browser).ok_or_else(|| {
                 anyhow!(
-                    "Пароли {} Axiom сам не читает — перенесите их файлом CSV",
+                    "Пароли {} Silqo сам не читает — перенесите их файлом CSV",
                     browser.from()
                 )
             })?,

@@ -4,6 +4,8 @@ set -euo pipefail
 
 version=$(sed -n '/^\[package\]$/,/^\[dependencies\]$/s/^version = "\(.*\)"/\1/p' Cargo.toml)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ $GITHUB_RUN_NUMBER =~ ^[1-9][0-9]{0,4}$ && $GITHUB_RUN_NUMBER -le 65535 ]]
+[[ $GITHUB_SHA =~ ^[0-9a-f]{40}$ ]]
 tag="preview-$version-$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:7}"
 repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 url="$repo/releases/download/$tag"
@@ -27,7 +29,10 @@ unzip -p Axiom-windows-x64.zip axiom.exe | cmp - Axiom-windows-x64.exe
 tar -tzf axiom-linux-x86_64.tar.gz axiom/axiom-browser
 tar --zstd -tf axiom-x86_64.pkg.tar.zst usr/bin/axiom-browser
 cp ../LICENSE LICENSE.txt
-sha256sum "${files[@]}" LICENSE.txt > SHA256SUMS.txt
+# Формат src/update/notes.rs. У каждого Preview неизменяемый файл своего тега.
+subject=$(git log -1 --format=%s "$GITHUB_SHA")
+printf '%s-beta.%s\n%s\t%s\n' "$version" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$subject" > NOTES.txt
+sha256sum "${files[@]}" LICENSE.txt NOTES.txt > SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
 
 signature=""
@@ -36,7 +41,7 @@ if [[ ${SIGNED:-false} != true ]]; then
 fi
 
 cat > ../notes.md <<EOF
-**Axiom $version · RU/EN · Windows & Linux x64**
+**Silqo $version · Preview $GITHUB_RUN_NUMBER · RU/EN · Windows & Linux x64**
 
 | Система / Platform | Скачать / Download |
 | --- | --- |
@@ -49,9 +54,9 @@ $signature
 
 Переключение языка — **Настройки → Внешний вид → Язык интерфейса → English**.
 
-Предварительная сборка форка [Axiom](https://github.com/mylifeitsbest/axiom). Использует обычный профиль Axiom. При установке может заменить исходную версию. В Windows более старая установленная копия может обновиться при запуске. Встроенное обновление обращается к исходному проекту. Новые сборки форка доступны в [Releases]($repo/releases).
+Silqo использует профиль [Axiom](https://github.com/mylifeitsbest/axiom) и может заменить установленную версию, в Windows — уже при запуске. Браузер проверяет обновления в [Releases форка]($repo/releases). В Windows установка начинается по кнопке, в Linux откроется страница выпуска с пакетами.
 
-This preview shares the Axiom profile and can replace an existing installation. The built-in updater checks the upstream project. Download fork updates from [Releases]($repo/releases).
+Silqo shares the Axiom profile and can replace an existing installation, including on launch in Windows. Updates come from [this fork]($repo/releases). Windows can install a selected update. Linux opens the release page for package downloads.
 
 [SHA-256]($url/SHA256SUMS.txt) · [Исходники / Source]($repo/tree/$GITHUB_SHA) · [Сборка / Build]($repo/actions/runs/$GITHUB_RUN_ID) · [MIT]($url/LICENSE.txt) · [EasyList & RuAdList]($repo/tree/$GITHUB_SHA/assets/adblock) · [adblock (MPL-2.0)](https://github.com/brave/adblock-rust)
 EOF
@@ -62,7 +67,7 @@ if [[ $head != "$GITHUB_SHA" ]]; then
   exit 1
 fi
 
-gh release create "$tag" "${files[@]}" LICENSE.txt SHA256SUMS.txt \
+gh release create "$tag" "${files[@]}" LICENSE.txt NOTES.txt SHA256SUMS.txt \
   --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-  --title "Axiom $version · Windows + Linux x64 · RU/EN · Preview $GITHUB_RUN_NUMBER" \
+  --title "Silqo $version · Windows + Linux x64 · RU/EN · Preview $GITHUB_RUN_NUMBER" \
   --notes-file ../notes.md

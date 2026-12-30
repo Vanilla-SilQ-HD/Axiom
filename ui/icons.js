@@ -26,8 +26,6 @@ const ICONS = {
   incognito: '<path d="M3.5 11.5h17"/><path d="M6 11.5l1.7-5.4a1.4 1.4 0 0 1 1.9-.9L12 6.2l2.4-1a1.4 1.4 0 0 1 1.9.9l1.7 5.4"/><circle cx="8" cy="16.5" r="2.5"/><circle cx="16" cy="16.5" r="2.5"/><path d="M10.5 16.5c1-.6 2-.6 3 0"/>',
   popout: '<path d="M14 5h5v5"/><path d="M19 5l-7.5 7.5"/><path d="M17 13.5V17a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3.5"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  // Сердце — «Поддержать автора».
-  heart: '<path d="M12 19.5L5.44 12.36A3.9 3.9 0 1 1 12 8.72a3.9 3.9 0 1 1 6.56 3.64z"/>',
   star: '<path d="M12 4l2.5 5.1 5.6.8-4.1 4 1 5.6L12 16.8l-5 2.7 1-5.6-4.1-4 5.6-.8L12 4z"/>',
   translate: '<path d="M3 5.5h10.5M8.25 3v2.5"/><path d="M11.5 5.5c-.9 4-3.4 7.3-7.5 9.3"/><path d="M6 8.8c1.2 2.4 3 4.2 5.3 5.4"/><path d="M12.5 21l4-10 4 10M13.9 17.6h5.2"/>',
   moon: '<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>',
@@ -110,14 +108,9 @@ const ICONS = {
   eyeOff: '<path d="M4 4l16 16M9.5 7.2A8.8 8.8 0 0 1 12 6.5c5.3 0 8.5 5.5 8.5 5.5a14.4 14.4 0 0 1-3 3.5M6 8.4A15 15 0 0 0 3.5 12s3.2 5.5 8.5 5.5a8.7 8.7 0 0 0 3.5-.8"/>',
 };
 
-/// Логотип: плоская тёмная плитка, белая «Λ» без перекладины и акцентная точка.
-function logoSvg(size, _id = 'l', animated = false) {
+function logoSvg(size, animated = false) {
   const cls = animated ? ' class="logo-anim"' : '';
-  return `<svg${cls} width="${size}" height="${size}" viewBox="0 0 256 256" aria-hidden="true">
-    <rect class="lg-bg" width="256" height="256" rx="58" fill="#0f0f13"/>
-    <path class="lg-mk" pathLength="1" d="M78.1 183 L128 73 L177.9 183" fill="none" stroke="#f4f5fa" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle class="lg-dot" cx="128" cy="154.9" r="12" fill="#8b9cff"/>
-  </svg>`;
+  return `<img${cls} src="logo.svg" width="${size}" height="${size}" alt="">`;
 }
 
 function icon(name) {

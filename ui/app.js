@@ -2466,7 +2466,7 @@
     button.hidden = SYS.platform !== 'windows' || !storeInstall(activeTab()?.url);
     button.disabled = extensionInstallBusy;
     button.classList.toggle('busy', extensionInstallBusy);
-    $('#chromeExtensionLabel').textContent = extensionInstallBusy ? uiText('Загрузка…') : uiText('Установить в Axiom');
+    $('#chromeExtensionLabel').textContent = extensionInstallBusy ? uiText('Загрузка…') : uiText('Установить в Silqo');
   }
   $('#chromeExtensionInstall').addEventListener('click', () => {
     const install = storeInstall(activeTab()?.url);
@@ -2478,7 +2478,7 @@
     $('#extensionPromptName').textContent = info.name;
     // Расширение для Firefox на API, которых в движке Chromium нет.
     const unsupported = info.unsupported || [];
-    $('#extensionPromptUnsupported').textContent = unsupported.length ? `${uiText('Не заработает в Axiom:')} ${unsupported.join(', ')}.` : '';
+    $('#extensionPromptUnsupported').textContent = unsupported.length ? `${uiText('Не заработает в Silqo:')} ${unsupported.join(', ')}.` : '';
     $('#extensionPromptUnsupported').hidden = !unsupported.length;
     const hosts = info.hosts || [];
     const permissions = info.permissions || [];

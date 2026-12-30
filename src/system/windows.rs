@@ -11,7 +11,10 @@ use windows_registry::{CURRENT_USER, Key};
 
 use super::{install_path, same_file};
 
-const APP: &str = "Axiom";
+use crate::ui::DISPLAY_NAME;
+
+// Идентификатор регистрации остаётся прежним для существующих ассоциаций.
+const APP_ID: &str = "Axiom";
 const URL_PROGID: &str = "AxiomURL";
 const HTML_PROGID: &str = "AxiomHTML";
 const PDF_PROGID: &str = "AxiomPDF";
@@ -90,14 +93,14 @@ fn register_class(user: &Key, exe: &Path, progid: &str, name: &str) -> Result<()
     key.create(r"shell\open\command")?
         .set_string("", format!("\"{exe}\" \"%1\""))?;
     let app = key.create("Application")?;
-    app.set_string("ApplicationName", APP)?;
+    app.set_string("ApplicationName", DISPLAY_NAME)?;
     app.set_string("ApplicationIcon", &icon)?;
     Ok(())
 }
 
 fn register_pdf(user: &Key, exe: &Path, files: &Key) -> Result<()> {
-    register_class(user, exe, PDF_PROGID, "Axiom PDF Document")?;
-    // «Открыть с помощью» предлагает Axiom, выбор программы остаётся за человеком.
+    register_class(user, exe, PDF_PROGID, "Silqo PDF Document")?;
+    // «Открыть с помощью» предлагает Silqo, выбор программы остаётся за человеком.
     user.create(PDF_OPEN_WITH)?.set_string(PDF_PROGID, "")?;
     files.set_string(".pdf", PDF_PROGID)?;
     Ok(())
@@ -125,25 +128,25 @@ fn add_missing_pdf(user: &Key, exe: &Path) -> Result<bool> {
 }
 
 fn register(user: &Key, exe: &Path) -> Result<()> {
-    register_class(user, exe, URL_PROGID, "Axiom URL")?;
-    register_class(user, exe, HTML_PROGID, "Axiom HTML Document")?;
+    register_class(user, exe, URL_PROGID, "Silqo URL")?;
+    register_class(user, exe, HTML_PROGID, "Silqo HTML Document")?;
     let icon = format!("\"{}\",0", exe.display());
     let client = user.create(CLIENT_KEY)?;
-    client.set_string("", APP)?;
+    client.set_string("", DISPLAY_NAME)?;
     client.create("DefaultIcon")?.set_string("", &icon)?;
     client
         .create(r"shell\open\command")?
         .set_string("", format!("\"{}\"", exe.display()))?;
 
     let caps = client.create("Capabilities")?;
-    caps.set_string("ApplicationName", APP)?;
+    caps.set_string("ApplicationName", DISPLAY_NAME)?;
     caps.set_string("ApplicationIcon", &icon)?;
     caps.set_string(
         "ApplicationDescription",
         "Лёгкий браузер: минимум памяти, DuckDuckGo и Google AI Mode",
     )?;
     caps.create("StartMenu")?
-        .set_string("StartMenuInternet", APP)?;
+        .set_string("StartMenuInternet", APP_ID)?;
     let urls = caps.create("URLAssociations")?;
     urls.set_string("http", URL_PROGID)?;
     urls.set_string("https", URL_PROGID)?;
@@ -152,7 +155,7 @@ fn register(user: &Key, exe: &Path) -> Result<()> {
         files.set_string(ext, HTML_PROGID)?;
     }
     user.create(r"Software\RegisteredApplications")?
-        .set_string(APP, format!(r"{CLIENT_KEY}\Capabilities"))?;
+        .set_string(APP_ID, format!(r"{CLIENT_KEY}\Capabilities"))?;
     register_pdf(user, exe, &files)
 }
 
@@ -199,7 +202,7 @@ fn write_link(exe: &Path, link: &Path) -> Result<()> {
             let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             shell.SetPath(&HSTRING::from(exe.as_os_str()))?;
             shell.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
-            shell.SetDescription(&HSTRING::from(APP))?;
+            shell.SetDescription(&HSTRING::from(DISPLAY_NAME))?;
             if let Some(dir) = exe.parent() {
                 shell.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
             }
@@ -238,7 +241,7 @@ fn unregister(user: &Key) {
         .write()
         .open(r"Software\RegisteredApplications")
     {
-        let _ = apps.remove_value(APP);
+        let _ = apps.remove_value(APP_ID);
     }
 }
 
@@ -251,7 +254,7 @@ pub fn is_default_browser() -> bool {
         .is_some_and(|id| id.eq_ignore_ascii_case(URL_PROGID))
 }
 
-/// Открывает «Приложения по умолчанию» (на Windows 11 — сразу страницу Axiom).
+/// Открывает «Приложения по умолчанию» (на Windows 11 — сразу страницу Silqo).
 /// Адрес отдаём самой Windows через `ShellExecute`, а не `explorer.exe`: Проводник
 /// в Windows 11 26H2 не принимает `ms-settings:` с `?…` и открывает «Документы».
 /// Может ждать, пока запустятся «Параметры», — звать не из потока окна.
@@ -268,7 +271,7 @@ pub fn open_default_apps() -> Result<()> {
 /// знает только Windows 11 (сборка 22000 и новее); Windows 10 — общий список.
 fn default_apps_uri(build: Option<u32>) -> String {
     if build.is_some_and(|b| b >= 22_000) {
-        format!("ms-settings:defaultapps?registeredAppUser={APP}")
+        format!("ms-settings:defaultapps?registeredAppUser={APP_ID}")
     } else {
         "ms-settings:defaultapps".into()
     }
@@ -301,6 +304,27 @@ mod tests {
             RegLoadAppKeyW(&file, &mut key, KEY_ALL_ACCESS.0, REG_PROCESS_APPKEY, None).ok()?;
             Ok(Key::from_raw(key.0))
         }
+    }
+
+    #[test]
+    fn display_name_does_not_change_the_registered_app_id() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let user = test_registry(dir.path())?;
+        register(&user, Path::new(r"C:\Programs\Axiom\axiom.exe"))?;
+        let apps = user.open(r"Software\RegisteredApplications")?;
+        let capabilities = user.open(apps.get_string("Axiom")?)?;
+        assert_eq!(capabilities.get_string("ApplicationName")?, "Silqo");
+        assert_eq!(
+            capabilities
+                .open("StartMenu")?
+                .get_string("StartMenuInternet")?,
+            "Axiom"
+        );
+        for id in ["AxiomURL", "AxiomHTML", "AxiomPDF"] {
+            let app = user.open(format!(r"Software\Classes\{id}\Application"))?;
+            assert_eq!(app.get_string("ApplicationName")?, "Silqo");
+        }
+        Ok(())
     }
 
     #[test]

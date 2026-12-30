@@ -15,9 +15,9 @@ fn main() {
     {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/axiom.ico")
-            .set("FileDescription", "Axiom")
-            .set("ProductName", "Axiom")
-            .set("CompanyName", "Axiom")
+            .set("FileDescription", "Silqo")
+            .set("ProductName", "Silqo")
+            .set("CompanyName", "Silqo")
             .set("LegalCopyright", "Axiom contributors");
         if let Some(n) = beta {
             let part = |name: &str| -> u64 {

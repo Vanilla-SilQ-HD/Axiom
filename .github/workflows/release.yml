@@ -13,6 +13,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Один и тот же номер в теге Preview, Windows VERSIONINFO и обеих сборках Linux.
+  AXIOM_BETA_BUILD: ${{ github.run_number }}
+  SILQO_PREVIEW_SHA: ${{ github.sha }}
 
 jobs:
   deps:
@@ -119,7 +122,8 @@ jobs:
           tool: cargo-deb
       - name: Пакет .deb и архив
         run: |
-          cargo deb --no-build
+          VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          cargo deb --no-build --deb-version "$VER+silqo.$GITHUB_RUN_NUMBER"
           mkdir -p dist stage/axiom
           cp target/debian/axiom-browser_*_amd64.deb dist/axiom_amd64.deb
           install -Dm755 target/release/axiom stage/axiom/axiom-browser
@@ -145,11 +149,12 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          sed -i "s/^pkgver=.*/pkgver=$VER/" packaging/arch/PKGBUILD
+          sed -i "s/^pkgver=.*/pkgver=$VER/;s/^pkgrel=.*/pkgrel=1.$GITHUB_RUN_NUMBER/" packaging/arch/PKGBUILD
           git archive --format=tar.gz --prefix="axiom-$VER/" -o "packaging/arch/axiom-browser-$VER.tar.gz" HEAD
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          sudo -u builder -H bash -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm -f"
+          sudo -u builder -H env AXIOM_BETA_BUILD="$AXIOM_BETA_BUILD" SILQO_PREVIEW_SHA="$SILQO_PREVIEW_SHA" \
+            bash -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm -f"
           mkdir -p dist
           cp packaging/arch/axiom-browser-"$VER"-*-x86_64.pkg.tar.zst dist/axiom-x86_64.pkg.tar.zst
           pacman -Qip dist/axiom-x86_64.pkg.tar.zst

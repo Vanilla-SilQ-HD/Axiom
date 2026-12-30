@@ -773,7 +773,7 @@ impl PasswordStore {
             Err(Fault::Unreadable) => {
                 bail!("Не удалось прочитать запись пароля: файл занят. Попробуйте ещё раз")
             }
-            Err(Fault::Newer) => bail!("Запись сохранена более новой версией Axiom"),
+            Err(Fault::Newer) => bail!("Запись сохранена более новой версией Silqo"),
             Err(Fault::Damaged) => {
                 let moved = self.set_entry_aside(container, id);
                 self.unindexed(id);

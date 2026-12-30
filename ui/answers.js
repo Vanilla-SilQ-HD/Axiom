@@ -59,7 +59,7 @@ function createAnswers(ax) {
   function body() {
     const list = shown.map((id) => items.find((m) => m.id === id)).filter((m) => m?.answer);
     const many = list.length > 1;
-    const head = `<div class="upp-head"><span class="upp-logo">${logoSvg(36, 'ans')}</span>
+    const head = `<div class="upp-head"><span class="upp-logo">${logoSvg(36)}</span>
       <span class="upp-t"><b>Ответ разработчика</b><small>${many ? `На ваши сообщения: ${list.length}` : 'На ваше сообщение из «Сообщить о проблеме»'}</small></span></div>`;
     const cards = list.map((m) => `<div class="ans-card">${card(m)}</div>`).join('');
     const update = needsUpdate(list) ? `<button class="btn ghost" data-a="update">${icon('up')}Обновить</button>` : '';

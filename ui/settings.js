@@ -16,7 +16,7 @@ const SEARCH_ENGINES = [
 
 // ---------- подмена для сайтов (те же, что в src/tabs/identity.rs) ----------
 const AGENTS = [
-  { id: 'default', name: uiText('Как есть'), note: uiText('Сайты видят настоящий Axiom') },
+  { id: 'default', name: uiText('Как есть'), note: uiText('Silqo использует стандартный User-Agent') },
   { id: 'chrome', name: 'Chrome', note: uiText('Google Chrome на Windows — самый частый браузер') },
   { id: 'firefox', name: 'Firefox', note: uiText('Firefox на Windows') },
   { id: 'safari', name: 'Safari', note: uiText('Safari на Mac') },
@@ -49,9 +49,7 @@ const BUG_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,video/*
 // ---------- сайты, которые не усыпляем (как в src/tabs/sleep.rs) ----------
 const MAX_SLEEP_SITES = 200;
 // Что браузер отправляет сам и как это выключить (её же показывает приветствие).
-const PRIVACY_URL = 'https://github.com/mylifeitsbest/axiom/blob/main/PRIVACY.md';
-// Страница донатов автора. Обычная ссылка: открывается во вкладке только по нажатию (ей пользуется и update.js).
-const DONATE_URL = 'https://www.donationalerts.com/r/senzorix';
+const PRIVACY_URL = 'https://github.com/Vanilla-SilQ-HD/Axiom/blob/main/PRIVACY.md';
 // Сайт для списка «не усыплять» (как sleep::site в Rust): https://www.YouTube.com/watch → youtube.com.
 // Без схемы — тоже адрес, «*.» в начале — то же, что без него; одно слово (кроме localhost) — не сайт.
 function sleepSite(v) {
@@ -250,9 +248,9 @@ function createPanels(ax) {
         <h4>${uiText('Темы')}</h4><div class="presets">${presetCards(false)}</div>
         <div class="card">
           ${ax.betaBuild ? row(uiText('Жидкое стекло'), uiText('Эксперимент в бете. Полупрозрачные вкладки, блики и мягкое размытие в поиске. На слабых устройствах может снизить плавность.'), toggle('data-key', 'liquidGlass'), 'data-kw="liquid glass стекло прозрачность бета эксперимент"') : ''}
-          <div class="srow col" data-kw="иконка логотип приложение панель задач окно значок axiom">
-            <span class="sl"><b>${uiText('Значок Axiom')}</b><small>${uiText('Для окон и новых вкладок. Значок ярлыка на рабочем столе останется прежним.')}</small></span>
-            <div class="seg ax-icons" data-key="windowIcon" role="group" aria-label="${uiText('Значок Axiom')}">
+          <div class="srow col" data-kw="иконка логотип приложение панель задач окно значок silqo силко axiom">
+            <span class="sl"><b>${uiText('Значок Silqo')}</b><small>${uiText('Для окон и новых вкладок. Значок ярлыка на рабочем столе останется прежним.')}</small></span>
+            <div class="seg ax-icons" data-key="windowIcon" role="group" aria-label="${uiText('Значок Silqo')}">
               ${Object.entries(ax.WINDOW_ICONS).map(([v, name], i) => `<button data-v="${v}"><i class="ax-mark" style="--window-icon:${i * 25}%"></i>${name}</button>`).join('')}
             </div>
           </div>
@@ -270,7 +268,7 @@ function createPanels(ax) {
           ${row(uiText('Цвет фона'), '', `<label class="cp big"><input type="color" data-key="bgColor" aria-label="${uiText('Цвет фона')}"></label>`, 'data-show="bgKind=color"')}
           ${row(uiText('Цвета градиента'), uiText('Средний можно убрать крестиком'), `<span class="cps"><label class="cp" title="${uiText('Начало')}"><input type="color" data-key="bgFrom" aria-label="${uiText('Начало градиента')}"></label>${colorPick('bgVia', uiText('Середина градиента'), uiText('Без середины'))}<label class="cp" title="${uiText('Конец')}"><input type="color" data-key="bgTo" aria-label="${uiText('Конец градиента')}"></label></span>`, 'data-show="bgKind=gradient"')}
           ${row(uiText('Направление'), '', range('min="0" max="360" step="5" data-key="bgAngle"'), 'data-show="bgKind=gradient"')}
-          ${row(uiText('Картинка'), uiText('Файл с компьютера. Axiom уменьшает его до размера экрана и хранит в своём профиле — в сеть картинка не уходит'), `<span class="wp"><span class="wp-thumb" id="wpThumb"></span><button class="btn" data-act="wp-pick" id="wpPick">${uiText('Выбрать…')}</button><button class="ib sm" data-act="wp-clear" id="wpClear" title="${uiText('Убрать картинку')}" aria-label="${uiText('Убрать картинку')}">${icon('trash')}</button><input type="file" id="wpFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"></span>`, 'data-show="bgKind=image" data-kw="картинка обои фото изображение wallpaper"')}
+          ${row(uiText('Картинка'), uiText('Файл с компьютера. Silqo уменьшает его до размера экрана и хранит в своём профиле — в сеть картинка не уходит'), `<span class="wp"><span class="wp-thumb" id="wpThumb"></span><button class="btn" data-act="wp-pick" id="wpPick">${uiText('Выбрать…')}</button><button class="ib sm" data-act="wp-clear" id="wpClear" title="${uiText('Убрать картинку')}" aria-label="${uiText('Убрать картинку')}">${icon('trash')}</button><input type="file" id="wpFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"></span>`, 'data-show="bgKind=image" data-kw="картинка обои фото изображение wallpaper"')}
           ${row(uiText('Затемнение'), uiText('Фон тонет в цвете темы — текст на нём читается лучше'), range('min="0" max="0.8" step="0.05" data-key="bgDim"'), 'data-show="bgKind!=theme"')}
           ${row(uiText('Фон на новой вкладке'), uiText('Вместо свечения — сам фон, чёткий'), toggle('data-key', 'bgNewtab'), 'data-show="bgKind!=theme"')}
         </div>
@@ -288,8 +286,8 @@ function createPanels(ax) {
           ${row(uiText('Значки кнопок'), '', colorPick('colIcons', uiText('Цвет значков')), 'data-kw="цвет значков иконки кнопки"')}
         </div>
         <h4>${uiText('Сайты')}</h4><div class="card">
-          ${row(uiText('Тема сайтов'), uiText('Сайты получают тему Axiom: в тёмном режиме DuckDuckGo, GitHub, YouTube и другие сами становятся тёмными'), '<span class="pill-v" id="siteScheme"></span>')}
-          ${row(uiText('Тёмные сайты принудительно'), uiText('Затемняет и сайты без своей тёмной темы. Применится после перезапуска Axiom.'), toggle('data-bkey', 'force_dark'), 'id="forceDarkRow"')}
+          ${row(uiText('Тема сайтов'), uiText('Сайты получают тему Silqo: в тёмном режиме DuckDuckGo, GitHub, YouTube и другие сами становятся тёмными'), '<span class="pill-v" id="siteScheme"></span>')}
+          ${row(uiText('Тёмные сайты принудительно'), uiText('Затемняет и сайты без своей тёмной темы. Применится после перезапуска Silqo.'), toggle('data-bkey', 'force_dark'), 'id="forceDarkRow"')}
         </div>
         <h4>${uiText('Текст')}</h4><div class="card">
           ${row(uiText('Шрифт'), '', `<select data-key="font"><option value="system">${uiText('Системный')}</option><option value="rounded">${uiText('Округлый')}</option><option value="mono">${uiText('Моноширинный')}</option><option value="serif">${uiText('С засечками')}</option><option value="custom">${uiText('Свой…')}</option></select>`)}
@@ -350,15 +348,15 @@ function createPanels(ax) {
       home: `
         <div class="card">
           <div class="srow col" data-kw="главная домашняя стартовая новая вкладка свой сайт адрес запуск ctrl+t">
-            <span class="sl"><b>${uiText('Свой сайт')}</b><small>${uiText('Вместо страницы Axiom в новых вкладках и окнах. При запуске откроется, если вкладки не восстанавливаются. В инкогнито всегда открывается страница Axiom.')}</small></span>
+            <span class="sl"><b>${uiText('Свой сайт')}</b><small>${uiText('Вместо страницы Silqo в новых вкладках и окнах. При запуске откроется, если вкладки не восстанавливаются. В инкогнито всегда открывается страница Silqo.')}</small></span>
             <div class="inline home-url">
               <input id="homeUrl" type="text" spellcheck="false" autocomplete="off" maxlength="2048" placeholder="https://example.com" aria-label="${uiText('Адрес главной страницы')}">
               <button class="btn primary" data-act="home-apply">${uiText('Сохранить')}</button>
-              <button class="btn" data-act="home-clear" hidden>${uiText('Вернуть Axiom')}</button>
+              <button class="btn" data-act="home-clear" hidden>${uiText('Вернуть Silqo')}</button>
             </div>
           </div>
         </div>
-        <h4>${uiText('Страница Axiom')}</h4><div class="card">
+        <h4>${uiText('Страница Silqo')}</h4><div class="card">
           ${row(uiText('Часы'), '', toggle('data-key', 'homeClock'))}
           ${row(uiText('Дата'), '', toggle('data-key', 'homeDate'))}
           ${row(uiText('Строка поиска'), uiText('Без неё текст сразу попадёт в адресную строку'), toggle('data-key', 'homeSearch'))}
@@ -388,7 +386,7 @@ function createPanels(ax) {
       passwords: ax.passwords.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
       extensions: `
-        <div class="card" id="extUnavailable" hidden><div class="srow">${uiText('Магазин расширений доступен в Axiom для Windows.')}</div></div>
+        <div class="card" id="extUnavailable" hidden><div class="srow">${uiText('Магазин расширений доступен в Silqo для Windows.')}</div></div>
         <div id="extWindows" hidden>
           <div class="ext-nav">
             <button type="button" class="btn primary" data-act="extension-store">${icon('puzzle')} ${uiText('Открыть Chrome Web Store')}</button>
@@ -428,7 +426,7 @@ function createPanels(ax) {
           <div class="srow" data-kw="добавить сайт напрямую домен"><span class="inline"><input type="text" id="pxBypassIn" placeholder="yandex.ru" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="px-bypass-add">${uiText('Добавить')}</button></span></div>
           <div class="ns-list" id="pxBypassList"></div>
         </div>
-        <div class="note">${icon('net')}<span>${uiText('Прокси включается и выключается здесь или щитом на панели. Выключили WARP щитом — щит остаётся на месте, выключили здесь — щит прячется. Правый клик по щиту показывает состояние подключения. Через прокси идут вкладки и панель ИИ, а остальные программы на компьютере — напрямую, как и локальная сеть (роутер, localhost). Свой прокси в первый раз подключится после перезапуска Axiom — он произойдёт сам.')}</span></div>`,
+        <div class="note">${icon('net')}<span>${uiText('Прокси включается и выключается здесь или щитом на панели. Выключили WARP щитом — щит остаётся на месте, выключили здесь — щит прячется. Правый клик по щиту показывает состояние подключения. Через прокси идут вкладки и панель ИИ, а остальные программы на компьютере — напрямую, как и локальная сеть (роутер, localhost). Свой прокси в первый раз подключится после перезапуска Silqo — он произойдёт сам.')}</span></div>`,
       memory: `
         <div class="card">
           ${row(uiText('Диспетчер задач'), uiText('Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Там же — усыпить тяжёлую вкладку. Сколько занимает вкладка, видно и при наведении на неё'), `<button class="btn" data-act="tasks">${uiText('Открыть · Shift+Esc')}</button>`, 'data-kw="диспетчер задач память оперативка процессор нагрузка мегабайты тормозит жрёт shift esc"')}
@@ -461,47 +459,47 @@ function createPanels(ax) {
           <div class="srow" id="refCustomRow" data-kw="свой referer адрес"><span class="inline"><input type="text" id="refCustomIn" placeholder="https://www.google.com/" spellcheck="false"><button class="btn primary" data-act="ref-custom">${uiText('Применить')}</button></span></div>
         </div>
         <div class="note">${icon('globe')}<span id="idNote"></span></div>
-        <div class="note">${icon('lock')}<span>${uiText('Пароли и входы на сайты не переносятся: браузеры шифруют их так, что прочитать их может только сам браузер. Войдите на нужные сайты один раз — Axiom предложит сохранить пароль.')}</span></div>`,
+        <div class="note">${icon('lock')}<span>${uiText('Пароли и входы на сайты не переносятся: браузеры шифруют их так, что прочитать их может только сам браузер. Войдите на нужные сайты один раз — Silqo предложит сохранить пароль.')}</span></div>`,
       system: `
         <h4>${uiText('Запуск')}</h4><div class="card">
-          ${row(uiText('Восстанавливать вкладки'), uiText('Открывать вкладки, которые были при закрытии. Выключите — Axiom начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Axiom и аварийного закрытия вкладки вернутся всегда'), toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
-          ${row(uiText('Открывать развёрнутым'), uiText('Окно Axiom при запуске — на весь экран, как бы его ни закрыли'), toggle('data-bkey', 'start_maximized'), 'data-kw="развёрнутым развернуть на весь экран полноэкранный максимизировать окно при запуске размер окна"')}
+          ${row(uiText('Восстанавливать вкладки'), uiText('Открывать вкладки, которые были при закрытии. Выключите — Silqo начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Silqo и аварийного закрытия вкладки вернутся всегда'), toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
+          ${row(uiText('Открывать развёрнутым'), uiText('Окно Silqo при запуске — на весь экран, как бы его ни закрыли'), toggle('data-bkey', 'start_maximized'), 'data-kw="развёрнутым развернуть на весь экран полноэкранный максимизировать окно при запуске размер окна"')}
         </div>
         <div class="card">
           <div class="srow" id="instRow"><span class="sl"><b>${uiText('Установка')}</b><small id="instNote"></small></span><span class="sc"><button class="btn primary" data-act="install" id="instBtn">${uiText('Установить')}</button></span></div>
           <div class="srow"><span class="sl"><b>${uiText('Браузер по умолчанию')}</b><small id="defNote"></small></span><span class="sc"><button class="btn" data-act="default" id="defBtn">${uiText('Открыть параметры')}</button></span></div>
-          ${row(uiText('Отрисовка страниц'), uiText('Если страницы мигают, когда двигаете окно, или Axiom закрывается сам (чаще на NVIDIA). «Без DMA-BUF» и «Без ускорения» — крайние меры: страницы рисует процессор, и на видео (например, YouTube) Axiom может вылетать. После трёх вылетов подряд вернётся «Авто». Применится после перезапуска Axiom'), `<select data-bkey="gpu"><option value="auto">${uiText('Авто')}</option><option value="no_dmabuf">${uiText('Без DMA-BUF (может вылетать на видео)')}</option><option value="no_compositing">${uiText('Без ускорения (может вылетать на видео)')}</option><option value="off">${uiText('Ничего не менять')}</option></select>`, 'id="gpuRow" hidden data-kw="nvidia мигание видеокарта wayland hyprland dmabuf видео вылет краш youtube"')}
-          ${row(uiText('Интерфейс без видеокарты'), uiText('Панель, вкладки и островок рисует процессор: Axiom занимает меньше оперативной памяти. Страницы по-прежнему рисует видеокарта. Анимации интерфейса могут стать менее плавными. Применится после перезапуска Axiom'), toggle('data-bkey', 'ui_cpu'), 'id="uiCpuRow" hidden data-kw="память оперативка озу ram видеокарта gpu ускорение интерфейс"')}
+          ${row(uiText('Отрисовка страниц'), uiText('Если страницы мигают, когда двигаете окно, или Silqo закрывается сам (чаще на NVIDIA). «Без DMA-BUF» и «Без ускорения» — крайние меры: страницы рисует процессор, и на видео (например, YouTube) Silqo может вылетать. После трёх вылетов подряд вернётся «Авто». Применится после перезапуска Silqo'), `<select data-bkey="gpu"><option value="auto">${uiText('Авто')}</option><option value="no_dmabuf">${uiText('Без DMA-BUF (может вылетать на видео)')}</option><option value="no_compositing">${uiText('Без ускорения (может вылетать на видео)')}</option><option value="off">${uiText('Ничего не менять')}</option></select>`, 'id="gpuRow" hidden data-kw="nvidia мигание видеокарта wayland hyprland dmabuf видео вылет краш youtube"')}
+          ${row(uiText('Интерфейс без видеокарты'), uiText('Панель, вкладки и островок рисует процессор: Silqo занимает меньше оперативной памяти. Страницы по-прежнему рисует видеокарта. Анимации интерфейса могут стать менее плавными. Применится после перезапуска Silqo'), toggle('data-bkey', 'ui_cpu'), 'id="uiCpuRow" hidden data-kw="память оперативка озу ram видеокарта gpu ускорение интерфейс"')}
         </div>
         <div class="card">
           <div class="srow" id="updRow"><span class="sl"><b>${uiText('Обновления')}</b><small id="updNote"></small></span><span class="sc"><button class="btn ghost" data-act="notes" id="notesSet">${uiText('Что нового')}</button><button class="btn" data-act="update" id="updSet">${uiText('Проверить')}</button></span></div>
-          ${row(uiText('Проверять автоматически'), uiText('Раз в несколько часов Axiom узнаёт у GitHub номер последней версии'), toggle('data-bkey', 'check_updates'))}
-          ${row(uiText('Бета-версии'), uiText('Открытый бета-тест без заявки. В ранних сборках возможны ошибки. Выключите, чтобы получать только следующие стабильные версии.'), toggle('data-bkey', 'beta'), 'id="betaRow" hidden data-kw="бета тест beta ранние сборки"')}
+          ${row(uiText('Проверять автоматически'), uiText('Silqo проверяет новые выпуски в репозитории Vanilla-SilQ-HD/Axiom на GitHub'), toggle('data-bkey', 'check_updates'))}
+          ${row(uiText('Бета-версии'), uiText('Получать также предварительные выпуски Silqo (Preview). Выключите, чтобы проверять только стабильные версии.'), toggle('data-bkey', 'beta'), 'id="betaRow" hidden data-kw="бета тест beta ранние сборки"')}
         </div>
         <div class="card">
-          ${row(uiText('Статистика использования'), uiText('Раз в час Axiom сообщает разработчику номер версии, систему и запускали ли его сегодня, на этой неделе, в этом месяце. Без адресов, истории и номера браузера — по этим данным не узнать, кто вы'), toggle('data-bkey', 'usage_stats'), 'data-kw="статистика телеметрия пинг счётчик приватность конфиденциальность данные"')}
-          ${row(uiText('Что отправляет Axiom'), uiText('Всё, что браузер отправляет сам, куда и как это выключить'), `<button class="btn" data-act="privacy">${uiText('Политика конфиденциальности')}</button>`, 'data-kw="приватность конфиденциальность политика данные privacy телеметрия"')}
-          ${row(uiText('Отправлять отчёты об ошибках'), uiText('Автоматически отправлять разработчику отчёт, если Axiom вылетит. Без адресов страниц и личных данных.'), toggle('data-bkey', 'crash_reports'), 'data-kw="отчёт ошибка вылет краш crash баг падение"')}
-          <div class="srow" data-kw="баг ошибка отчёт проблема жалоба не работает ответ разработчика сообщения скриншот снимок экрана фото видео файл"><span class="sl"><b>${uiText('Сообщить о проблеме')}</b><small>${uiText('Что-то сломалось или ведёт себя странно — расскажите, это уйдёт разработчику')}</small></span><span class="sc"><button class="btn" data-act="bug-open" id="bugOpen">${uiText('Сообщить о проблеме')}</button></span></div>
+          ${row(uiText('Статистика использования'), uiText('Раз в час Silqo сообщает разработчику Axiom номер версии, систему и запускали ли его сегодня, на этой неделе, в этом месяце. Без адресов, истории и номера браузера — по этим данным не узнать, кто вы'), toggle('data-bkey', 'usage_stats'), 'data-kw="статистика телеметрия пинг счётчик приватность конфиденциальность данные"')}
+          ${row(uiText('Что отправляет Silqo'), uiText('Всё, что браузер отправляет сам, куда и как это выключить'), `<button class="btn" data-act="privacy">${uiText('Политика конфиденциальности')}</button>`, 'data-kw="приватность конфиденциальность политика данные privacy телеметрия"')}
+          ${row(uiText('Отправлять отчёты об ошибках'), uiText('Автоматически отправлять разработчику Axiom отчёт, если Silqo вылетит. Без адресов страниц и личных данных.'), toggle('data-bkey', 'crash_reports'), 'data-kw="отчёт ошибка вылет краш crash баг падение"')}
+          <div class="srow" data-kw="баг ошибка отчёт проблема жалоба не работает ответ разработчика сообщения скриншот снимок экрана фото видео файл"><span class="sl"><b>${uiText('Сообщить о проблеме')}</b><small>${uiText('Что-то сломалось или ведёт себя странно — расскажите, это уйдёт разработчику Axiom')}</small></span><span class="sc"><button class="btn" data-act="bug-open" id="bugOpen">${uiText('Сообщить о проблеме')}</button></span></div>
           <div class="bug-box" id="bugBox" hidden>
             <textarea id="bugText" maxlength="4000" placeholder="${uiText('Что не работает?')}"></textarea>
             <div class="bug-files" id="bugFiles" hidden></div>
             <div class="bug-attach"><button class="btn" data-act="bug-attach">${icon('clip')}${uiText('Приложить файлы')}</button><small id="bugFilesNote">${uiText('Снимки экрана, фото, видео, текст — до')} ${BUG_MAX_FILES} ${uiText('файлов и')} ${BUG_MAX_MB} ${uiText('МБ. Можно перетащить сюда или вставить снимок через Ctrl+V')}</small></div>
             <input type="file" id="bugPick" multiple hidden accept="${BUG_ACCEPT}">
-            <label class="bug-log"><input type="checkbox" class="tg" id="bugLog" checked><span class="sl"><b>${uiText('Приложить журнал')}</b><small id="bugLogNote">${uiText('Последние записи Axiom о его работе')}</small></span></label>
-            <div class="btns"><button class="btn primary" data-act="bug-send" id="bugSend">${uiText('Отправить')}</button><button class="btn ghost" data-act="bug-cancel">${uiText('Отмена')}</button><small class="bug-hint">${uiText('Если разработчик ответит, ответ появится здесь же, в Axiom')}</small></div>
+            <label class="bug-log"><input type="checkbox" class="tg" id="bugLog" checked><span class="sl"><b>${uiText('Приложить журнал')}</b><small id="bugLogNote">${uiText('Последние записи Silqo о его работе')}</small></span></label>
+            <div class="btns"><button class="btn primary" data-act="bug-send" id="bugSend">${uiText('Отправить')}</button><button class="btn ghost" data-act="bug-cancel">${uiText('Отмена')}</button><small class="bug-hint">${uiText('Ответ разработчика Axiom появится здесь, в Silqo')}</small></div>
           </div>
           <div class="msgs" id="msgList" hidden></div>
         </div>
         <div class="note">${icon('monitor')}<span id="sysNote"></span></div>
-        <div class="about" data-kw="поддержать автора донат донейшен donationalerts помочь деньги спасибо задонатить"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>Axiom</b><small id="verNote"></small></span><button class="btn donate" data-act="donate" title="${uiText('Axiom бесплатный. Нравится — поддержите автора на DonationAlerts')}">${icon('heart')}${uiText('Поддержать автора')}</button></div>`,
+        <div class="about" data-kw="silqo силко версия о программе"><span class="about-logo">${logoSvg(44)}</span><span class="about-t"><b>Silqo</b><small id="verNote"></small></span></div>`,
       helper: helper.sectionHtml(),
       keys: `<div class="card keys">${KEYS.map(([k, v]) => `<div class="krow"><span>${v}</span><span>${kbd(k)}</span></div>`).join('')}</div>`,
     };
 
     sheet.innerHTML = `<div class="sheet-card">
       <nav class="snav">
-        <div class="snav-head"><i class="ax-mark"></i><span><b>${uiText('Настройки')}</b><small>Axiom</small></span></div>
+        <div class="snav-head"><i class="ax-mark"></i><span><b>${uiText('Настройки')}</b><small>Silqo</small></span></div>
         <label class="sfind">${icon('search')}<input id="setFind" type="text" placeholder="${uiText('Найти настройку')}" spellcheck="false"></label>
         ${SECTIONS.map((s) => `<button class="snav-b" data-sec="${s.id}">${icon(s.icon)}<span>${s.title}</span></button>`).join('')}
         <span class="grow"></span>
@@ -576,13 +574,13 @@ function createPanels(ax) {
       if (section === 'extensions') syncExtensions();
       syncHistoryNote();
       $('#instRow').hidden = !sys.can_install;
-      $('#instNote').textContent = sys.installed ? uiText('Установлен в профиль пользователя, есть в меню «Пуск»') : uiText('Сейчас запущена переносная копия. Установка скопирует Axiom в профиль и добавит в «Пуск».');
+      $('#instNote').textContent = sys.installed ? uiText('Установлен в профиль пользователя, есть в меню «Пуск»') : uiText('Сейчас запущена переносная копия. Установка скопирует Silqo в профиль и добавит в «Пуск».');
       $('#instBtn').textContent = sys.installed ? uiText('Обновить регистрацию') : uiText('Установить');
-      $('#defNote').textContent = sys.default_browser ? uiText('Axiom — браузер по умолчанию') : uiText('Сейчас по умолчанию другой браузер');
+      $('#defNote').textContent = sys.default_browser ? uiText('Silqo — браузер по умолчанию') : uiText('Сейчас по умолчанию другой браузер');
       $('#defBtn').textContent = win ? uiText('Открыть параметры') : uiText('Сделать основным');
       $('#sysNote').textContent = win
-        ? uiText('Windows не разрешает программам самим становиться браузером по умолчанию: Axiom откроет нужную страницу параметров, там достаточно выбрать Axiom.')
-        : uiText('Axiom установлен пакетом (apt или pacman) и обновляется вместе с системой. Браузер по умолчанию меняется через xdg-settings.');
+        ? uiText('Windows не разрешает программам самим становиться браузером по умолчанию: Silqo откроет нужную страницу параметров, там достаточно выбрать Silqo.')
+        : uiText('Установите нужный пакет со страницы выпусков Silqo на GitHub. Браузер по умолчанию меняется через xdg-settings.');
       syncUpdate(sys);
       $('#verNote').textContent = `${uiText('Версия')} ${sys.version || ''} · Rust + ${win ? 'WebView2' : sys.platform === 'linux' ? 'WebKitGTK' : 'WebKit'}`;
       syncImportList(sys.browsers || []);
@@ -620,18 +618,17 @@ function createPanels(ax) {
     const checking = u?.phase === 'checking';
     b.disabled = checking;
     b.classList.toggle('primary', !!u?.latest);
-    // Бета-версии есть для Windows и Arch; на остальных системах переключатель не нужен.
     $('#betaRow').hidden = !u?.beta_available;
     $('#updRow').classList.toggle('has', !!u?.latest);
     if (u?.latest) {
-      b.textContent = uiText('Обновить');
-      $('#updNote').textContent = `${uiText('Доступна версия')} ${u.latest}${uiText(', у вас')} ${u.current}`;
+      b.textContent = uiText('Обновить Silqo');
+      $('#updNote').textContent = `${uiText('Доступна версия Silqo')} ${u.latest}${uiText(', у вас')} Silqo ${u.current}`;
       return;
     }
     b.textContent = checking ? uiText('Проверяю…') : uiText('Проверить');
     const current = u?.current || sys.version || '';
     $('#updNote').textContent = checking ? uiText('Спрашиваю у GitHub…')
-      : u?.checked === 'ok' ? `${uiText('У вас последняя версия —')} ${current}`
+      : u?.checked === 'ok' ? `${uiText('Новых версий Silqo нет')} · Silqo ${current}`
       : u?.checked === 'failed' ? `${uiText('Не удалось проверить:')} ${u.check_error}`
       : `${uiText('Установлена версия')} ${current}`;
   }
@@ -998,8 +995,8 @@ function createPanels(ax) {
     $('#refRow', box).hidden = !spoof;
     $('#refCustomRow', box).hidden = !spoof || !ref.custom;
     $('#idNote', box).textContent = spoof
-      ? uiText('Только для вкладок: панель ИИ и сам Axiom не меняются. Новые запросы идут с подменой сразу, открытые страницы получат новый User-Agent после обновления. Если сайт перестал пускать или показывать картинки — верните «Как есть».')
-      : uiText('Только для вкладок: панель ИИ и сам Axiom не меняются. Открытые страницы получат новый User-Agent после обновления.');
+      ? uiText('Только для вкладок: панель ИИ и сам Silqo не меняются. Новые запросы идут с подменой сразу, открытые страницы получат новый User-Agent после обновления. Если сайт перестал пускать или показывать картинки — верните «Как есть».')
+      : uiText('Только для вкладок: панель ИИ и сам Silqo не меняются. Открытые страницы получат новый User-Agent после обновления.');
     for (const [id, v] of [['uaCustomIn', B.user_agent_custom], ['refCustomIn', B.referer_custom]]) {
       const input = $(`#${id}`, box);
       if (document.activeElement !== input && !input.classList.contains('bad')) input.value = v || '';
@@ -1085,7 +1082,7 @@ function createPanels(ax) {
     input.blur();
     ax.saveSettings(true);
     sync();
-    ax.toast(url ? uiText('Сайт откроется в новой вкладке') : uiText('Возвращена страница Axiom'));
+    ax.toast(url ? uiText('Сайт откроется в новой вкладке') : uiText('Возвращена страница Silqo'));
   }
   function applyCustomSearch() {
     const input = $('#seCustomIn');
@@ -1149,8 +1146,8 @@ function createPanels(ax) {
       ax.B[el.dataset.bkey] = el.dataset.bkey === 'live_tabs' ? rangeToLive(v) : v;
       ax.saveSettings();
       ax.refresh();
-      if (el.dataset.bkey === 'gpu' && (el.value === 'no_dmabuf' || el.value === 'no_compositing')) ax.toast(uiText('Перезапустите Axiom, чтобы применить. Начнёт вылетать на видео — верните «Авто»'));
-      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey)) ax.toast(uiText('Перезапустите Axiom, чтобы применить'));
+      if (el.dataset.bkey === 'gpu' && (el.value === 'no_dmabuf' || el.value === 'no_compositing')) ax.toast(uiText('Перезапустите Silqo, чтобы применить. Начнёт вылетать на видео — верните «Авто»'));
+      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey)) ax.toast(uiText('Перезапустите Silqo, чтобы применить'));
     }
   }
 
@@ -1247,7 +1244,6 @@ function createPanels(ax) {
       case 'dl-dir': ax.send({ cmd: 'downloads_folder_pick' }); break;
       case 'dl-dir-reset': ax.send({ cmd: 'downloads_folder_reset' }); break;
       case 'privacy': ax.send({ cmd: 'new_tab', input: PRIVACY_URL }); close(); break;
-      case 'donate': ax.send({ cmd: 'new_tab', input: DONATE_URL }); close(); break;
       case 'bug-open': toggleBug(); break;
       case 'bug-cancel': toggleBug(false); break;
       case 'bug-send': sendBug(); break;
@@ -1402,7 +1398,7 @@ function createPanels(ax) {
         <span class="nm"><b title="${esc(f.name)}">${esc(f.name)}</b><small></small></span>
         <button class="ib sm" data-act="bug-unattach" data-slot="${f.slot}" title="${uiText('Убрать')}">${icon('x')}</button>
         <span class="bar"><i></i></span></div>`).join('')
-      + (bugFiles.length ? `<p class="bug-files-note">${uiText('У фото и видео Axiom уберёт место съёмки и данные камеры. То, что видно на самом снимке, уйдёт как есть.')}</p>` : '');
+      + (bugFiles.length ? `<p class="bug-files-note">${uiText('У фото и видео Silqo уберёт место съёмки и данные камеры. То, что видно на самом снимке, уйдёт как есть.')}</p>` : '');
     for (const f of bugFiles) renderBugFile(f);
     const note = $('#bugFilesNote');
     if (note) {
@@ -1454,7 +1450,7 @@ function createPanels(ax) {
     const n = Math.max(0, +m.log || 0);
     // Журнал WARP Rust прикладывает сам, если WARP включали недавно.
     note.textContent = n
-      ? `${size(n)} ${uiText('— последние записи Axiom о его работе')}${m.warp ? ` ${uiText('и журнал WARP')}` : ''}${uiText(', без адресов страниц и личных данных')}`
+      ? `${size(n)} ${uiText('— последние записи Silqo о его работе')}${m.warp ? ` ${uiText('и журнал WARP')}` : ''}${uiText(', без адресов страниц и личных данных')}`
       : uiText('Журнал пока пуст');
   }
   // «Написать ещё» из ответа разработчика: открыть форму, когда откроются настройки.
@@ -1528,8 +1524,8 @@ function createPanels(ax) {
       : s === 'absent' ? uiText('Выключен. Для первого подключения установите WARP')
       : s === 'installing' ? uiText('Установка WARP…')
       : s === 'unset' ? uiText('Впишите адрес своего прокси ниже')
-      : s === 'restarting' ? uiText('Axiom перезапускается, чтобы подключить прокси')
-      : s === 'restart' ? uiText('Перезапустите Axiom, чтобы подключить прокси')
+      : s === 'restarting' ? uiText('Silqo перезапускается, чтобы подключить прокси')
+      : s === 'restart' ? uiText('Перезапустите Silqo, чтобы подключить прокси')
       : !PX.on ? uiText('Выключен: вкладки идут напрямую')
       : s === 'up' ? `${uiText('Включён: вкладки и панель ИИ идут через')} ${via}`
       : s === 'down' ? (warp ? uiText('Включён, но не подключается — страницы не открываются') : uiText('Включён, но прокси не отвечает — страницы не открываются'))
@@ -1671,7 +1667,7 @@ function createPanels(ax) {
         return `<div class="srow imp-row">${mark(b)}<span class="sl"><b>${esc(b.name)}</b>${sub}</span>
           <span class="sc"><button class="btn${i === 0 ? ' primary' : ''}${importState.busy === b.id ? ' busy' : ''}" data-act="import" data-browser="${esc(b.id)}">${uiText('Перенести')}</button></span></div>`;
       }).join('')
-      : `<div class="srow"><span class="sl"><b>${uiText('Других браузеров не нашлось')}</b><small>${uiText('Axiom переносит закладки и историю из Chrome, Edge, Яндекс Браузера, Opera, Brave, Vivaldi, Firefox и Zen.')}</small></span></div>`;
+      : `<div class="srow"><span class="sl"><b>${uiText('Других браузеров не нашлось')}</b><small>${uiText('Silqo переносит закладки и историю из Chrome, Edge, Яндекс Браузера, Opera, Brave, Vivaldi, Firefox и Zen.')}</small></span></div>`;
   }
 
   function bindSheet() {
@@ -1858,8 +1854,8 @@ function createPanels(ax) {
       <div class="onb-glow"></div>
       <div class="onb-card">
         <section class="step" data-step="hello">
-          <div class="onb-logo">${logoSvg(112, 'onb', true)}</div>
-          <h1>Axiom</h1>
+          <div class="onb-logo">${logoSvg(112, true)}</div>
+          <h1>Silqo</h1>
           <p class="lead">${uiText('Лёгкий браузер. Минимум памяти, никакого лишнего шума')}<br>${uiText('и ИИ на расстоянии одного сочетания клавиш.')}</p>
           <div class="onb-actions">${languageButtons()}<button class="btn primary big" data-onb="next">${uiText('Начать')} ${icon('arrowR')}</button></div>
         </section>
@@ -1888,7 +1884,7 @@ function createPanels(ax) {
         <section class="step" data-step="system">
           <div class="step-ic">${icon('monitor')}</div>
           <h2>${uiText('Сделать основным?')}</h2>
-          <p class="lead">${uiText('Ссылки из Telegram, почты и других программ будут открываться в Axiom.')}</p>
+          <p class="lead">${uiText('Ссылки из Telegram, почты и других программ будут открываться в Silqo.')}</p>
           <div class="card onb-cardw">
             <div class="srow" id="onbInstRow"><span class="sl"><b>${uiText('Установить в систему')}</b><small id="onbInst"></small></span><span class="sc"><button class="btn primary" data-act="install" id="onbInstBtn">${uiText('Установить')}</button></span></div>
             <div class="srow"><span class="sl"><b>${uiText('Браузер по умолчанию')}</b><small id="onbDef"></small></span><span class="sc"><button class="btn" data-act="default" id="onbDefBtn">${uiText('Выбрать')}</button></span></div>
@@ -1896,14 +1892,14 @@ function createPanels(ax) {
         </section>
         <section class="step" data-step="privacy">
           <div class="step-ic">${icon('shield')}</div>
-          <h2>${uiText('Что Axiom отправляет')}</h2>
-          <p class="lead">${uiText('Ваши страницы, история и закладки остаются на компьютере. Сам Axiom отправляет только это — и всё можно выключить.')}</p>
+          <h2>${uiText('Что Silqo отправляет')}</h2>
+          <p class="lead">${uiText('Ваши страницы, история и закладки остаются на компьютере. Сам Silqo отправляет только это — и всё можно выключить.')}</p>
           <div class="card onb-cardw">
-            ${row(uiText('Статистика использования'), uiText('Раз в час: версия, система и запускали ли Axiom сегодня. Без адресов и номера браузера'), toggle('data-bkey', 'usage_stats'))}
-            ${row(uiText('Отчёты об ошибках'), uiText('Если Axiom вылетит: что сломалось и конец журнала, без адресов страниц'), toggle('data-bkey', 'crash_reports'))}
-            ${row(uiText('Проверять обновления'), uiText('Раз в несколько часов Axiom узнаёт у GitHub номер последней версии'), toggle('data-bkey', 'check_updates'))}
+            ${row(uiText('Статистика использования'), uiText('Раз в час: версия, система и запускали ли Silqo сегодня. Без адресов и номера браузера'), toggle('data-bkey', 'usage_stats'))}
+            ${row(uiText('Отчёты об ошибках'), uiText('Если Silqo вылетит: что сломалось и конец журнала, без адресов страниц'), toggle('data-bkey', 'crash_reports'))}
+            ${row(uiText('Проверять обновления'), uiText('Silqo проверяет новые выпуски в репозитории Vanilla-SilQ-HD/Axiom на GitHub'), toggle('data-bkey', 'check_updates'))}
             ${row(uiText('Подсказки поиска'), uiText('Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы'), toggle('data-bkey', 'search_suggest'))}
-            ${row(uiText('Списки фильтров рекламы'), uiText('Раз в 4 дня Axiom скачивает свежие EasyList и RuAdList — только сами списки, ничего о вас'), toggle('data-bkey', 'adblock_updates'))}
+            ${row(uiText('Списки фильтров рекламы'), uiText('Раз в 4 дня Silqo скачивает свежие EasyList и RuAdList — только сами списки, ничего о вас'), toggle('data-bkey', 'adblock_updates'))}
           </div>
           <p class="onb-small">${uiText('Подробно — в Настройки → Система → «Политика конфиденциальности»')}</p>
         </section>
@@ -1964,14 +1960,14 @@ function createPanels(ax) {
     const sys = ax.system();
     const win = sys.platform === 'windows';
     $('#onbInstRow').hidden = !sys.can_install;
-    $('#onbInst').textContent = sys.installed ? uiText('Готово: Axiom в профиле и в меню «Пуск»') : uiText('Скопирует Axiom в профиль и добавит в меню «Пуск»');
+    $('#onbInst').textContent = sys.installed ? uiText('Готово: Silqo в профиле и в меню «Пуск»') : uiText('Скопирует Silqo в профиль и добавит в меню «Пуск»');
     const btn = $('#onbInstBtn');
     btn.classList.remove('busy');
     btn.innerHTML = sys.installed ? `${icon('check')} ${uiText('Установлен')}` : uiText('Установить');
     btn.disabled = !!sys.installed;
     $('#onbDef').textContent = sys.default_browser
-      ? uiText('Axiom уже браузер по умолчанию')
-      : win ? uiText('Windows откроет параметры — выберите там Axiom') : uiText('Одна кнопка — и ссылки откроются в Axiom');
+      ? uiText('Silqo уже браузер по умолчанию')
+      : win ? uiText('Windows откроет параметры — выберите там Silqo') : uiText('Одна кнопка — и ссылки откроются в Silqo');
     $('#onbDefBtn').textContent = win ? uiText('Выбрать') : uiText('Сделать основным');
   }
   function syncOnbImport() {
@@ -1981,7 +1977,7 @@ function createPanels(ax) {
     const one = list.length === 1 ? list[0] : null;
     $('#onbImpTitle').textContent = !list.length ? uiText('Других браузеров не нашлось')
       : one ? `${uiText('Перенести из')} ${one.from}?` : uiText('Откуда перенести?');
-    $('#onbImpLead').textContent = !list.length ? uiText('Начнём с чистого листа: закладки и история появятся сами, пока вы пользуетесь Axiom.')
+    $('#onbImpLead').textContent = !list.length ? uiText('Начнём с чистого листа: закладки и история появятся сами, пока вы пользуетесь Silqo.')
       : one ? uiText('Закладки и история переедут за пару секунд. Браузер можно не закрывать.')
         : uiText('Нашли несколько браузеров — выберите, где ваши закладки. Браузер можно не закрывать.');
     const pick = $('#onbPick');
@@ -2015,7 +2011,7 @@ function createPanels(ax) {
   }
   function onInstalled(m) {
     $$('[data-act=install]').forEach((b) => b.classList.remove('busy'));
-    ax.toast(m.ok ? uiText('Axiom установлен') : `${uiText('Не удалось установить:')} ${m.error}`);
+    ax.toast(m.ok ? uiText('Silqo установлен') : `${uiText('Не удалось установить:')} ${m.error}`);
   }
   // Только для разработки (#import:браузер): начать перенос, когда придёт список браузеров.
   let pendingImport = '';
