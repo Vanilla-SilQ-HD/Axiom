@@ -5,6 +5,14 @@
 <h1 align="center">Axiom</h1>
 
 <p align="center">
+  <a href="https://github.com/Vanilla-SilQ-HD/Axiom/releases"><b>Скачать сборки форка RU/EN для Windows и Linux x64</b></a>
+</p>
+
+Для нового выпуска откройте [Actions → Release](https://github.com/Vanilla-SilQ-HD/Axiom/actions/workflows/release.yml), выберите **Run workflow** и ветку `main`. Отметьте флажок публикации для создания отдельного предварительного релиза. Без флажка файлы останутся в разделе **Artifacts** выбранного запуска.
+
+Ссылки и команды установки ниже относятся к [исходному Axiom](https://github.com/mylifeitsbest/axiom). Встроенная проверка обновлений тоже обращается к исходному проекту.
+
+<p align="center">
   Лёгкий браузер на Rust. Минимум памяти, никакого лишнего шума<br>
   и Google AI Mode на расстоянии одного сочетания клавиш.
 </p>

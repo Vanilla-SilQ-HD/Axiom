@@ -23,8 +23,11 @@ env:
 
 jobs:
   plan:
-    # Только зелёный CI после push в main (не pull request).
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # Сервер беты и тег beta принадлежат исходному проекту. В форке используется Release.
+    if: >-
+      github.repository == 'mylifeitsbest/axiom' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.plan.outputs.build }}

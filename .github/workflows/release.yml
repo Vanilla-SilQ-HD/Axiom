@@ -1,24 +1,29 @@
 name: Release
 
-# Тег vX.Y.Z → сборки для Windows, Debian/Ubuntu/Kali и Arch → GitHub Releases.
-# Ручной запуск без тега только собирает пакеты (артефакты рабочего процесса).
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Тег релиза (vX.Y.Z). Пусто — только сборка"
-        required: false
-        default: ""
+      publish:
+        description: "Опубликовать новый предварительный релиз Windows и Linux (только из main)"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  deps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
+        with:
+          command: check advisories bans sources
+          arguments: --locked
+
   windows:
     runs-on: windows-latest
     # SignPath скачивает файл для подписи из артефактов этого запуска: нужен actions: read.
@@ -35,6 +40,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked
       - run: cargo build --release --locked
       - name: Проверка зависимостей exe
         shell: pwsh
@@ -194,24 +200,18 @@ jobs:
           pacman -Qi axiom-browser-bin
           # namcap — для сведения, его замечания сборку не валят.
           namcap "$AUR/PKGBUILD" "$AUR"/axiom-browser-bin-"$VER"-*.pkg.tar.zst || true
-          {
-            echo "### AUR: axiom-browser-bin $VER"
-            echo "SHA-256 архива: \`$SUM\`. После публикации релиза: \`sh packaging/aur/bump.sh $VER\`, затем push в AUR (packaging/aur/README.md)."
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Проверена установка axiom-browser-bin $VER из собранного архива $SUM" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
-    needs: [windows, debian, arch]
-    if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.tag != ''
+    needs: [windows, debian, arch, aur, deps]
+    if: inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
+    permissions:
+      contents: write
     steps:
-      # Нужны CHANGELOG.md и теги: из них собирается описание релиза.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0
-      # Артефакты по именам: неподписанный exe для SignPath (windows-unsigned) в выпуск не идёт.
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: windows
@@ -224,25 +224,8 @@ jobs:
         with:
           name: arch
           path: dist
-      - name: Контрольные суммы
-        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Публикация
-        run: |
-          # Описание — что нового в версии: раздел из CHANGELOG.md
-          # (или заголовки коммитов, если раздел забыли дописать).
-          sh packaging/release-notes.sh "$TAG" "$GITHUB_SHA" > notes.md
-          cat notes.md
-          # Latest — только самая новая версия. Иначе перевыпуск старого тега
-          # стал бы «последним», и обновление предложило бы откат.
-          NEWEST=$( { gh api "repos/$GITHUB_REPOSITORY/tags" --paginate --jq '.[].name'; echo "$TAG"; } \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 )
-          if [ "$NEWEST" = "$TAG" ]; then LATEST=true; else LATEST=false; fi
-          echo "Самая новая версия: $NEWEST, $TAG помечается Latest: $LATEST"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
-            if [ "$LATEST" = true ]; then gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest; fi
-          else
-            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "Axiom $TAG" --notes-file notes.md --latest="$LATEST"
-          fi
+      - name: Проверка пакетов и публикация в GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        run: bash packaging/preview-release.sh
