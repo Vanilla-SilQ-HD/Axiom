@@ -263,7 +263,7 @@ function createHelper(ax, h) {
   const bag = (s) => [...new Set(split(s).filter((w) => !STOP.has(w)).map(stem))];
   const ITEMS = '.srow, .krow, .about, .presets, .lcards, .imp-card';
   // Списки сайтов, расширений и браузеров — это данные, а не настройки.
-  const SKIP = '.ns-list, .bug-box, .msgs, #pmSites, #trAlways, #impList, #extItems, .pm-empty, .pm-findrow';
+  const SKIP = '.agent-card, .ns-list, .bug-box, .msgs, #pmSites, #trAlways, #impList, #extItems, .pm-empty, .pm-findrow';
   const OPTS = '.seg[data-key] button[data-v], .seg button[data-px], .chip[data-engine], .chip[data-ua], .chip[data-ref], .lcard[data-layout-pick], .preset[data-preset]';
 
   function shown(el, stop) {
@@ -416,8 +416,10 @@ function createHelper(ax, h) {
     return out;
   }
 
-  const HELLO = 'Спросите про настройки своими словами — найду нужную и покажу прямо здесь. А простое поменяю сразу: «включи…», «убери…», «сделай…».';
-  const HELLO_AI = 'Напишите, что сделать, — открою сайт, переключу или закрою вкладки, найду и поменяю настройку. Отвечает ИИ: вопрос уходит на сервер помощника, выключить — в «Поиск и ИИ».';
+  const HELLO = uiText('Спросите про настройки своими словами. Найду нужную и покажу прямо здесь.');
+  const chatOnly = () => aiOn() && !h.provider.state().commands;
+  const HELLO_CHAT = uiText('Задайте вопрос выбранной модели. Управление браузером выключено.');
+  const HELLO_AI = uiText('Задайте вопрос или попросите меня открыть сайт, найти настройку или переключить вкладку. Текст получит выбранная вами модель.');
   function lost(pre) {
     return { text: `${pre}Не получилось понять, о чём это. Попробуйте другими словами — например, «тёмная тема», «вкладки сбоку» или «убрать рекламу». Или загляните в раздел:`, all: true, lost: true };
   }
@@ -540,7 +542,8 @@ function createHelper(ax, h) {
     const v = String(value ?? '').trim();
     const show = (text) => ({ text, row: d, bad: true });
     if (c.kind === 'switch') {
-      const want = /^(on|true|1|да|вкл)/i.test(v);
+      if (!/^(on|true|1|да|вкл|off|false|0|нет|выкл)$/i.test(v)) return show(uiText('Проверьте значение настройки.'));
+      const want = /^(on|true|1|да|вкл)$/i.test(v);
       const state = want ? 'включено' : 'выключено';
       if (c.cb.checked === want) return { text: `Уже ${state}: «${d.title}».`, row: d };
       c.cb.click();
@@ -590,21 +593,13 @@ function createHelper(ax, h) {
     return { text: '', row: d };
   }
   const agent = typeof createAgent === 'function' ? createAgent(ax, {
+    provider: h.provider,
     find,
     set: setByRef,
     row: docByRef,
     section: (id) => h.sections.find((s) => s.id === id && s.id !== 'helper') || null,
   }) : null;
   const aiOn = () => !!agent?.enabled();
-  // Почему ответил не ИИ, а сам помощник.
-  const WHY = {
-    net: 'ИИ не отвечает — нет связи с сервером помощника, отвечаю сам.',
-    limit: 'У ИИ на сегодня кончился бесплатный лимит, отвечаю сам.',
-    slow: 'Слишком много вопросов подряд — ИИ передохнёт минуту, пока отвечаю сам.',
-    upstream: 'ИИ сейчас не отвечает, отвечаю сам.',
-    bad: 'ИИ не принял вопрос, отвечаю сам.',
-    too_big: 'ИИ не принял вопрос, отвечаю сам.',
-  };
 
   // ---------- чат ----------
   // Чат живёт в двух местах: раздел «Помощник» в Настройках и строка под Google AI Mode
@@ -617,14 +612,15 @@ function createHelper(ax, h) {
   const twin = new WeakMap();
   const EXAMPLES = ['Сделай тёмную тему', 'Хочу вкладки сбоку', 'Убрать рекламу', 'Браузер тормозит', 'Перенести закладки из Chrome', 'Горячие клавиши'];
   const EXAMPLES_AI = ['Открой YouTube', 'Закрой все вкладки, кроме этой', 'Верни закрытую вкладку', 'Сделай тёмную тему', 'Вкладки сбоку', 'Убери рекламу'];
-  // Пустой экран панели ИИ: подсказки карточками со значками; последняя — вопрос, на него ответит Google.
+  // Подсказки на пустом экране панели ИИ.
   const SUGGEST_AI = [['Открой YouTube', 'play'], ['Верни закрытую вкладку', 'undo'], ['Сделай тёмную тему', 'moon'], ['Вкладки сбоку', 'panel'], ['Убери рекламу', 'shield']];
   const SUGGEST = [['Сделай тёмную тему', 'moon'], ['Хочу вкладки сбоку', 'panel'], ['Убрать рекламу', 'shield'], ['Браузер тормозит', 'cpu'], ['Горячие клавиши', 'keyboard']];
+  const SUGGEST_CHAT = [['Как работает HTTPS?', 'shield'], ['Что такое Rust?', 'sparkles']];
   const SUGGEST_ASK = ['Что такое Rust?', 'sparkles'];
   const chatHtml = (id) => `<div class="hp">
       <div class="hp-log" role="log" aria-live="polite"></div>
-      <div class="hp-ask"><input type="text" class="hp-in"${id ? ` id="${id}"` : ''} maxlength="300" spellcheck="false" autocomplete="off" placeholder="Например: сделай тёмную тему" aria-label="Вопрос помощнику">
-        <button class="ib hp-go" data-hp="send" title="Спросить (Enter)" aria-label="Спросить">${icon('arrowR')}</button></div>
+      <div class="hp-ask"><input type="text" class="hp-in"${id ? ` id="${id}"` : ''} maxlength="300" spellcheck="false" autocomplete="off" placeholder="${uiText('Например: сделай тёмную тему')}" aria-label="${uiText('Вопрос помощнику')}">
+        <button class="ib hp-go" data-hp="send" title="${uiText('Спросить')} (Enter)" aria-label="${uiText('Спросить')}">${icon('arrowR')}</button></div>
     </div>`;
 
   const sectionHtml = () => chatHtml('hpIn');
@@ -635,13 +631,13 @@ function createHelper(ax, h) {
   }
   // Панель ИИ: создаётся при первом открытии. `toGoogle(q)` — задать вопрос Google AI Mode
   // в той же панели; в окне инкогнито его нет, и всё разбирает сам помощник.
-  function mount(box, { toGoogle = null } = {}) {
+  function mount(box, { toGoogle = null, toAssistant = null } = {}) {
     if (!inPanel) {
       box.innerHTML = chatHtml('');
       const input = $('.hp-in', box);
-      input.placeholder = toGoogle ? 'Спросите или скажите, что сделать' : 'Например: сделай тёмную тему';
-      input.setAttribute('aria-label', toGoogle ? 'Вопрос или просьба' : 'Вопрос помощнику');
-      inPanel = view($('.hp', box), { panel: true, toGoogle, scroller: () => $('.hp-log', box), reveal: (id) => h.open(id) });
+      input.placeholder = toGoogle ? uiText('Спросите или скажите, что сделать') : uiText('Например: сделай тёмную тему');
+      input.setAttribute('aria-label', toGoogle ? uiText('Вопрос или просьба') : uiText('Вопрос помощнику'));
+      inPanel = view($('.hp', box), { panel: true, toGoogle, toAssistant, scroller: () => $('.hp-log', box), reveal: (id) => h.open(id) });
     }
     return inPanel;
   }
@@ -684,11 +680,11 @@ function createHelper(ax, h) {
       image = '';
       preview.hidden = true;
       preview.replaceChildren();
-      goButton.title = 'Спросить (Enter)';
-      goButton.setAttribute('aria-label', 'Спросить');
+      goButton.title = uiText('Спросить') + ' (Enter)';
+      goButton.setAttribute('aria-label', uiText('Спросить'));
     }
     if (opt.toGoogle && !ax.incognito) {
-      input.title = 'Ctrl+V — добавить фото к вопросу в Google AI Mode';
+      input.title = uiText('Ctrl+V — добавить фото к вопросу в Google AI Mode');
       $('.hp-ask', root).before(preview);
       input.addEventListener('paste', async (e) => {
         const file = Array.from(e.clipboardData?.files || []).find((f) => f.type.startsWith('image/'));
@@ -699,7 +695,7 @@ function createHelper(ax, h) {
         const current = revision;
         pending = true;
         preview.hidden = false;
-        preview.textContent = 'Готовим изображение…';
+        preview.textContent = uiText('Готовим изображение…');
         const img = new Image();
         const url = URL.createObjectURL(file);
         try {
@@ -732,10 +728,10 @@ function createHelper(ax, h) {
             if (!data.startsWith('data:image/jpeg;base64,')) throw Error();
             image = data.split(',')[1];
             pending = false;
-            preview.innerHTML = '<img alt="Вставленное изображение"><span>Фото для Google AI Mode<small>Enter — отправить в чат</small></span><button class="ib" title="Убрать изображение" aria-label="Убрать изображение">' + icon('x') + '</button>';
+            preview.innerHTML = `<img alt="${uiText('Вставленное изображение')}"><span>${uiText('Фото для Google AI Mode')}<small>${uiText('Enter — отправить в чат')}</small></span><button class="ib" title="${uiText('Убрать изображение')}" aria-label="${uiText('Убрать изображение')}">${icon('x')}</button>`;
             $('img', preview).src = data;
             $('button', preview).onclick = () => { clearImage(); input.focus(); };
-            goButton.title = 'Отправить фото в Google AI Mode (Enter)';
+            goButton.title = uiText('Отправить фото в Google AI Mode (Enter)');
             goButton.setAttribute('aria-label', goButton.title);
             return;
           }
@@ -743,25 +739,25 @@ function createHelper(ax, h) {
         } catch {
           if (current !== revision) return;
           clearImage();
-          ax.toast('Не удалось вставить изображение. Попробуйте PNG или JPEG до 25 МБ.');
+          ax.toast(uiText('Не удалось вставить изображение. Попробуйте PNG или JPEG до 25 МБ.'));
         } finally { URL.revokeObjectURL(url); }
       });
     }
     function imageFailed() {
       stopImage(true);
       revision++;
-      $('small', preview).textContent = 'Не отправлено. Enter — повторить';
-      ax.toast('Не удалось отправить фото. Проверьте доступ к Google AI Mode и попробуйте ещё раз.');
+      $('small', preview).textContent = uiText('Не отправлено. Enter — повторить');
+      ax.toast(uiText('Не удалось отправить фото. Проверьте доступ к Google AI Mode и попробуйте ещё раз.'));
     }
     function imageReply({ request, status }) {
       if (!sending || request !== revision) return;
       const note = $('small', preview);
       if (status === 'ready') {
-        note.textContent = 'Прикрепляем фото…';
+        note.textContent = uiText('Прикрепляем фото…');
         imageStep('paste');
       } else if (status === 'pasted' || status === 'wait') {
         if (status === 'pasted') uploaded = true;
-        if (uploaded) note.textContent = 'Google загружает фото…';
+        if (uploaded) note.textContent = uiText('Google загружает фото…');
         poll = setTimeout(() => imageStep(uploaded ? 'send' : 'check'), 400);
       } else if (status === 'ok') {
         input.value = '';
@@ -775,7 +771,7 @@ function createHelper(ax, h) {
       if (!image) { ask(input.value); return; }
       root.classList.add('folded');
       sending = input.readOnly = goButton.disabled = true;
-      $('small', preview).textContent = 'Открываем Google AI Mode…';
+      $('small', preview).textContent = uiText('Открываем Google AI Mode…');
       deadline = setTimeout(imageFailed, 45000);
       imageStep('prepare');
     }
@@ -809,31 +805,38 @@ function createHelper(ax, h) {
     }
     // Последние вопросы и ответы: ИИ помнит, о чём говорили («а теперь выключи её»).
     const turns = [];
+    let turnsRevision = 0;
+    let lastChat = null;
     let busy = false;
     // Когда помощник последний раз что-то сделал: «и эту тоже» сразу после — ему же.
     let lastDo = 0;
     // Номер разговора: «Новый разговор» (reset) его меняет.
     let talk = 0;
-    if (opt.panel) hero();
-    else bot({ text: aiOn() ? HELLO_AI : HELLO, examples: true }, false);
+    greeting();
+    function greeting() {
+      if (root.classList.contains('started')) return;
+      log.textContent = '';
+      if (opt.panel) hero();
+      else bot({ text: chatOnly() ? HELLO_CHAT : aiOn() ? HELLO_AI : HELLO, examples: true }, false);
+    }
     // Пустой экран панели: что умеет и с чего начать. Уходит, как только помощнику что-то написали;
     // под ответом Google его нет (CSS, .hello).
     function hero() {
-      const list = [...(aiOn() ? SUGGEST_AI : SUGGEST), ...(opt.toGoogle ? [SUGGEST_ASK] : [])];
-      const sub = opt.toGoogle ? 'Скажите, что сделать в браузере, или задайте вопрос — на него ответит Google AI Mode. К вопросу можно добавить фото по Ctrl+V.' : 'Скажите, что поменять, — найду настройку и покажу.';
-      const note = aiOn() ? 'Просьбы разбирает ИИ помощника на своём сервере. Выключить — «Настройки → Поиск и ИИ».' : 'Помощник отвечает сам, без сети, и только про настройки.';
+      const list = chatOnly() ? SUGGEST_CHAT : [...(aiOn() ? SUGGEST_AI : SUGGEST), ...(opt.toGoogle ? [SUGGEST_ASK] : [])];
+      const sub = chatOnly() ? HELLO_CHAT : aiOn() ? HELLO_AI : opt.toGoogle ? uiText('Команды браузеру выполняет помощник. На остальные вопросы отвечает Google AI Mode.') : uiText('Скажите, что поменять, — найду настройку и покажу.');
+      const note = aiOn() ? uiText('Если вы приложите фото, оно и вопрос отправятся в Google AI Mode.') : uiText('Помощник отвечает сам, без сети, и только про настройки.');
       const el = document.createElement('div');
       el.className = 'hp-hero hello';
-      el.innerHTML = `<span class="hp-hero-ic">${icon('sparkles')}</span><b>Чем помочь?</b><p>${esc(sub)}</p>
-        <div class="hp-sugg">${list.map(([t, ic]) => `<button class="hp-sug" data-hp-ask="${esc(t)}">${icon(ic)}<span>${esc(t)}</span></button>`).join('')}</div>
+      el.innerHTML = `<span class="hp-hero-ic">${icon('sparkles')}</span><b>${uiText('Чем помочь?')}</b><p>${esc(sub)}</p>
+        <div class="hp-sugg">${list.map(([t, ic]) => `<button class="hp-sug" data-hp-ask="${esc(uiText(t))}">${icon(ic)}<span>${esc(uiText(t))}</span></button>`).join('')}</div>
         <small>${esc(note)}</small>`;
       log.append(el);
     }
     // Значок ИИ слева от ответа помощника (только в панели).
     const avatar = () => { const a = document.createElement('span'); a.className = 'hp-av'; a.innerHTML = icon('sparkles'); return a; };
-    // Просьба к браузеру — помощнику, вопрос — Google (без сети, см. agentRoute в ui/agent.js).
+    // Только для команд нужен контекст интерфейса.
     function route(text) {
-      if (!opt.toGoogle) return 'do';
+      if (!opt.toGoogle && !aiOn()) return 'do';
       if (agentRoute(text, Date.now() - lastDo < 120000) === 'do') return 'do';
       return strong(text) ? 'do' : 'ask';
     }
@@ -864,8 +867,16 @@ function createHelper(ax, h) {
       // Пока ИИ думает над прошлым вопросом, новый не отправляем: набранное остаётся в поле.
       if (busy) return;
       if (input.value.trim() === text) input.value = '';
-      if (route(text) === 'ask') { google(text); return; }
-      lastDo = Date.now();
+      const custom = aiOn();
+      const rev = h.provider.state().revision;
+      if (turnsRevision !== rev) lastDo = 0;
+      const chat = chatOnly() || route(text) === 'ask';
+      if (custom) opt.toAssistant?.();
+      if (chat && !custom) { google(text); return; }
+      if (turnsRevision !== rev || lastChat !== chat) turns.length = 0;
+      turnsRevision = rev;
+      lastChat = chat;
+      lastDo = chat ? 0 : Date.now();
       root.classList.add('started');
       root.classList.remove('folded');
       const me = document.createElement('div');
@@ -874,16 +885,15 @@ function createHelper(ax, h) {
       log.append(me);
       const wait = document.createElement('div');
       wait.className = 'hp-m bot';
-      wait.innerHTML = '<div class="hp-b hp-typing" aria-label="Помощник думает"><i></i><i></i><i></i></div>';
+      wait.innerHTML = `<div class="hp-b hp-typing" aria-label="${uiText('Помощник думает')}"><i></i><i></i><i></i></div>`;
       if (opt.panel) wait.prepend(avatar());
       log.append(wait);
       reveal(me);
-      const offline = (why) => {
+      const offline = () => {
         let res;
         try { res = think(text, at); } catch (err) { console.error(err); res = lost(''); }
         // Не про настройки, а рядом Google — вопрос ему.
         if (res.lost && opt.toGoogle) return { text: 'Спрашиваю Google AI Mode.', google: text };
-        if (why) res = { ...res, text: `${why} ${res.text}` };
         return res;
       };
       const now = talk;
@@ -893,16 +903,22 @@ function createHelper(ax, h) {
         bot(res, true, me);
         if (res.google) google(res.google);
         if (res.reveal) opt.reveal(res.reveal);
+        if (!custom || res.failed || rev !== h.provider.state().revision) return;
         turns.push({ q: text, a: String(res.text || '').slice(0, 600) || '…' });
         if (turns.length > 4) turns.shift();
       };
-      if (!aiOn()) { setTimeout(() => done(offline('')), ax.ms(320)); return; }
+      if (!custom) { setTimeout(() => done(offline()), ax.ms(320)); return; }
       busy = true;
       root.classList.add('busy');
-      agent.run(text, turns, at)
-        .then((res) => (res.error ? offline(res.error === 'off' ? '' : WHY[res.error] || WHY.upstream) : res))
-        .catch((err) => { console.error(err); return offline(WHY.upstream); })
-        .then((res) => { busy = false; root.classList.remove('busy'); done(res); });
+      agent.run(text, turns, at, chat, () => talk === now)
+        .catch(() => ({ error: 'upstream' }))
+        .then((res) => res.error ? { text: agentError(res.error), failed: true } : res)
+        .then((res) => {
+          if (talk !== now) return;
+          busy = false;
+          root.classList.remove('busy');
+          done(res);
+        });
     }
 
     // Вопрос — Google: в панели остаётся один разговор, его; строка с ответом помощника
@@ -927,13 +943,13 @@ function createHelper(ax, h) {
         const u = document.createElement('button');
         u.className = 'btn hp-undo';
         u.dataset.hpUndo = String(undos.length - 1);
-        u.innerHTML = `${icon('undo')}<span>Вернуть</span>`;
+        u.innerHTML = `${icon('undo')}<span>${uiText('Вернуть')}</span>`;
         b.append(u);
       }
       for (const d of res.rows || []) m.append(card(d, opt.panel));
       if (res.secs?.length) m.insertAdjacentHTML('beforeend', `<div class="hp-secs">${res.secs.map(secCard).join('')}</div>`);
       if (res.all) m.insertAdjacentHTML('beforeend', `<div class="hp-chips">${h.sections.filter((s) => s.id !== 'helper').map((s) => `<button class="hp-chip" data-hp-sec="${s.id}">${esc(s.title)}</button>`).join('')}</div>`);
-      if (res.examples) m.insertAdjacentHTML('beforeend', `<div class="hp-chips">${(aiOn() ? EXAMPLES_AI : EXAMPLES).map((t) => `<button class="hp-chip" data-hp-ask="${esc(t)}">${esc(t)}</button>`).join('')}</div>`);
+      if (res.examples) m.insertAdjacentHTML('beforeend', `<div class="hp-chips">${(chatOnly() ? SUGGEST_CHAT.map(([t]) => t) : aiOn() ? EXAMPLES_AI : EXAMPLES).map((t) => `<button class="hp-chip" data-hp-ask="${esc(uiText(t))}">${esc(uiText(t))}</button>`).join('')}</div>`);
       if (res.rows?.length) h.sync();
       if (scroll) reveal(me || m);
     }
@@ -972,7 +988,9 @@ function createHelper(ax, h) {
       imageReply,
       focus: () => input.focus({ preventScroll: true }),
       // Чат открыли: внизу последнее, курсор в поле.
+      greeting,
       opened() {
+        greeting();
         const sc = opt.scroller();
         if (sc) sc.scrollTop = sc.scrollHeight;
         requestAnimationFrame(() => input.focus({ preventScroll: true }));
@@ -983,6 +1001,8 @@ function createHelper(ax, h) {
         if (!opt.panel) return;
         clearImage();
         talk++;
+        busy = false;
+        root.classList.remove('busy');
         log.textContent = '';
         turns.length = 0;
         lastBot = null;
@@ -1054,8 +1074,7 @@ function createHelper(ax, h) {
   return {
     sectionHtml, bind, mount, fits, mirror, think,
     ask: (t) => inSheet?.ask(t),
-    // Ответ Rust на вопрос к ИИ (`agent_reply`).
-    agentReply: (m) => agent?.reply(m),
+    refreshGreeting() { inPanel?.greeting(); inSheet?.greeting(); },
     opened: () => inSheet?.opened(),
   };
 }

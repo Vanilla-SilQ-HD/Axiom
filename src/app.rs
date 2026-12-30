@@ -195,6 +195,7 @@ pub struct App {
     events: EventLoopProxy<UserEvent>,
     paths: Paths,
     settings: Settings,
+    assistant: crate::agent::Client,
     history: History,
     /// Локальные зашифрованные пароли; ключи и чтение записей — в фоновом потоке.
     passwords: passwords::Manager,
@@ -415,6 +416,7 @@ impl App {
             next_win: FIRST_WIN + 1,
             pending_windows: Vec::new(),
             events,
+            assistant: crate::agent::Client::load(&paths.root),
             paths,
             settings,
             history,
@@ -467,7 +469,7 @@ impl App {
 
     fn dispatch(&mut self, event: UserEvent) -> Result<Flow> {
         match event {
-            UserEvent::Ui(_, raw) => match ipc::parse(&raw) {
+            UserEvent::Ui(_, raw) => match ipc::parse(raw.expose()) {
                 Ok(cmd) => return self.on_ui(cmd),
                 Err(err) => {
                     eprintln!("IPC отклонён: {err}");
@@ -701,6 +703,7 @@ impl App {
                 self.send(&ToUi::System {
                     status: system::status(),
                 });
+                self.push_agent_config();
                 if let Some(look) = &self.ai_look {
                     self.send(&ToUi::AiLook(look));
                 }
@@ -985,7 +988,15 @@ impl App {
                 }
             }
             UiCmd::Suggest { q } => self.suggest(&q),
-            UiCmd::AgentAsk { id, body } => self.agent_ask(id, body),
+            UiCmd::AgentAsk { id, revision, body } => {
+                self.agent_request(id, revision, crate::agent::Job::Ask(body))
+            }
+            UiCmd::AgentConfigure {
+                id,
+                revision,
+                edit,
+                models,
+            } => self.agent_request(id, revision, crate::agent::Job::Configure { edit, models }),
             UiCmd::ToggleBookmark => self.toggle_bookmark(),
             UiCmd::BookmarkOpen { url, how } => self.bookmark_open(url, how)?,
             UiCmd::BookmarkRemove { url } => self.bookmark_remove(&url),
@@ -2517,7 +2528,12 @@ impl App {
             .as_ref()
             .is_some_and(|url| !url.is_empty());
         let old_icon = window_icon::selected(&self.settings);
+        let was_enabled = self.settings.helper_ai;
         self.settings.apply(incoming);
+        if self.settings.helper_ai != was_enabled {
+            self.assistant.invalidate();
+            self.push_agent_config();
+        }
         let new_icon = window_icon::selected(&self.settings);
         if new_icon != old_icon {
             let icon = window_icon::load(new_icon);
@@ -3754,7 +3770,10 @@ fn build_ui(
         .with_ipc_handler(move |request| {
             // Принимаем сообщения только со страницы интерфейса.
             if ui::is_ui_origin(&request.uri().to_string()) {
-                let _ = ipc_events.send_event(UserEvent::Ui(win, request.into_body()));
+                let _ = ipc_events.send_event(UserEvent::Ui(
+                    win,
+                    crate::storage::passwords::Secret::from_string(request.into_body()),
+                ));
             }
         });
     #[cfg(windows)]

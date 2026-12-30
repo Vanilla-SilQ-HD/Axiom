@@ -1,20 +1,6 @@
 'use strict';
-// ИИ-агент помощника. Вопрос уходит модели — через Rust и посредника на Cloudflare
-// (src/agent.rs, server/helper-ai), — а она отвечает фразой и действиями: открыть
-// сайт, переключить или закрыть вкладки, команда браузера, поменять настройку.
-// Здесь — разговор с моделью и выполнение её действий теми же командами, что у
-// кнопок интерфейса. Выключено, нет сети или кончился лимит — помощник отвечает
-// сам, без сети (ui/helper.js).
-//
-// Модели уходит вопрос, несколько подходящих к нему настроек и, только если она
-// попросила, — названия и сайты вкладок этого окна. Адресов страниц, истории,
-// содержимого страниц в запросе нет.
-
-// Одна строка панели ИИ: просьба к браузеру — помощнику, вопрос — Google AI Mode.
-// Решается здесь, без сети: вопросы к серверу помощника не уходят вовсе. Сомнительное —
-// помощнику: модель сама отдаст в Google то, что не про браузер (действие `ai`).
-// → 'do' (помощник) или 'ask' (Google). `recent` — помощник только что что-то сделал:
-// короткое «и эту тоже», «обратно» — продолжение просьбы.
+// Разбираем запрос локально. Для обычного вопроса доступны только текстовые
+// ответы. Для команд помощник получает ограниченный контекст браузера.
 const ROUTE_LEAD = /^(?:(?:ну|а|и|так|вот|теперь|тогда|еще|пожалуйста|плиз|пж|давай|давайте|слушай|эй|окей|ок|ok|please|бро|братан|помощник)(?:[\s,!.]+|$))+/;
 const ROUTE_ASKING = /^(?:(?:ты\s+)?(?:можешь|можете|сможешь)|можно|мог(?:ла|ли)?\s+бы|будь\s+добр[аы]?|(?:я\s+)?хочу,?\s+чтобы\s+ты|нужно|надо)\s+/;
 const ROUTE_VERB = new RegExp('^(?:' + [
@@ -26,7 +12,7 @@ const ROUTE_VERB = new RegExp('^(?:' + [
   'добав(?:ь|ьте|ить)', 'сохран(?:и|ите|ить)', 'запуст(?:и|ите|ить)', 'спряч(?:ь|ьте)', 'спрятать', 'скр(?:ой|ойте|ыть)',
   'развер(?:ни|ните|нуть)', 'свер(?:ни|ните|нуть)', 'отмен(?:и|ите|ить)', 'найди(?:те)?\\s+(?:на\\s+странице|вкладк)',
   'open', 'close', 'reopen', 'restore', 'switch', 'turn\\s+(?:on|off)', 'enable', 'disable', 'mute', 'unmute', 'reload', 'refresh',
-  'pin', 'unpin', 'go\\s+to', 'undo',
+  'pin', 'unpin', 'go\\s+to', 'undo', 'toggle', 'show', 'find\\s+on\\s+(?:the\\s+)?page',
 ].join('|') + ')(?![а-яa-z])');
 // Слова про сам браузер: «как включить тёмную тему», «вкладки сбоку», «реклама мешает».
 const ROUTE_THING = new RegExp('^(?:' + [
@@ -54,7 +40,7 @@ function createAgent(ax, api) {
   // Команды браузера, которые модель может нажать (`hotkey` в Rust).
   const KEYS = new Set(['new_tab', 'new_window', 'new_incognito_window', 'restore_tab', 'next_tab', 'prev_tab', 'back', 'forward', 'reload',
     'hard_reload', 'find', 'history', 'downloads', 'task_manager', 'bookmark', 'bookmarks_bar', 'fullscreen', 'print', 'mute', 'zoom_in',
-    'zoom_out', 'zoom_reset', 'toggle_ai', 'devtools', 'view_source']);
+    'zoom_out', 'zoom_reset', 'view_source']);
   const KEY_NOTE = {
     new_tab: 'Открыта новая вкладка.', new_window: 'Открыто новое окно.', new_incognito_window: 'Открыто окно инкогнито.', restore_tab: 'Закрытая вкладка вернулась.',
     back: 'Назад.', forward: 'Вперёд.', reload: 'Страница обновляется.', hard_reload: 'Страница обновляется без кэша.', bookmark: 'Закладка переключена.',
@@ -65,28 +51,8 @@ function createAgent(ax, api) {
   const SCREENS = { 'axiom://newtab': 'новая вкладка', 'axiom://settings': 'настройки Silqo', 'axiom://history': 'история', 'axiom://downloads': 'загрузки', 'axiom://tasks': 'диспетчер задач' };
   const MAX_STEPS = 3;
 
-  let seq = 0;
-  const waiting = new Map();
-
-  // Ответ Rust на `agent_ask`.
-  function reply(m) {
-    const done = waiting.get(m.id);
-    if (!done) return;
-    waiting.delete(m.id);
-    done(m);
-  }
-  function request(body) {
-    return new Promise((resolve) => {
-      const id = ++seq;
-      // Rust отвечает всегда (curl ждёт не дольше 45 с); это — на случай, если интерфейс
-      // перезагрузили посреди вопроса.
-      const timer = setTimeout(() => { waiting.delete(id); resolve({ error: 'net' }); }, 60000);
-      waiting.set(id, (m) => { clearTimeout(timer); resolve(m); });
-      ax.send({ cmd: 'agent_ask', id, body: JSON.stringify(body) });
-    });
-  }
-
-  const enabled = () => !ax.incognito && ax.B.helper_ai !== false;
+  const provider = api.provider;
+  const enabled = provider.enabled;
   const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
   const tabs = () => ax.tabs().filter((t) => t && Number.isFinite(t.id));
   const active = () => tabs().find((t) => t.id === ax.activeId()) || null;
@@ -103,25 +69,46 @@ function createAgent(ax, api) {
     });
   }
 
-  // Вопрос → ответ модели с выполненными действиями: { text, undo, rows, secs }
-  // или { error }, если ответить должен сам помощник.
-  async function run(q, turns, at) {
-    const cur = active();
-    const ctx = { here: cur ? SCREENS[cur.url] || 'страница сайта' : 'нет вкладок', tabs: tabs().length };
-    const found = api.find(q);
-    if (found.length) ctx.settings = found;
-    const body = { v: 1, q, turns: turns.slice(-4), ctx, more: [] };
+  async function run(q, turns, at, chat, isCurrent) {
+    const config = provider.state();
+    if (config.key_state === 'missing') return { error: 'missing' };
+    const current = () => enabled() && isCurrent() && provider.state().revision === config.revision;
+    const body = { v: 1, q, turns: turns.slice(-4), chat, more: [] };
+    if (!chat) {
+      const cur = active();
+      body.ctx = { here: cur ? SCREENS[cur.url] || 'страница сайта' : 'нет вкладок', tabs: tabs().length };
+      const found = api.find(q);
+      if (found.length) body.ctx.settings = found;
+    }
     let sentTabs = false;
     for (let step = 0; step < MAX_STEPS; step++) {
-      const m = await request(body);
+      if (!current()) return { error: 'changed' };
+      const raw = JSON.stringify(body);
+      if (new TextEncoder().encode(raw).length > 24 * 1024) return { error: 'too_big' };
+      const m = await provider.request('agent_ask', { body: raw });
+      if (!current()) return { error: 'changed' };
       if (m.error || !m.reply) return { error: m.error || 'upstream' };
       const r = m.reply;
+      if (chat) return { text: String(r.say || '') };
+      if (r.need === 'tabs' && !config.share_tabs) return { error: 'tabs' };
       const need = r.need === 'tabs' && !sentTabs ? 'tabs' : r.need && typeof r.need.settings === 'string' ? r.need : null;
       if (need && step < MAX_STEPS - 1) {
         const got = {};
         if (need === 'tabs') { got.tabs = tabList(); sentTabs = true; } else got.settings = api.find(need.settings);
         body.more.push({ ask: JSON.stringify({ say: String(r.say || ''), do: [], need }), got });
         continue;
+      }
+      if (r.need) return { error: 'upstream' };
+      // Ссылки на настройки и вкладки действуют только в текущем запросе.
+      const refs = [body.ctx.settings || [], ...body.more.map((s) => s.got.settings || [])].flat().map((s) => s.ref);
+      const ids = body.more.flatMap((s) => s.got.tabs || []).map((t) => t.id);
+      for (const action of r.do || []) {
+        if (['set', 'show'].includes(action.a) && !refs.includes(action.ref)) return { error: 'upstream' };
+        if (action.a !== 'tab' || (action.ids == null && action.id == null)) continue;
+        const requested = action.ids ?? [action.id];
+        if (!Array.isArray(requested) || !requested.length || !requested.every((id) => ids.includes(id))) {
+          return { error: config.share_tabs ? 'upstream' : 'tabs' };
+        }
       }
       return execute(r, at);
     }
@@ -176,13 +163,6 @@ function createAgent(ax, api) {
         const s = api.section(String(a.id || ''));
         return s ? { sec: s } : null;
       }
-      case 'ai': {
-        const q = String(a.q || '').trim().slice(0, 2000);
-        if (!q || ax.incognito) return null;
-        if (ax.askGoogle) ax.askGoogle(q);
-        else ax.send({ cmd: 'ai', open: true, query: q });
-        return { note: note('Спрашиваю Google AI Mode.') };
-      }
       case 'find': {
         const q = String(a.q || '').trim().slice(0, 300);
         if (!q) return null;
@@ -216,7 +196,7 @@ function createAgent(ax, api) {
     if (!TAB_OPS.has(a.op)) return null;
     const all = tabs();
     const ids = (Array.isArray(a.ids) ? a.ids : a.id != null ? [a.id] : []).map(Number).filter((id) => all.some((t) => t.id === id));
-    if (Array.isArray(a.ids) && a.ids.length && !ids.length) return { note: note('Таких вкладок уже нет.', true) };
+    if ((a.ids != null || a.id != null) && !ids.length) return { note: note('Таких вкладок уже нет.', true) };
     const list = ids.length ? ids.map((id) => all.find((t) => t.id === id)) : [active()].filter(Boolean);
     if (!list.length) return null;
     const first = list[0];
@@ -267,5 +247,5 @@ function createAgent(ax, api) {
     }
   }
 
-  return { enabled, run, reply };
+  return { enabled, run };
 }

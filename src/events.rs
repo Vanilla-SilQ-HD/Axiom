@@ -16,7 +16,7 @@ pub const TICK: Duration = Duration::from_secs(30);
 #[derive(Debug)]
 pub enum UserEvent {
     /// Сырой JSON от служебного webview интерфейса окна (источник уже проверен).
-    Ui(crate::tabs::WinId, String),
+    Ui(crate::tabs::WinId, crate::storage::passwords::Secret),
     /// Горячая клавиша, нажатая внутри страницы или панели ИИ.
     Hotkey(Hotkey),
     /// Клавиатура досталась самому окну Axiom (HWND), и вернуть её в webview, где она
@@ -190,7 +190,7 @@ pub enum UserEvent {
     },
     /// Поисковая система ответила подсказками на набранный текст (`suggest`).
     Completions(crate::suggest::Answer),
-    /// Посредник ИИ ответил на вопрос помощника (`agent`).
+    /// Результат запроса или настройки помощника Silqo.
     Agent(crate::agent::Reply),
     /// Вопрос из строки панели ИИ не вписался в разговор: поля Google на странице нет.
     AiAskNew(String),

@@ -68,7 +68,7 @@ pub struct Settings {
     /// Подсказки поисковой системы в адресной строке: набранное уходит в неё
     /// ещё до Enter (см. `suggest`, PRIVACY.md).
     pub search_suggest: bool,
-    /// Помощник отправляет вопросы модели через посредника (см. `agent`, PRIVACY.md).
+    /// Использовать настроенный API помощника (см. `agent`, PRIVACY.md).
     pub helper_ai: bool,
     /// Прокси включён — кнопка на панели (см. `net`).
     pub proxy_on: bool,
@@ -178,7 +178,7 @@ impl Default for Settings {
             search_custom: String::new(),
             double_search: true,
             search_suggest: true,
-            helper_ai: true,
+            helper_ai: false,
             proxy_on: false,
             proxy_mode: crate::net::Mode::Warp,
             proxy_custom: String::new(),

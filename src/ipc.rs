@@ -530,11 +530,16 @@ pub enum UiCmd {
     },
     /// «Усыпить фоновые»: все вкладки, которые можно усыпить.
     TasksSleepAll,
-    /// Вопрос помощника модели: тело запроса к посреднику (JSON, см. `agent`).
-    /// Ответ — `ToUi::AgentReply` с тем же `id`.
     AgentAsk {
         id: u32,
+        revision: u32,
         body: String,
+    },
+    AgentConfigure {
+        id: u32,
+        revision: u32,
+        edit: crate::agent::Edit,
+        models: bool,
     },
     Suggest {
         q: String,
@@ -1010,6 +1015,11 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             }
         }
         UiCmd::AgentAsk { body, .. } => short(body, crate::agent::MAX_BODY, "agent")?,
+        UiCmd::AgentConfigure { edit, .. } => {
+            short(&edit.url, 1024, "agent_url")?;
+            short(&edit.model, 256, "agent_model")?;
+            short(edit.key.expose(), 2048, "agent_key")?;
+        }
         UiCmd::HideSite { url, .. } | UiCmd::UnpinSite { url } => short(url, 2048, "site")?,
         UiCmd::PinSite {
             url,
@@ -1496,8 +1506,9 @@ pub enum ToUi<'a> {
         q: &'a str,
         items: &'a [String],
     },
-    /// Ответ модели на вопрос помощника `id` или почему его нет (`off`, `net`,
-    /// `limit`, `slow`, `upstream`, `bad`).
+    AgentConfig {
+        config: &'a crate::agent::View<'a>,
+    },
     AgentReply {
         id: u32,
         reply: Option<&'a serde_json::Value>,
@@ -1790,6 +1801,14 @@ impl ToUi<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agent_edit_redacts_api_key() {
+        let raw = r#"{"cmd":"agent_configure","id":9,"revision":1,"edit":{"url":"https://example.org/v1","model":"model","key":"demo-token","reuse":false,"remember":false,"commands":false,"share_tabs":false},"models":true}"#;
+        let cmd = parse(raw);
+        assert!(cmd.is_ok() && !format!("{cmd:?}").contains("demo-token"));
+        assert!(parse(&raw.replace("demo-token", &"x".repeat(2049))).is_err());
+    }
 
     #[test]
     fn password_export_needs_explicit_confirmation() {

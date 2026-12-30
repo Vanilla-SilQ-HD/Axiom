@@ -6,9 +6,46 @@ use anyhow::{Context, Result, bail};
 use zeroize::Zeroizing;
 
 use super::{
-    MAX_ENTRIES, PasswordStore, ROOT_FILE, VERSION, hex, open_root, random, read_container,
-    read_vault, transfer::Login, valid_id, write_json,
+    MAX_ENTRIES, PasswordStore, ROOT_FILE, Sealed, SecretKey, VERSION, decode_hex, hex, open,
+    open_root, random, read_container, read_vault, seal, transfer::Login, valid_id, write_json,
 };
+
+/// Ключ помощника не использует хранилище паролей. Для него создаётся свой
+/// системный ключ. Смена адреса API не позволяет открыть прежний токен.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct AssistantKey {
+    reference: String,
+    token: Sealed,
+}
+
+impl AssistantKey {
+    const APP: &str = "silqo-assistant";
+
+    fn wrapping_key(&self) -> Result<SecretKey> {
+        let secret = platform::lookup(&self.reference, Self::APP)?;
+        let bytes = Zeroizing::new(decode_hex(&secret)?);
+        Ok(SecretKey(bytes.as_slice().try_into()?))
+    }
+
+    pub(crate) fn protect(url: &str, value: &str, previous: Option<&Self>) -> Result<Self> {
+        let (key, reference) = if let Some(old) = previous
+            && let Ok(key) = old.wrapping_key()
+        {
+            (key, old.reference.clone())
+        } else {
+            let key = SecretKey::random();
+            let reference = platform::store(&Zeroizing::new(hex(&key.0)), Self::APP)?;
+            (key, reference)
+        };
+        let token = seal(&key, url.as_bytes(), value.as_bytes())?;
+        Ok(Self { reference, token })
+    }
+
+    pub(crate) fn reveal(&self, url: &str) -> Result<Zeroizing<String>> {
+        let value = Zeroizing::new(open(&self.wrapping_key()?, url.as_bytes(), &self.token)?);
+        Ok(Zeroizing::new(std::str::from_utf8(&value)?.to_owned()))
+    }
+}
 
 impl PasswordStore {
     pub fn automatic(profile: &Path) -> Self {
@@ -27,7 +64,7 @@ impl PasswordStore {
                 bail!("Не найден системный ключ паролей. Старые записи не изменены");
             }
             let secret = Zeroizing::new(hex(&Zeroizing::new(random::<32>())[..]));
-            let reference = platform::store(&secret)?;
+            let reference = platform::store(&secret, "axiom-browser")?;
             write_json(&path, &reference).context("Не удалось сохранить системный ключ")?;
             return Ok(secret);
         }
@@ -38,7 +75,7 @@ impl PasswordStore {
         }
         let reference: String =
             serde_json::from_slice(&bytes).context("Повреждён файл системного ключа")?;
-        let secret = platform::lookup(&reference)?;
+        let secret = platform::lookup(&reference, "axiom-browser")?;
         if secret.len() != 64 || !secret.bytes().all(|c| c.is_ascii_hexdigit()) {
             bail!("Некорректный системный ключ. Записи не изменены");
         }
@@ -145,15 +182,15 @@ impl PasswordStore {
 #[cfg(windows)]
 mod platform {
     use super::*;
-    use crate::storage::passwords::{browsers::windows, decode_hex};
+    use crate::storage::passwords::browsers::windows;
 
-    pub fn store(secret: &str) -> Result<String> {
+    pub fn store(secret: &str, _app: &str) -> Result<String> {
         let wrapped = windows::protect(secret.as_bytes())
             .context("Windows не смогла защитить ключ паролей")?;
         Ok(hex(&wrapped))
     }
 
-    pub fn lookup(reference: &str) -> Result<Zeroizing<String>> {
+    pub fn lookup(reference: &str, _app: &str) -> Result<Zeroizing<String>> {
         let bytes = windows::unprotect(&decode_hex(reference)?)
             .context("Не удалось получить ключ паролей из этой учётной записи Windows")?;
         Ok(Zeroizing::new(std::str::from_utf8(&bytes)?.to_owned()))
@@ -171,19 +208,23 @@ mod platform {
 
     const UNAVAILABLE: &str = "Для паролей нужен secret-tool (libsecret-tools) и доступная связка ключей Secret Service. Проверьте, что она разблокирована";
 
-    fn tool(id: &str, secret: Option<&str>) -> Result<Zeroizing<String>> {
+    fn tool(app: &str, id: &str, secret: Option<&str>) -> Result<Zeroizing<String>> {
         if !valid_id(id) {
             bail!("Некорректный идентификатор системного ключа");
         }
         let mut cmd = Command::new("/usr/bin/secret-tool");
         if secret.is_some() {
-            cmd.args(["store", "--label=Axiom Browser"])
-                .stdin(Stdio::piped());
+            let label = if app == super::AssistantKey::APP {
+                "--label=Silqo Assistant"
+            } else {
+                "--label=Axiom Browser"
+            };
+            cmd.args(["store", label]).stdin(Stdio::piped());
         } else {
             cmd.arg("lookup").stdin(Stdio::null());
         }
         let mut child = cmd
-            .args(["application", "axiom-browser", "vault", id])
+            .args(["application", app, "vault", id])
             .stderr(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()
@@ -223,24 +264,24 @@ mod platform {
         result
     }
 
-    pub fn store(secret: &str) -> Result<String> {
+    pub fn store(secret: &str, app: &str) -> Result<String> {
         let id = super::super::new_id();
-        tool(&id, Some(secret))?;
+        tool(app, &id, Some(secret))?;
         Ok(id)
     }
 
-    pub fn lookup(reference: &str) -> Result<Zeroizing<String>> {
-        tool(reference, None)
+    pub fn lookup(reference: &str, app: &str) -> Result<Zeroizing<String>> {
+        tool(app, reference, None)
     }
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
 mod platform {
     use super::*;
-    pub fn store(_: &str) -> Result<String> {
+    pub fn store(_: &str, _: &str) -> Result<String> {
         bail!("Системное хранилище ключей недоступно")
     }
-    pub fn lookup(_: &str) -> Result<Zeroizing<String>> {
+    pub fn lookup(_: &str, _: &str) -> Result<Zeroizing<String>> {
         bail!("Системное хранилище ключей недоступно")
     }
 }
@@ -248,6 +289,19 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn assistant_key_reopens_only_for_its_api_url() -> Result<()> {
+        let url = "https://one.example/v1";
+        let key = AssistantKey::protect(url, "test-secret", None)?;
+        let encoded = serde_json::to_string(&key)?;
+        assert!(!encoded.contains("test-secret"));
+        let restored: AssistantKey = serde_json::from_str(&encoded)?;
+        assert_eq!(restored.reveal(url)?.as_str(), "test-secret");
+        assert!(restored.reveal("https://two.example/v1").is_err());
+        Ok(())
+    }
 
     #[cfg(windows)]
     #[test]

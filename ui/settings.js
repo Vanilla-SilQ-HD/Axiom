@@ -124,7 +124,7 @@ function createPanels(ax) {
     { id: 'look', icon: 'palette', title: uiText('Внешний вид'), desc: uiText('Тема, цвета и шрифт. Всё меняется сразу.') },
     { id: 'home', icon: 'home', title: uiText('Главная'), desc: uiText('Что открывается в новой вкладке или окне.') },
     { id: 'layout', icon: 'layout', title: uiText('Раскладка'), desc: uiText('Где живут вкладки и сколько воздуха вокруг.') },
-    { id: 'search', icon: 'sparkles', title: uiText('Поиск и ИИ'), desc: uiText('Поисковая система и Google AI Mode.') },
+    { id: 'search', icon: 'sparkles', title: uiText('Поиск и ИИ'), desc: uiText('Поисковая система, помощник Silqo и Google AI Mode.') },
     { id: 'translate', icon: 'translate', title: uiText('Перевод'), desc: uiText('Страницы на других языках — в пару кликов.') },
     { id: 'memory', icon: 'cpu', title: uiText('Память'), desc: uiText('Спящие вкладки не занимают ни мегабайта.') },
     { id: 'passwords', icon: 'key', title: uiText('Пароли'), desc: uiText('Локальное хранилище, автозаполнение и генератор паролей.') },
@@ -156,7 +156,8 @@ function createPanels(ax) {
   let built = false;
   let section = uiLanguage === 'en' ? 'look' : 'helper';
   // Помощник: вопрос обычными словами — ответ с самой настройкой (ui/helper.js).
-  const helper = createHelper(ax, { sheet, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
+  const provider = createAssistantSettings(ax);
+  const helper = createHelper(ax, { sheet, provider, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
   // Строка помощника в панели ИИ: ответы — копии строк листа, поэтому лист строится сразу.
   function helperPanel(box, opt) {
     if (!built) build();
@@ -366,15 +367,16 @@ function createPanels(ax) {
           ${row(uiText('Двойной поиск'), `${uiText('Запрос уходит в')} <span class="se-name">DuckDuckGo</span> ${uiText('и сразу в AI Mode — и из адресной строки, и из поиска на странице')}`, toggle('data-bkey', 'double_search'))}
           ${row(uiText('Подсказки поисковой системы'), `${uiText('Набрали «пр» — под строкой «привет», «прогноз погоды»… Для этого набранное уходит в')} <span class="se-name">DuckDuckGo</span> ${uiText('ещё до Enter. Адреса сайтов не отправляются. Свои прошлые запросы из истории подсказываются и без этого')}`, toggle('data-bkey', 'search_suggest'), 'data-kw="подсказки автодополнение предложения запросы дополнение популярные"')}
         </div>
+        ${ax.incognito ? '' : `<h4>${uiText('Помощник')}</h4><div class="card agent-card">
+          ${row(uiText('Свой ИИ-помощник'), uiText('Текст получит выбранная модель. Разрешайте управление браузером только сервису, которому доверяете.'), toggle('data-bkey', 'helper_ai'), 'data-kw="api ключ нейросеть модель помощник openai ollama chat completions assistant provider key model"')}
+          ${provider.html()}
+        </div>`}
         <h4>${uiText('Панель ИИ')}</h4><div class="card">
           ${row(uiText('Ширина панели'), uiText('Или потяните за край панели'), `${range('min="280" max="900" step="10" data-key="aiWidth"')}<output data-out="aiWidth"></output>`)}
           ${row(uiText('Новый разговор при каждом открытии'), uiText('Закрыли панель — в следующий раз AI Mode начнёт с чистого листа. Выключите, чтобы панель помнила прежний разговор'), toggle('data-bkey', 'ai_new_chat'), 'data-kw="разговор чат контекст история очищать сбрасывать новый"')}
           ${row(uiText('Шапка Google'), uiText('Значки Google над ответом — «Войти», история и новый разговор — и вкладки «Режим ИИ», «Все», «Картинки». Включите, чтобы войти в аккаунт Google в панели'), toggle('data-bkey', 'ai_google_header'), 'data-kw="шапка google войти вход аккаунт значки вкладки картинки история верх"')}
         </div>
-        <div class="note">${icon('sparkles')}<span>${uiText('В панели одна строка: просьбы к браузеру («открой…», «закрой вкладки…», «сделай тёмную тему») выполняет помощник, а вопросы уходят в AI Mode и продолжают начатый разговор — своё поле Google в панели спрятано. Ссылки из ответа, обычная выдача Google и другие сайты открываются в новой вкладке.')}</span></div>
-        <h4>${uiText('Помощник')}</h4><div class="card">
-          ${row(uiText('ИИ в помощнике'), uiText('Помощник понимает просьбы обычными словами и делает сам: открывает сайты, переключает и закрывает вкладки, меняет настройки. Для этого вопрос и несколько подходящих настроек — а когда нужно, названия и сайты вкладок этого окна — уходят модели Groq или Cloudflare через сервер помощника. Адреса страниц, история и содержимое страниц не отправляются. Вопросы не про браузер — «что такое…», «погода в…» — на сервер помощника не уходят: их сразу получает Google AI Mode. Выключено — помощник отвечает сам, без сети, и только про настройки'), toggle('data-bkey', 'helper_ai'), 'data-kw="ии помощник агент нейросеть groq cloudflare чат управлять браузером"')}
-        </div>`,
+        <div class="note">${icon('sparkles')}<span>${uiText('Без своего API на общие вопросы в панели отвечает Google AI Mode. Если вы приложили фото, оно и вопрос отправляются в Google.')}</span></div>`,
       translate: ax.translate.sectionHtml(),
       passwords: ax.passwords.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
@@ -498,6 +500,7 @@ function createPanels(ax) {
       </div></div>`;
     built = true;
     bindSheet();
+    provider.bind();
     helper.bind();
     show(section);
     sync();
@@ -547,7 +550,7 @@ function createPanels(ax) {
   }
 
   function sync() {
-    if (built) syncScope(sheet);
+    if (built) { syncScope(sheet); provider.sync(); }
     if (onb.classList.contains('on')) syncScope(onb);
     const ds = document.getElementById('dsBtn');
     if (ds) {
@@ -1136,7 +1139,8 @@ function createPanels(ax) {
     else if (el.dataset.bkey) {
       const v = readVal(el);
       ax.B[el.dataset.bkey] = el.dataset.bkey === 'live_tabs' ? rangeToLive(v) : v;
-      ax.saveSettings();
+      ax.saveSettings(el.dataset.bkey === 'helper_ai');
+      if (el.dataset.bkey === 'helper_ai') provider.sync();
       ax.refresh();
       if (el.dataset.bkey === 'gpu' && (el.value === 'no_dmabuf' || el.value === 'no_compositing')) ax.toast(uiText('Перезапустите Silqo, чтобы применить. Начнёт вылетать на видео — верните «Авто»'));
       else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey)) ax.toast(uiText('Перезапустите Silqo, чтобы применить'));
@@ -1592,6 +1596,7 @@ function createPanels(ax) {
     requestAnimationFrame(() => (section === 'helper' ? $('#hpIn') : $('#setFind'))?.focus({ preventScroll: true }));
   }
   function drop() {
+    provider.restore();
     sheet.inert = false;
     sheet.classList.remove('on');
     $('#setBtn').classList.remove('on');
@@ -1808,5 +1813,7 @@ function createPanels(ax) {
       pendingImport = '';
     }
   }
-  return { open, hide, leave, close, isOpen, currentSection: () => section, sync, helperPanel, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onWallpaper, bugSoon };
+  return { open, hide, leave, close, isOpen, currentSection: () => section, sync, helperPanel,
+    agentConfig(m) { provider.configure(m); helper.refreshGreeting(); },
+    agentReply: provider.reply, assistantEnabled: provider.enabled, onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onWallpaper, bugSoon };
 }

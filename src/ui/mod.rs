@@ -137,6 +137,11 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/settings.js"),
     },
     Asset {
+        path: "/assistant-settings.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/assistant-settings.js"),
+    },
+    Asset {
         path: "/agent.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/agent.js"),

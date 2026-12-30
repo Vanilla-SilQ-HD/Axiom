@@ -103,7 +103,7 @@
   const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.
-  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, adblock: true, adblock_updates: true, search_suggest: true, helper_ai: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
+  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, adblock: true, adblock_updates: true, search_suggest: true, helper_ai: false, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
   let SYS = { installed: false, default_browser: false, chrome_found: false, can_install: false, version: '' };
   let aiReady = false;
   let prevActive = null;
@@ -762,7 +762,7 @@
         adblock: B.adblock !== false,
         adblock_updates: B.adblock_updates !== false,
         search_suggest: B.search_suggest !== false,
-        helper_ai: B.helper_ai !== false,
+        helper_ai: !!B.helper_ai,
         // null — бета-версии ещё не включали и не выключали: Rust не трогает поле.
         beta: typeof B.beta === 'boolean' ? B.beta : null,
         gpu: String(B.gpu || 'auto'),
@@ -2043,11 +2043,8 @@
   }
 
   // ---------- панель ИИ ----------
-  // Одна панель на оба ИИ: сверху Google AI Mode — нативная панель Rust на месте #aiBody,
-  // под ним строка помощника (ui/helper.js). Просьбу к браузеру выполняет помощник, вопрос
-  // уходит в Google (agentRoute в ui/agent.js). Кнопка «Помощник» открывает панель
-  // без Google (chatOnly): он грузится, только когда ему есть вопрос. В окне инкогнито
-  // панели нет, как и раньше: Rust отвечает на `ai` сообщением.
+  // С подключённой моделью текст обрабатывает помощник Silqo.
+  // Для фото и режима без своего API остаётся отдельная панель Google.
   let aiTimer = 0;
   // Панель на экране: открыта или ещё уезжает после закрытия.
   let aiShown = false;
@@ -2062,7 +2059,14 @@
   // своего поля пуста — вместо неё «Чем помочь?»), и это не Настройки.
   const googleShown = () => S.aiOpen && S.aiChat && !isSettings(activeTab());
   function chatView() {
-    if (!chat) chat = panels.helperPanel($('#aiChat'), { toGoogle: askGoogle });
+    if (!chat) chat = panels.helperPanel($('#aiChat'), {
+      toGoogle: askGoogle,
+      toAssistant() {
+        if (!S.aiOpen) return;
+        chatOnly = true;
+        send({ cmd: 'ai', open: false });
+      },
+    });
     return chat;
   }
   function renderAi() {
@@ -2077,6 +2081,7 @@
     }
     // В Настройках Google спрятан (его прячет и Rust): вся панель — помощнику.
     $('#ai').classList.toggle('g', googleShown());
+    $('#ai').classList.toggle('custom', panels.assistantEnabled());
     if (open === aiShown) { googleReady(); return; }
     aiShown = open;
     if (!open) chat?.clearImage();
@@ -2136,6 +2141,7 @@
     const typed = (field === inp && mode === 'url') || field === newtab.input ? field.value.trim() : '';
     if (typed) { askAi(typed, field); return; }
     focusChat = !INCOGNITO;
+    if (panels.assistantEnabled()) { openChat(); return; }
     // На странице поиска DuckDuckGo — её запрос.
     const u = parseUrl(activeTab()?.url || '');
     const q = isDdg(u) ? searchQ(u) || '' : '';
@@ -2147,7 +2153,7 @@
   // Новый разговор: Google забывает переписку, панель — снова «Чем помочь?».
   $('#aiNew').addEventListener('click', () => {
     chatView().reset();
-    send({ cmd: 'ai_new' });
+    if (S.aiOpen || !panels.assistantEnabled()) send({ cmd: 'ai_new' });
   });
 
   $('#aiResizer').addEventListener('pointerdown', (e) => {
@@ -2305,8 +2311,6 @@
     esc, send, toast, swap, ms, speed, setOverlay, copyText, setA, mergeAppearance, keepNetBtn,
     // Для ИИ-помощника (ui/agent.js): вкладки этого окна и поиск на странице.
     incognito: INCOGNITO,
-    // Вопрос ИИ помощника, который не про браузер, — в Google, в ту же панель.
-    askGoogle: (q) => askGoogle(q),
     tabs: () => S.tabs,
     activeId: () => S.active,
     findOnPage(q) { startFind(); inp.value = q; find(false); },
@@ -2522,7 +2526,7 @@
         return;
       }
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
-      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
+      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: !!s.helper_ai, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       B.home_page = typeof s.home_page === 'string' ? s.home_page : '';
       pw.setEnabled(s.password_manager !== false);
       tr.onSettings(s.translate);
@@ -2570,6 +2574,11 @@
       sugHist = m.items || [];
       sugPast = m.searches || [];
       if (!sugNav) renderSug();
+    },
+    agent_config(m) {
+      panels.agentConfig(m);
+      $('.ai-model').textContent = m.config.model;
+      renderAi();
     },
     agent_reply(m) { panels.agentReply(m); },
     ai_image(m) { chat?.imageReply(m); },

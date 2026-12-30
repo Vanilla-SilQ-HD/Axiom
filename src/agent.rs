@@ -1,165 +1,293 @@
-//! ИИ-агент помощника. Вопрос из чата помощника (ui/helper.js, ui/agent.js) уходит
-//! модели через посредника на Cloudflare (`server/helper-ai`), ответ — что сказать
-//! и какие действия выполнить в браузере — возвращается интерфейсу окна, которое
-//! спрашивало. Действия выполняет интерфейс теми же командами, что и его кнопки.
-//!
-//! Запрос уходит только по вопросу человека и только пока включено «ИИ в помощнике»
-//! (`helper_ai`, описано в PRIVACY.md); в окнах инкогнито — никогда. В запросе —
-//! текст вопроса, найденные по нему настройки и, если модель попросила, названия
-//! и сайты вкладок окна. Ключа модели в браузере нет: он у посредника.
-//!
-//! Сеть — системный curl в своём потоке, той же дорогой, что вкладки (напрямую
-//! или через WARP/свой прокси, как стоит щит).
+//! Помощник Silqo. У подключения нет адреса по умолчанию. Настройки и
+//! ключи отделены от общих настроек Axiom и от данных менеджера паролей.
+mod api;
+mod protocol;
 
-use std::{
-    io::{Read, Write},
-    process::Stdio,
-    thread,
-};
+use std::{path::Path, sync::Arc, thread};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tao::event_loop::EventLoopProxy;
+use zeroize::Zeroizing;
 
-use crate::{events::UserEvent, tabs::WinId};
+use crate::{
+    events::UserEvent,
+    storage::{
+        self,
+        passwords::{AssistantKey, Secret},
+    },
+    tabs::WinId,
+};
 
-/// Адрес посредника.
-const ENDPOINT: &str = "https://axiom-agent.axiom-browser.workers.dev/v1/agent";
-/// Самый большой запрос интерфейса: вопрос, контекст и до двух шагов «модель
-/// попросила данные — вот они». Посредник принимает столько же.
 pub const MAX_BODY: usize = 24 * 1024;
-const MAX_REPLY: u64 = 32 * 1024;
+const FILE: &str = "silqo-assistant.json";
+type Result<T> = std::result::Result<T, &'static str>;
 
-/// Ответ посредника на вопрос `id` окна `win`.
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
+pub struct Edit {
+    pub url: String,
+    pub model: String,
+    pub key: Secret,
+    reuse: bool,
+    remember: bool,
+    commands: bool,
+    share_tabs: bool,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+pub struct Config {
+    url: String,
+    model: String,
+    commands: bool,
+    share_tabs: bool,
+    needs_key: bool,
+    protected: Option<AssistantKey>,
+    #[serde(skip)]
+    session: Option<Secret>,
+}
+
+/// В интерфейс возвращаем только описание подключения. Даже зашифрованный
+/// ключ никогда не включаем в сообщения об изменении настроек.
+#[derive(Debug, Serialize)]
+pub struct View<'a> {
+    url: &'a str,
+    model: &'a str,
+    commands: bool,
+    share_tabs: bool,
+    key_state: &'static str,
+    revision: u32,
+}
+
+impl Config {
+    fn key(&self) -> Result<Zeroizing<String>> {
+        let value = if let Some(key) = &self.session {
+            Zeroizing::new(key.expose().to_owned())
+        } else if let Some(saved) = &self.protected {
+            saved.reveal(&self.url).map_err(|_| "storage")?
+        } else if self.needs_key {
+            return Err("missing");
+        } else {
+            Zeroizing::new(String::new())
+        };
+        api::validate_key(&value)?;
+        Ok(value)
+    }
+
+    fn edit(&self, edit: Edit, models: bool) -> Result<Output> {
+        let url = api::normalize(&edit.url)?;
+        let model = edit.model.trim();
+        if !models && !api::valid_model(model) {
+            return Err("model");
+        }
+        let mut key = if edit.reuse {
+            if self.url != url || !edit.key.expose().is_empty() {
+                return Err("changed");
+            }
+            self.key()?
+        } else {
+            Zeroizing::new(edit.key.take())
+        };
+        api::validate_key(&key)?;
+        if models {
+            let list = api::request(&url, &key, None)?;
+            return Ok(Output::Data(protocol::models(list)?));
+        }
+        let needs_key = !key.is_empty();
+        let protected = if needs_key && edit.remember {
+            Some(
+                AssistantKey::protect(&url, &key, self.protected.as_ref())
+                    .map_err(|_| "storage")?,
+            )
+        } else {
+            None
+        };
+        Ok(Output::Saved(Config {
+            url,
+            model: model.to_owned(),
+            commands: edit.commands,
+            share_tabs: edit.commands && edit.share_tabs,
+            needs_key,
+            protected,
+            session: (needs_key && !edit.remember)
+                .then(|| Secret::from_string(std::mem::take(&mut *key))),
+        }))
+    }
+
+    fn ask(&self, body: &str) -> Result<Output> {
+        if self.url.is_empty() || !api::valid_model(&self.model) {
+            return Err("off");
+        }
+        let url = api::normalize(&self.url)?;
+        if url != self.url {
+            return Err("url");
+        }
+        let (payload, chat) = protocol::messages(body, &self.model, self.share_tabs)?;
+        if !chat && !self.commands {
+            return Err("commands");
+        }
+        let key = self.key()?;
+        let reply = api::request(&url, &key, Some(&payload))?;
+        Ok(Output::Data(protocol::answer(&reply, chat)?))
+    }
+}
+
+pub enum Job {
+    Ask(String),
+    Configure { edit: Edit, models: bool },
+}
+
+pub enum Output {
+    Saved(Config),
+    Data(Value),
+}
+
 pub struct Reply {
     pub win: WinId,
     pub id: u32,
-    /// Ответ модели (`say`, `do`, `need`) или почему его нет: `net` — не достучались,
-    /// `limit` — у всех моделей кончился лимит, `slow` — слишком часто, `upstream`,
-    /// `bad` — посредник не принял запрос.
-    pub result: Result<Value, String>,
+    pub revision: u32,
+    pub result: Result<Output>,
 }
 
-/// Адрес посредника. В debug его можно подменить локальным (`wrangler dev`).
-fn endpoint() -> String {
-    #[cfg(debug_assertions)]
-    if let Ok(url) = std::env::var("AXIOM_AGENT_URL")
-        && (url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:"))
-    {
-        return url;
-    }
-    ENDPOINT.to_string()
-}
-
-/// Спросить посредника в фоне; ответ придёт событием [`UserEvent::Agent`].
-pub fn ask(win: WinId, id: u32, body: String, events: &EventLoopProxy<UserEvent>) {
-    let events = events.clone();
-    let spawned = thread::Builder::new().name("agent".into()).spawn(move || {
-        let result = fetch(&endpoint(), &body);
-        let _ = events.send_event(UserEvent::Agent(Reply { win, id, result }));
-    });
-    if let Err(err) = spawned {
-        eprintln!("помощник: поток не запустился: {err}");
+impl std::fmt::Debug for Reply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AgentReply")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
     }
 }
 
-fn fetch(url: &str, body: &str) -> Result<Value, String> {
-    let mut cmd = crate::stats::curl();
-    // Повторные ключи curl заменяют прежние: свои сроки (модель может думать,
-    // а посредник — перебирать модели) и вывод ответа с кодом в конце.
-    cmd.args([
-        "--connect-timeout",
-        "8",
-        "--max-time",
-        "45",
-        "--max-redirs",
-        "0",
-        "-X",
-        "POST",
-        "-H",
-        "Content-Type: application/json",
-        "-H",
-        "Accept: application/json",
-        "--data-binary",
-        "@-",
-        "--write-out",
-        "\n%{http_code}",
-    ]);
-    if url.starts_with("https://") {
-        cmd.args(["--proto", "=https"]);
-    } else {
-        // Локальный посредник для проверки (только debug, см. `endpoint`).
-        cmd.args(["--proto", "=http"]);
-    }
-    crate::net::route_curl(&mut cmd);
-    cmd.arg(url)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let mut child = cmd.spawn().map_err(|_| "net".to_string())?;
-    if let Some(mut stdin) = child.stdin.take() {
-        // Не записалось — curl отправит пустое тело, посредник ответит `bad`.
-        let _ = stdin.write_all(body.as_bytes());
-    }
-    let mut out = Vec::new();
-    if let Some(stdout) = child.stdout.take() {
-        let _ = stdout.take(MAX_REPLY).read_to_end(&mut out);
-    }
-    let status = child.wait().map_err(|_| "net".to_string())?;
-    if !status.success() {
-        return Err("net".into());
-    }
-    parse(&String::from_utf8_lossy(&out))
+pub struct Client {
+    config: Arc<Config>,
+    pub revision: u32,
 }
 
-/// Вывод curl: тело ответа, перевод строки, код HTTP.
-fn parse(out: &str) -> Result<Value, String> {
-    let (body, code) = out.rsplit_once('\n').ok_or("net")?;
-    let code: u16 = code.trim().parse().map_err(|_| "net")?;
-    let value: Option<Value> = serde_json::from_str(body).ok();
-    if code == 200 {
-        return match value {
-            Some(v @ Value::Object(_)) => Ok(v),
-            _ => Err("upstream".into()),
-        };
+impl Client {
+    pub fn load(root: &Path) -> Self {
+        let config = storage::read_json::<Config>(&root.join(FILE)).unwrap_or_default();
+        Self {
+            config: Arc::new(config),
+            revision: 1,
+        }
     }
-    // Ошибка посредника — одно слово из его списка, остальное — «не достучались».
-    let error = value
-        .as_ref()
-        .and_then(|v| v.get("error"))
-        .and_then(Value::as_str)
-        .filter(|e| ["limit", "slow", "upstream", "bad", "too_big"].contains(e))
-        .unwrap_or(if code == 0 { "net" } else { "upstream" });
-    Err(error.into())
+
+    pub fn view(&self) -> View<'_> {
+        let c = &self.config;
+        View {
+            url: &c.url,
+            model: &c.model,
+            commands: c.commands,
+            share_tabs: c.commands && c.share_tabs,
+            key_state: if c.protected.is_some() {
+                "saved"
+            } else if c.session.is_some() {
+                "session"
+            } else if c.needs_key {
+                "missing"
+            } else {
+                "none"
+            },
+            revision: self.revision,
+        }
+    }
+
+    pub fn save(&mut self, root: &Path, config: Config) -> Result<()> {
+        storage::write_json(&root.join(FILE), &config).map_err(|_| "write")?;
+        self.config = Arc::new(config);
+        self.invalidate();
+        Ok(())
+    }
+
+    // Не применять действия от прежней модели после смены настроек.
+    pub fn invalidate(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    pub fn start(
+        &self,
+        win: WinId,
+        id: u32,
+        job: Job,
+        events: &EventLoopProxy<UserEvent>,
+    ) -> Result<()> {
+        let events = events.clone();
+        let config = Arc::clone(&self.config);
+        let revision = self.revision;
+        thread::Builder::new()
+            .name("silqo-assistant".into())
+            .spawn(move || {
+                let result = match job {
+                    Job::Ask(body) => config.ask(&body),
+                    Job::Configure { edit, models } => config.edit(edit, models),
+                };
+                let _ = events.send_event(UserEvent::Agent(Reply {
+                    win,
+                    id,
+                    revision,
+                    result,
+                }));
+            })
+            .map_err(|_| "net")?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn answer_is_read_from_curl_output() {
-        let v = parse("{\"say\":\"Открываю\",\"do\":[],\"need\":null}\n200").unwrap();
-        assert_eq!(v["say"], "Открываю");
-        assert_eq!(parse("{\"error\":\"limit\"}\n429").unwrap_err(), "limit");
-        assert_eq!(parse("{\"error\":\"slow\"}\n429").unwrap_err(), "slow");
-        assert_eq!(
-            parse("<html>Bad gateway</html>\n502").unwrap_err(),
-            "upstream"
-        );
-        assert_eq!(
-            parse("{\"error\":\"<script>\"}\n400").unwrap_err(),
-            "upstream"
-        );
-        assert_eq!(parse("\n000").unwrap_err(), "net");
-        assert_eq!(parse("[1,2]\n200").unwrap_err(), "upstream");
-        assert_eq!(parse("").unwrap_err(), "net");
+    fn edit(key: &str) -> Edit {
+        Edit {
+            url: "https://one.example/v1".into(),
+            model: "my-model".into(),
+            key: key.into(),
+            remember: false,
+            reuse: false,
+            commands: false,
+            share_tabs: false,
+        }
     }
 
     #[test]
-    fn release_build_asks_only_the_real_endpoint() {
-        assert!(ENDPOINT.starts_with("https://"));
-        assert!(ENDPOINT.ends_with("/v1/agent"));
+    fn session_key_never_reaches_disk_or_ui() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut client = Client::load(dir.path());
+        let draft = edit("demo-key");
+        assert!(!format!("{draft:?}").contains("demo-key"));
+        let Ok(Output::Saved(next)) = client.config.edit(draft, false) else {
+            panic!()
+        };
+        assert!(client.save(dir.path(), next).is_ok());
+        assert_eq!(client.view().key_state, "session");
+        assert!(!serde_json::to_string(&client.view())?.contains("demo-key"));
+        assert!(!std::fs::read_to_string(dir.path().join(FILE))?.contains("demo-key"));
+        let reloaded = Client::load(dir.path());
+        assert_eq!(reloaded.view().key_state, "missing");
+        assert!(matches!(reloaded.config.key(), Err("missing")));
+        Ok(())
+    }
+
+    #[test]
+    fn text_only_blocks_commands_and_tab_sharing() {
+        let mut draft = edit("");
+        draft.share_tabs = true;
+        let Ok(Output::Saved(config)) = Config::default().edit(draft, false) else {
+            panic!()
+        };
+        assert!(!config.share_tabs);
+        let body = r#"{"v":1,"q":"open","chat":false,"turns":[],"more":[]}"#;
+        assert!(matches!(config.ask(body), Err("commands")));
+    }
+
+    #[test]
+    fn never_reuse_key_for_other_url_even_for_discovery() {
+        let mut change = edit("");
+        change.reuse = true;
+        change.url = "https://two.example/v1".into();
+        let config = Config {
+            url: "https://one.example/v1".into(),
+            ..Config::default()
+        };
+        assert!(matches!(config.edit(change, true), Err("changed")));
+        assert!(matches!(Config::default().ask("{}"), Err("off")));
     }
 }

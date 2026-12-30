@@ -1,40 +1,67 @@
-//! Вопросы помощника к ИИ (см. `crate::agent`): отправить и вернуть ответ окну,
-//! которое спрашивало.
+//! Настройки подключения и ответы модели принадлежат интерфейсу Silqo.
+//! Приватные окна не получают конфигурацию и не инициируют запросы.
 
 use super::{App, windows};
-use crate::{agent::Reply, ipc::ToUi};
+use crate::{
+    agent::{Job, Output, Reply},
+    ipc::ToUi,
+};
 
 impl App {
-    pub(super) fn agent_ask(&mut self, id: u32, body: String) {
+    pub(super) fn push_agent_config(&self) {
+        let config = self.assistant.view();
+        for win in &self.wins {
+            if !win.private && self.only.is_none_or(|id| id == win.id) {
+                windows::send_ui(&win.ui, &ToUi::AgentConfig { config: &config });
+            }
+        }
+    }
+
+    pub(super) fn agent_request(&self, id: u32, revision: u32, job: Job) {
         let win = self.win();
-        // Выключено или окно инкогнито — никуда не отправляем: помощник ответит сам.
-        if !self.settings.helper_ai || win.private {
+        let result = if win.private || !self.settings.helper_ai {
+            Err("off")
+        } else if revision != self.assistant.revision {
+            Err("changed")
+        } else {
+            self.assistant.start(win.id, id, job, &self.events)
+        };
+        if let Err(error) = result {
             self.send(&ToUi::AgentReply {
                 id,
                 reply: None,
-                error: Some("off"),
+                error: Some(error),
             });
-            return;
         }
-        crate::agent::ask(win.id, id, body, &self.events);
     }
 
-    pub(super) fn on_agent(&self, reply: Reply) {
-        // Окно могли закрыть, пока модель думала.
-        let Some(win) = self.win_by(reply.win) else {
+    pub(super) fn on_agent(&mut self, reply: Reply) {
+        if self.win_by(reply.win).is_none_or(|w| w.private) {
             return;
+        }
+        let result = if !self.settings.helper_ai || reply.revision != self.assistant.revision {
+            Err("changed")
+        } else {
+            match reply.result {
+                Ok(Output::Saved(config)) => {
+                    self.assistant.save(&self.paths.root, config).map(|()| {
+                        self.push_agent_config();
+                        serde_json::Value::Bool(true)
+                    })
+                }
+                Ok(Output::Data(data)) => Ok(data),
+                Err(error) => Err(error),
+            }
         };
-        let (reply_value, error) = match &reply.result {
-            Ok(value) => (Some(value), None),
-            Err(err) => (None, Some(err.as_str())),
-        };
-        windows::send_ui(
-            &win.ui,
-            &ToUi::AgentReply {
-                id: reply.id,
-                reply: reply_value,
-                error,
-            },
-        );
+        if let Some(win) = self.win_by(reply.win) {
+            windows::send_ui(
+                &win.ui,
+                &ToUi::AgentReply {
+                    id: reply.id,
+                    reply: result.as_ref().ok(),
+                    error: result.as_ref().err().copied(),
+                },
+            );
+        }
     }
 }

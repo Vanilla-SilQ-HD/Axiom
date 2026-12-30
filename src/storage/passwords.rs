@@ -31,6 +31,7 @@ use super::{now_secs, private_dir, write_json};
 
 pub mod browsers;
 mod system_key;
+pub(crate) use system_key::AssistantKey;
 mod transfer;
 
 pub use transfer::{ImportReport, read_csv};
@@ -107,6 +108,10 @@ fn random_below(n: usize) -> usize {
 pub struct Secret(String);
 
 impl Secret {
+    pub(crate) fn from_string(value: String) -> Self {
+        Self(value)
+    }
+
     pub fn expose(&self) -> &str {
         &self.0
     }
