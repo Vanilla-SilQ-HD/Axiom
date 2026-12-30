@@ -9,7 +9,7 @@ use super::{Paths, now_secs, read_json, write_json, write_json_compact};
 use crate::ipc::{Site, Suggestion};
 
 const FILE: &str = "history.json";
-const MAX_ENTRIES: usize = 5000;
+pub(super) const MAX_ENTRIES: usize = 5000;
 /// Сайты, убранные с плиток новой вкладки.
 const HIDDEN_FILE: &str = "hidden_sites.json";
 const MAX_HIDDEN: usize = 500;
@@ -22,7 +22,7 @@ pub struct Entry {
     pub last: u64,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct History {
     entries: Vec<Entry>,
     dirty: bool,
@@ -143,38 +143,21 @@ impl History {
         self.changed();
     }
 
-    /// Вливает импортированную историю. Возвращает число новых адресов.
-    pub fn merge(&mut self, incoming: Vec<Entry>) -> usize {
-        let mut added = 0;
-        // Индекс по адресу: линейный поиск на каждую из тысяч записей Chrome — O(n·m).
-        let mut index: HashMap<String, usize> = self
-            .entries
-            .iter()
-            .enumerate()
-            .map(|(i, e)| (e.url.clone(), i))
-            .collect();
-        for entry in incoming {
-            match index.get(&entry.url).and_then(|&i| self.entries.get_mut(i)) {
-                Some(e) => {
-                    e.visits = e.visits.max(entry.visits);
-                    e.last = e.last.max(entry.last);
-                    if e.title.is_empty() {
-                        e.title = entry.title;
-                    }
-                }
-                None => {
-                    index.insert(entry.url.clone(), self.entries.len());
-                    self.entries.push(entry);
-                    added += 1;
-                }
-            }
+    /// Не вытесняем свои адреса и не переписываем их счётчики при повторном
+    /// импорте. Возвращаем число добавленных и не поместившихся адресов.
+    pub fn merge(&mut self, mut incoming: Vec<Entry>) -> (usize, usize) {
+        let before = self.entries.len();
+        let free = MAX_ENTRIES.saturating_sub(before);
+        let mut known: std::collections::HashSet<_> =
+            self.entries.iter().map(|e| e.url.clone()).collect();
+        incoming.sort_by_key(|e| std::cmp::Reverse(e.last));
+        incoming.retain(|e| known.insert(e.url.clone()));
+        let skipped = incoming.len().saturating_sub(free);
+        self.entries.extend(incoming.into_iter().take(free));
+        if self.entries.len() > before {
+            self.changed();
         }
-        if self.entries.len() > MAX_ENTRIES {
-            self.entries.sort_by_key(|e| std::cmp::Reverse(e.last));
-            self.entries.truncate(MAX_ENTRIES);
-        }
-        self.changed();
-        added
+        (self.entries.len() - before, skipped)
     }
 
     /// Обновляет заголовок уже записанной страницы.

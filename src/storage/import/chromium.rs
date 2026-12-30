@@ -3,10 +3,10 @@
 
 use std::{fs, path::Path};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde_json::Value;
 
-use super::{Browser, MAX_HISTORY, Profile, TempDb, is_web, subfolder, visits};
+use super::{MAX_HISTORY, PROFILE_ERROR, Profile, TempDb, is_web, subfolder, visits};
 use crate::storage::{Paths, bookmarks::Bookmark, history::Entry};
 
 /// Разница между эпохой Chrome (1601-01-01) и Unix в секундах.
@@ -15,9 +15,7 @@ const WEBKIT_TO_UNIX: i64 = 11_644_473_600;
 /// Последний использованный профиль из `Local State`. У старой Opera профиль —
 /// сама папка данных, без `Default` внутри.
 pub(super) fn profile(user_data: &Path) -> Option<Profile> {
-    let state = fs::read(user_data.join("Local State"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let state = super::foreign_json::<Value>(&user_data.join("Local State")).ok();
     let last = state
         .as_ref()
         .and_then(|v| v.pointer("/profile/last_used")?.as_str())
@@ -28,7 +26,8 @@ pub(super) fn profile(user_data: &Path) -> Option<Profile> {
         .chain(["Default"])
         .map(|p| (user_data.join(p), p))
         .chain([(user_data.to_path_buf(), "")])
-        .find(|(dir, _)| has_data(dir))?;
+        .find(|(dir, _)| has_data(dir))
+        .or_else(|| quick_profile(user_data).map(|p| (p.dir, "")))?;
     Some(Profile {
         name: display_name(state.as_ref(), key),
         dir,
@@ -85,19 +84,30 @@ fn display_name(state: Option<&Value>, key: &str) -> String {
 pub(super) fn read(
     dir: &Path,
     paths: &Paths,
-    browser: Browser,
+    items: super::Selection,
 ) -> Result<(Vec<Bookmark>, Vec<Entry>)> {
-    let bookmarks = read_bookmarks(&dir.join("Bookmarks")).unwrap_or_default();
-    let history = match TempDb::copy(&dir.join("History"), paths, browser)? {
-        Some(db) => query_history(&db)?,
-        None => Vec::new(),
+    let file = dir.join("Bookmarks");
+    let bookmarks = if items.bookmarks && file.try_exists().context(PROFILE_ERROR)? {
+        read_bookmarks(&file).context("Не удалось прочитать закладки")?
+    } else {
+        Vec::new()
+    };
+    let history = if items.history
+        && let Some(db) = TempDb::copy(&dir.join("History"), paths).context(PROFILE_ERROR)?
+    {
+        query_history(&db).context("Не удалось прочитать историю")?
+    } else {
+        Vec::new()
     };
     Ok((bookmarks, history))
 }
 
-fn read_bookmarks(file: &Path) -> Option<Vec<Bookmark>> {
-    let root: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
-    let roots = root.get("roots")?;
+fn read_bookmarks(file: &Path) -> Result<Vec<Bookmark>> {
+    let root: Value = super::foreign_json(file)?;
+    let roots = root
+        .get("roots")
+        .filter(|v| v.is_object())
+        .context("Нет папок закладок")?;
     let mut out = Vec::new();
     for (key, folder) in [
         ("bookmark_bar", "Панель закладок"),
@@ -112,7 +122,7 @@ fn read_bookmarks(file: &Path) -> Option<Vec<Bookmark>> {
             walk(node, folder, &mut out);
         }
     }
-    Some(out)
+    Ok(out)
 }
 
 fn walk(node: &Value, folder: &str, out: &mut Vec<Bookmark>) {

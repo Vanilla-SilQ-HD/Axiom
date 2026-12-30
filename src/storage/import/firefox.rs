@@ -8,10 +8,10 @@ use std::{
     time::SystemTime,
 };
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use rusqlite::Connection;
 
-use super::{Browser, MAX_HISTORY, Profile, TempDb, is_web, subfolder, visits};
+use super::{MAX_HISTORY, PROFILE_ERROR, Profile, TempDb, is_web, subfolder, visits};
 use crate::storage::{Paths, bookmarks::Bookmark, history::Entry};
 
 type Section = (String, HashMap<String, String>);
@@ -111,15 +111,23 @@ pub(super) fn profile(root: &Path) -> Option<Profile> {
 pub(super) fn read(
     dir: &Path,
     paths: &Paths,
-    browser: Browser,
+    items: super::Selection,
 ) -> Result<(Vec<Bookmark>, Vec<Entry>)> {
-    let Some(db) = TempDb::copy(&dir.join("places.sqlite"), paths, browser)? else {
+    let Some(db) = TempDb::copy(&dir.join("places.sqlite"), paths).context(PROFILE_ERROR)? else {
         return Ok(Default::default());
     };
     // Соединение закрывается раньше, чем удаляется копия: объявлено позже.
-    let conn = db.open()?;
-    let bookmarks = read_bookmarks(&conn).unwrap_or_default();
-    let history = read_history(&conn)?;
+    let conn = db.open().context(PROFILE_ERROR)?;
+    let bookmarks = if items.bookmarks {
+        read_bookmarks(&conn).context("Не удалось прочитать закладки")?
+    } else {
+        Vec::new()
+    };
+    let history = if items.history {
+        read_history(&conn).context("Не удалось прочитать историю")?
+    } else {
+        Vec::new()
+    };
     Ok((bookmarks, history))
 }
 
@@ -332,7 +340,7 @@ mod tests {
         .unwrap();
         drop(conn);
         let paths = Paths { root: dir.clone() };
-        let (bookmarks, history) = read(&dir, &paths, Browser::Firefox).unwrap();
+        let (bookmarks, history) = read(&dir, &paths, Default::default()).unwrap();
         let marks: Vec<(&str, &str, &str)> = bookmarks
             .iter()
             .map(|b| (b.url.as_str(), b.title.as_str(), b.folder.as_str()))
@@ -349,8 +357,18 @@ mod tests {
         assert_eq!(urls, ["https://docs.rs/", "https://deep.example/"]);
         assert_eq!(history[0].visits, 3);
         assert_eq!(history[1].visits, 1);
-        // Временная копия убрана за собой.
-        assert!(!dir.join("import-firefox.tmp").exists());
+        for marks in [true, false] {
+            let items = crate::storage::import::Selection {
+                bookmarks: marks,
+                history: !marks,
+                settings: false,
+            };
+            let (selected, visits) = read(&dir, &paths, items).unwrap();
+            assert_eq!(selected.len(), if marks { 2 } else { 0 });
+            assert_eq!(visits.len(), if marks { 0 } else { 2 });
+        }
+        // После трёх импортов в каталоге осталась только исходная база.
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 }

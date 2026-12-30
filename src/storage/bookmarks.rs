@@ -6,7 +6,7 @@
 //! закладка. Перетаскивание ([`Bookmarks::move_item`]) переставляет список и меняет
 //! путь у перенесённого — ничего нового в `bookmarks.json` не появляется.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -39,7 +39,7 @@ pub enum ItemRef {
     Folder { path: Vec<String> },
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Bookmarks {
     items: Vec<Bookmark>,
 }
@@ -91,11 +91,9 @@ impl Bookmarks {
     /// Добавляет закладки, которых ещё нет. Возвращает число новых.
     pub fn merge(&mut self, incoming: Vec<Bookmark>) -> usize {
         let before = self.items.len();
-        for b in incoming {
-            if !self.contains(&b.url) {
-                self.items.push(b);
-            }
-        }
+        let mut known: HashSet<_> = self.items.iter().map(|b| b.url.clone()).collect();
+        self.items
+            .extend(incoming.into_iter().filter(|b| known.insert(b.url.clone())));
         self.items.len() - before
     }
 

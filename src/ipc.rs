@@ -754,9 +754,11 @@ pub enum UiCmd {
         #[serde(default)]
         done: bool,
     },
-    /// Перенести закладки и историю из другого браузера.
+    /// Перенести выбранные категории из локального профиля.
     Import {
         browser: crate::storage::import::Browser,
+        #[serde(default)]
+        items: crate::storage::import::Selection,
     },
     /// Установить в систему и зарегистрировать как браузер.
     Install,
@@ -984,6 +986,9 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             if !(x.is_finite() && y.is_finite() && x.abs() < 1e6 && y.abs() < 1e6) {
                 return Err(IpcError::Invalid("tear_tab"));
             }
+        }
+        UiCmd::Import { browser, items } if !items.valid(*browser) => {
+            return Err(IpcError::Invalid("import_items"));
         }
         UiCmd::Navigate { input } => short(input, MAX_INPUT, "input")?,
         UiCmd::NewTab { input: Some(input) } => short(input, MAX_INPUT, "input")?,
@@ -1534,8 +1539,8 @@ pub enum ToUi<'a> {
         browser: crate::storage::import::Browser,
         name: &'static str,
         profile: &'a str,
-        bookmarks: usize,
-        history: usize,
+        #[serde(flatten)]
+        report: crate::storage::import::Report,
         error: &'a str,
     },
     Installed {
@@ -1921,11 +1926,23 @@ mod tests {
         assert!(matches!(
             cmd,
             Ok(UiCmd::Import {
-                browser: crate::storage::import::Browser::OperaGx
-            })
+                browser: crate::storage::import::Browser::OperaGx,
+                items
+            }) if items == Default::default()
         ));
         assert!(parse(r#"{"cmd":"import","browser":"netscape"}"#).is_err());
         assert!(parse(r#"{"cmd":"import_chrome"}"#).is_err());
+        assert!(matches!(
+            parse(r#"{"cmd":"import","browser":"axiom","items":{"settings":true}}"#),
+            Ok(UiCmd::Import { items, .. }) if items.settings && !items.bookmarks && !items.history
+        ));
+        for invalid in [
+            r#"{"cmd":"import","browser":"chrome","items":{"settings":true}}"#,
+            r#"{"cmd":"import","browser":"axiom","items":{}}"#,
+            r#"{"cmd":"import","browser":"axiom","items":{"passwords":true}}"#,
+        ] {
+            assert!(parse(invalid).is_err());
+        }
     }
 
     #[test]

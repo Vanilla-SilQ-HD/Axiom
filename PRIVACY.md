@@ -4,6 +4,8 @@
 
 Silqo хранит свой профиль в `%LOCALAPPDATA%\Silqo\data` на Windows и `$XDG_DATA_HOME/silqo` на Linux (по умолчанию `~/.local/share/silqo`). Для отдельного каталога можно задать `SILQO_PROFILE`. При установке и первом запуске данные из профиля Axiom, включая данные Silqo Preview 5, автоматически не копируются. Не используйте один каталог для двух браузеров.
 
+**Импорт данных.** Для списка источников Silqo проверяет локальные папки и сведения о профилях. По кнопке «Перенести» он читает выбранные категории и сохраняет их в своём профиле. У Firefox закладки и история находятся в одной базе. Для чтения баз браузеров Silqo создаёт временную локальную копию и запрашивает выбранные записи. У Axiom и Preview 5 настройки переносятся только по отдельному флажку. Этот импорт не копирует пароли, cookies, ключи API или разрешения сайтов. Содержимое исходного профиля не изменяется. Сетевых запросов для импорта нет.
+
 _English version below._
 
 ## Локальная диагностика
@@ -75,6 +77,10 @@ Chrome Web Store открывается по вашей кнопке в наст
 # Silqo privacy policy (English)
 
 Pages, history, bookmarks, passwords and cookies stay on your computer. The password manager encrypts records locally and uses Windows DPAPI or Linux Secret Service to protect the key. Anyone using your unlocked desktop session can open the manager. The old master password is needed only for optional import of older records. Turning the manager off in Settings → Passwords stops save and autofill suggestions and keeps your stored data.
+
+**Data import**
+
+Silqo checks local folders and profile metadata to list available browsers. When you select Import, it reads the chosen categories into its own profile. Firefox stores bookmarks and history in one database. Silqo queries the selected records in temporary local copies of browser databases. Settings from Axiom or Silqo Preview 5 require a separate opt-in. This import excludes passwords, cookies, API keys and site permissions. It leaves the original profile unchanged and makes no network requests.
 
 **Local diagnostics**
 

@@ -234,12 +234,17 @@ fn check_import() -> Result<()> {
         } else {
             format!(", профиль «{}»", browser.profile)
         };
-        match storage::import::import(browser.id, &paths) {
+        match storage::import::import(browser.id, &paths, browser.available.unwrap_or_default()) {
             Ok(data) => println!(
-                "{}{profile}: закладок {}, записей истории {}",
+                "{}{profile}: закладок {}, записей истории {}{}",
                 browser.name,
                 data.bookmarks.len(),
-                data.history.len()
+                data.history.len(),
+                if data.settings.is_some() {
+                    ", доступны настройки"
+                } else {
+                    ""
+                }
             ),
             Err(err) => println!("{}{profile}: ошибка: {err:#}", browser.name),
         }

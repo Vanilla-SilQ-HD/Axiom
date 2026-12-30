@@ -1049,7 +1049,7 @@ impl App {
             UiCmd::Unsplit { id } => self.unsplit(id),
             UiCmd::SplitSwap { id } => self.split_swap(id),
             UiCmd::SplitRatio { ratio, done } => self.split_ratio(ratio, done),
-            UiCmd::Import { browser } => self.start_import(browser),
+            UiCmd::Import { browser, items } => self.start_import(browser, items),
             UiCmd::Install => {
                 let events = self.events.clone();
                 std::thread::spawn(move || {
@@ -2367,53 +2367,53 @@ impl App {
 
     /// Импорт читает файлы браузера в фоновом потоке, чтобы окно не подвисало.
     /// По одному браузеру за раз: интерфейс сам не даёт начать второй.
-    fn start_import(&mut self, browser: Browser) {
+    fn start_import(&mut self, browser: Browser, items: import::Selection) {
         if self.importing {
             return;
         }
         self.importing = true;
         let (paths, events) = (self.paths.clone(), self.events.clone());
         std::thread::spawn(move || {
-            let result = import::import(browser, &paths).map_err(|e| format!("{e:#}"));
+            let result = import::import(browser, &paths, items).map_err(|e| e.to_string());
             let _ = events.send_event(UserEvent::Imported(browser, result));
         });
     }
 
     fn finish_import(&mut self, browser: Browser, result: Result<import::Imported, String>) {
         self.importing = false;
-        match result {
-            Ok(data) => {
-                let bookmarks = self.bookmarks.merge(data.bookmarks);
-                let history = self.history.merge(data.history);
-                let _ = self.bookmarks.save(&self.paths);
-                let _ = self.history.save_if_dirty(&self.paths);
-                if bookmarks > 0 {
-                    self.push_bookmarks();
-                }
-                if bookmarks + history > 0 {
-                    crate::stats::imported();
-                }
-                self.send(&ToUi::Imported {
-                    ok: true,
-                    browser,
-                    name: browser.name(),
-                    profile: &data.profile,
-                    bookmarks,
-                    history,
-                    error: "",
-                });
-                self.push_state();
-            }
-            Err(error) => self.send(&ToUi::Imported {
-                ok: false,
-                browser,
-                name: browser.name(),
-                profile: "",
-                bookmarks: 0,
-                history: 0,
-                error: &error,
-            }),
+        let mut report = import::Report::default();
+        let mut profile = String::new();
+        let saved = result.and_then(|data| {
+            profile.clone_from(&data.profile);
+            data.save(
+                &self.paths,
+                &mut self.bookmarks,
+                &mut self.history,
+                &mut self.settings,
+                &mut report,
+            )
+            .map_err(|error| error.to_string())
+        });
+        if report.bookmarks > 0 {
+            self.push_bookmarks();
         }
+        if report.settings {
+            self.send(&ToUi::Settings {
+                settings: &self.settings,
+            });
+        }
+        if report.bookmarks + report.history > 0 {
+            crate::stats::imported();
+        }
+        self.send(&ToUi::Imported {
+            ok: saved.is_ok(),
+            browser,
+            name: browser.name(),
+            profile: &profile,
+            report,
+            error: saved.as_ref().err().map_or("", String::as_str),
+        });
+        self.push_state();
     }
 
     /// Адреса из командной строки: ссылки из других программ, файлы .html.

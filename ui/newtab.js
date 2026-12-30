@@ -549,8 +549,6 @@ function createNewtab(ax) {
   // Плиток нет, потому что пуста история. Если частые сайты выключили сами, профиль
   // не новый: перенос закладок и подсказки клавиш не предлагаем.
   const looksEmpty = () => !tilesEl.hidden && tileEls.size === 0 && ax.frequent();
-  let importing = '';
-  let importNote = '';
   let importedOk = false;
   let emptyKey = '';
   function renderEmpty(on) {
@@ -560,26 +558,16 @@ function createNewtab(ax) {
     const browsers = Array.isArray(sys.browsers) ? sys.browsers : [];
     const b = importedOk ? null : browsers[0];
     const mod = sys.platform === 'macos' ? '⌘' : 'Ctrl';
-    const key = JSON.stringify([b?.id, browsers.length, importing, importNote, mod]);
+    const key = JSON.stringify([b?.id, browsers.length, mod]);
     if (key === emptyKey) return;
     emptyKey = key;
     const imp = b
-      ? `<button class="nt-imp${importing ? ' busy' : ''}" data-browser="${ax.esc(b.id)}">${icon('download')}<span>${importing ? uiText('Переносим…') : `${uiText('Перенести закладки из')} ${ax.esc(b.from || b.name)}`}</span></button>`
-        + (browsers.length > 1 && !importing ? `<button class="nt-alt" data-more>${uiText('Из другого браузера')}</button>` : '')
-      : '';
-    emptyEl.innerHTML = `${imp}${importNote ? `<div class="nt-note">${ax.esc(importNote)}</div>` : ''}`
+      ? `<button class="nt-imp">${icon('download')}<span>${browsers.length > 1 ? uiText('Перенести из другого браузера') : `${uiText('Перенести из')} ${ax.esc(uiText(b.from || b.name))}`}</span></button>` : '';
+    emptyEl.innerHTML = imp
       + `<div class="nt-keys"><span><kbd>${mod}</kbd><kbd>K</kbd>${uiText('спросить ИИ')}</span><span><kbd>${mod}</kbd><kbd>L</kbd>${uiText('адресная строка')}</span></div>`;
   }
   emptyEl.addEventListener('click', (e) => {
-    const imp = e.target.closest('.nt-imp');
-    if (imp && !importing) {
-      importing = imp.dataset.browser;
-      importNote = '';
-      ax.send({ cmd: 'import', browser: importing });
-      renderEmpty(true);
-    } else if (e.target.closest('[data-more]')) {
-      ax.openSettings('data');
-    }
+    if (e.target.closest('.nt-imp')) ax.openSettings('data');
   });
 
   // ---------- снаружи ----------
@@ -623,19 +611,9 @@ function createNewtab(ax) {
     renderEmpty(!incognito && looksEmpty());
   }
 
-  // Перенос мог начаться и здесь, и в настройках. Удачный убирает кнопку,
-  // а итог пишем, только если начинали отсюда.
+  // После переноса подсказка больше не нужна.
   function onImported(m) {
-    if (m.ok) importedOk = true;
-    // Rust переносит по одному браузеру: любой ответ значит, что можно снова нажимать.
-    const mine = importing === m.browser;
-    importing = '';
-    if (mine) {
-      // Если в истории что-то было, вместо этого блока появятся плитки.
-      if (!m.ok) importNote = `${uiText('Не получилось:')} ${String(m.error || uiText('неизвестная ошибка')).slice(0, 140)}`;
-      else if (m.bookmarks) importNote = `${uiText('Перенесено закладок:')} ${m.bookmarks}${uiText('. Они в подсказках адресной строки')}`;
-      else importNote = m.history ? '' : uiText('Переносить нечего: в браузере нет закладок и истории');
-    }
+    if (m.ok && (m.history || m.bookmarks || m.settings)) importedOk = true;
     emptyKey = '';
     if (shown) renderEmpty(!incognito && looksEmpty());
   }

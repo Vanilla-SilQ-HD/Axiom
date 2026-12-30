@@ -96,7 +96,11 @@ pub fn sources(profile_root: &Path, saved: &HashSet<(String, String)>) -> Vec<So
             fresh: counted.fresh,
         });
     }
-    for found in import::detect() {
+    // У менеджера паролей уже есть собственный источник с именем Axiom.
+    for found in import::detect()
+        .into_iter()
+        .filter(|found| found.id != Browser::Axiom)
+    {
         let counted = import::chromium_root(found.id)
             .and_then(|root| count(&root, false, saved))
             .unwrap_or_default();

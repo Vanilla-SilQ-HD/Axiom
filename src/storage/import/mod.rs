@@ -8,8 +8,11 @@
 //! программе того же пользователя; ключ, привязанный к самому браузеру (в Chrome
 //! и Edge — app-bound encryption), мы не обходим.
 
+mod axiom;
 mod chromium;
 mod firefox;
+#[cfg(test)]
+mod tests;
 
 use std::{
     fs,
@@ -22,12 +25,43 @@ use serde::{Deserialize, Serialize};
 
 use super::{Paths, bookmarks::Bookmark, history::Entry};
 
+/// Без поля items старые команды переносят закладки и историю. В явном
+/// списке отсутствующее поле всегда означает «не выбрано».
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Selection {
+    #[serde(default)]
+    pub bookmarks: bool,
+    #[serde(default)]
+    pub history: bool,
+    #[serde(default)]
+    pub settings: bool,
+}
+
+impl Default for Selection {
+    fn default() -> Self {
+        Self {
+            bookmarks: true,
+            history: true,
+            settings: false,
+        }
+    }
+}
+
+impl Selection {
+    pub fn valid(self, browser: Browser) -> bool {
+        (self.bookmarks || self.history || self.settings)
+            && (!self.settings || browser == Browser::Axiom)
+    }
+}
+
 /// Сколько последних страниц истории забираем из одного браузера.
-const MAX_HISTORY: usize = 5000;
+const MAX_HISTORY: usize = super::history::MAX_ENTRIES;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Browser {
+    Axiom,
     Chrome,
     Edge,
     Yandex,
@@ -41,7 +75,8 @@ pub enum Browser {
 }
 
 impl Browser {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
+        Self::Axiom,
         Self::Chrome,
         Self::Edge,
         Self::Yandex,
@@ -56,6 +91,7 @@ impl Browser {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Axiom => "Axiom / Silqo Preview 5",
             Self::Chrome => "Google Chrome",
             Self::Edge => "Microsoft Edge",
             Self::Yandex => "Яндекс Браузер",
@@ -100,6 +136,7 @@ fn roots(browser: Browser, base: &directories::BaseDirs) -> Vec<PathBuf> {
         vec![dir.join("User Data")]
     };
     match browser {
+        Browser::Axiom => axiom::roots(),
         Browser::Chrome => user_data(&["Google", "Chrome"]),
         Browser::Edge => user_data(&["Microsoft", "Edge"]),
         Browser::Yandex => user_data(&["Yandex", "YandexBrowser"]),
@@ -134,6 +171,7 @@ fn roots(browser: Browser, base: &directories::BaseDirs) -> Vec<PathBuf> {
     // ~/Library/Application Support
     let support = base.data_dir();
     let dir = match browser {
+        Browser::Axiom => return axiom::roots(),
         Browser::Chrome => "Google/Chrome",
         Browser::Edge => "Microsoft Edge",
         Browser::Yandex => "Yandex/YandexBrowser",
@@ -155,6 +193,7 @@ fn roots(browser: Browser, base: &directories::BaseDirs) -> Vec<PathBuf> {
     let home = base.home_dir();
     let flatpak = |app: &str, rest: &str| home.join(".var/app").join(app).join(rest);
     match browser {
+        Browser::Axiom => axiom::roots(),
         Browser::Chrome => vec![
             config.join("google-chrome"),
             flatpak("com.google.Chrome", "config/google-chrome"),
@@ -196,7 +235,9 @@ struct Profile {
 impl Profile {
     /// Когда браузером пользовались в последний раз: по времени записи истории.
     fn used(&self, browser: Browser) -> SystemTime {
-        let files: &[&str] = if browser.is_firefox() {
+        let files: &[&str] = if browser == Browser::Axiom {
+            &["history.json", "bookmarks.json", "settings.json"]
+        } else if browser.is_firefox() {
             &["places.sqlite-wal", "places.sqlite"]
         } else {
             &["History", "Bookmarks"]
@@ -220,7 +261,9 @@ fn find_profile(browser: Browser, quick: bool) -> Option<Profile> {
         if !root.is_dir() {
             return None;
         }
-        if browser.is_firefox() {
+        if browser == Browser::Axiom {
+            axiom::profile(root)
+        } else if browser.is_firefox() {
             firefox::profile(&root)
         } else if quick {
             chromium::quick_profile(&root)
@@ -233,7 +276,7 @@ fn find_profile(browser: Browser, quick: bool) -> Option<Profile> {
 /// Папка данных браузера на Chromium (`User Data`, у Opera — `Opera Stable`), где
 /// есть `Local State`: в ней ключ паролей и профили. У Firefox — `None`.
 pub(crate) fn chromium_root(browser: Browser) -> Option<PathBuf> {
-    if browser.is_firefox() {
+    if browser == Browser::Axiom || browser.is_firefox() {
         return None;
     }
     browser
@@ -242,6 +285,8 @@ pub(crate) fn chromium_root(browser: Browser) -> Option<PathBuf> {
         .find(|root| root.join("Local State").is_file())
 }
 
+const PROFILE_ERROR: &str = "Не удалось прочитать профиль. Закройте браузер и повторите попытку.";
+
 /// Что показать в интерфейсе: какие браузеры есть на компьютере.
 #[derive(Debug, Clone, Serialize)]
 pub struct Found {
@@ -249,9 +294,11 @@ pub struct Found {
     pub name: &'static str,
     pub from: &'static str,
     pub profile: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub available: Option<Selection>,
 }
 
-/// Браузеры с профилем на этом компьютере, сначала те, где сидели недавно.
+/// Сначала прежняя установка, затем остальные браузеры по последнему визиту.
 pub fn detect() -> Vec<Found> {
     let mut found: Vec<(SystemTime, Found)> = Browser::ALL
         .into_iter()
@@ -263,65 +310,136 @@ pub fn detect() -> Vec<Found> {
                     id: browser,
                     name: browser.name(),
                     from: browser.from(),
+                    available: (browser == Browser::Axiom).then(|| axiom::available(&profile.dir)),
                     profile: profile.name,
                 },
             ))
         })
         .collect();
-    found.sort_by_key(|f| std::cmp::Reverse(f.0));
+    found.sort_by_key(|(time, found)| (found.id != Browser::Axiom, std::cmp::Reverse(*time)));
     found.into_iter().map(|(_, f)| f).collect()
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Imported {
     pub profile: String,
     pub bookmarks: Vec<Bookmark>,
     pub history: Vec<Entry>,
+    pub settings: Option<axiom::Preferences>,
 }
 
-pub fn import(browser: Browser, paths: &Paths) -> Result<Imported> {
-    let profile = find_profile(browser, false)
-        .ok_or_else(|| anyhow!("не найден профиль {}", browser.from()))?;
+#[derive(Debug, Default, Serialize)]
+pub struct Report {
+    pub bookmarks: usize,
+    pub history: usize,
+    pub skipped: usize,
+    pub settings: bool,
+}
+
+impl Imported {
+    /// Каждая категория сохраняется атомарно. В интерфейсе считаем только
+    /// записанные данные, в том числе если следующая запись не удалась.
+    pub fn save(
+        self,
+        paths: &Paths,
+        bookmarks: &mut super::bookmarks::Bookmarks,
+        history: &mut super::history::History,
+        settings: &mut crate::settings::Settings,
+        report: &mut Report,
+    ) -> Result<()> {
+        if !self.bookmarks.is_empty() {
+            let mut merged = bookmarks.clone();
+            let added = merged.merge(self.bookmarks);
+            if added > 0 {
+                merged
+                    .save(paths)
+                    .context("Не удалось сохранить закладки")?;
+                *bookmarks = merged;
+                report.bookmarks = added;
+            }
+        }
+        if !self.history.is_empty() {
+            let mut merged = history.clone();
+            let (added, skipped) = merged.merge(self.history);
+            report.skipped = skipped;
+            if added > 0 {
+                merged
+                    .save_if_dirty(paths)
+                    .context("Не удалось сохранить историю")?;
+                *history = merged;
+                report.history = added;
+            }
+        }
+        if let Some(prefs) = self.settings {
+            let mut updated = settings.clone();
+            prefs.apply(&mut updated);
+            if updated != *settings {
+                updated
+                    .save(paths)
+                    .context("Не удалось сохранить настройки")?;
+                *settings = updated;
+                report.settings = true;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn import(browser: Browser, paths: &Paths, items: Selection) -> Result<Imported> {
+    anyhow::ensure!(items.valid(browser), "Выберите данные для импорта");
+    let profile = find_profile(browser, false).ok_or_else(|| anyhow!("Профиль не найден"))?;
+    if browser == Browser::Axiom {
+        return axiom::read(&profile.dir, paths, items);
+    }
     let (bookmarks, history) = if browser.is_firefox() {
-        firefox::read(&profile.dir, paths, browser)?
+        firefox::read(&profile.dir, paths, items)?
     } else {
-        chromium::read(&profile.dir, paths, browser)?
+        chromium::read(&profile.dir, paths, items)?
     };
     Ok(Imported {
         profile: profile.name,
         bookmarks,
         history,
+        settings: None,
     })
 }
 
-/// Копия базы браузера во временной папке профиля Axiom: пока браузер запущен,
+/// Только чтение. Обычный storage::read_json при ошибке переименовал бы файл источника.
+fn foreign_json<T: serde::de::DeserializeOwned>(file: &Path) -> Result<T> {
+    use std::io::Read;
+    let limit = super::MAX_JSON;
+    let mut buf = Vec::new();
+    fs::File::open(file)?
+        .take(limit + 1)
+        .read_to_end(&mut buf)?;
+    anyhow::ensure!(buf.len() as u64 <= limit, "Файл слишком большой");
+    Ok(serde_json::from_slice(
+        buf.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&buf),
+    )?)
+}
+
+/// Копия базы браузера во временной папке профиля Silqo: пока браузер запущен,
 /// оригинал занят, а свежие записи лежат рядом в `-wal` или `-journal`.
 /// Папка удаляется вместе со значением.
 struct TempDb {
-    dir: PathBuf,
+    _dir: tempfile::TempDir,
     file: PathBuf,
 }
 
 impl TempDb {
-    fn copy(src: &Path, paths: &Paths, browser: Browser) -> Result<Option<Self>> {
-        if !src.is_file() {
+    fn copy(src: &Path, paths: &Paths) -> Result<Option<Self>> {
+        if !src.try_exists()? {
             return Ok(None);
         }
-        let id = format!("{browser:?}").to_lowercase();
-        let dir = paths.root.join(format!("import-{id}.tmp"));
-        let _ = fs::remove_dir_all(&dir);
-        // Копия чужой истории: только для владельца, как и весь профиль.
-        super::private_dir(&dir)?;
+        // Не трогаем оставшиеся от других запусков каталоги или файлы.
+        let dir = tempfile::Builder::new()
+            .prefix("import-")
+            .tempdir_in(&paths.root)?;
         let temp = Self {
-            file: dir.join(src.file_name().unwrap_or_default()),
-            dir,
+            file: dir.path().join(src.file_name().unwrap_or_default()),
+            _dir: dir,
         };
-        fs::copy(src, &temp.file).with_context(|| {
-            format!(
-                "не удалось прочитать историю {} — закройте браузер и повторите",
-                browser.from()
-            )
-        })?;
+        fs::copy(src, &temp.file)?;
         for suffix in ["-wal", "-journal"] {
             let mut side = src.as_os_str().to_owned();
             side.push(suffix);
@@ -340,14 +458,13 @@ impl TempDb {
     }
 }
 
-impl Drop for TempDb {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn is_web(url: &str) -> bool {
-    url.starts_with("http://") || url.starts_with("https://")
+    url.len() <= 16_384
+        && (url.starts_with("http://") || url.starts_with("https://"))
+        && !url.chars().any(char::is_control)
+        && url::Url::parse(url).is_ok_and(|parsed| {
+            parsed.has_host() && parsed.username().is_empty() && parsed.password().is_none()
+        })
 }
 
 /// Папка закладки: «Панель закладок / Rust / Web».

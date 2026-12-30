@@ -64,9 +64,9 @@ $signature
 
 Переключение языка — **Настройки → Внешний вид → Язык интерфейса → English**.
 
-**Отдельная установка.** Silqo можно установить рядом с [Axiom](https://github.com/mylifeitsbest/axiom). Новый профиль создаётся при первом запуске. Данные Axiom и Preview 5 остаются в прежней папке. Для перехода с прежней версии скачайте один из файлов выше. На Windows откройте EXE и выберите **Настройки → Система → Установить**. На Linux команда запуска — **silqo-browser**. Обновления доступны в [Releases форка]($repo/releases).
+**Отдельная установка.** Silqo можно установить рядом с [Axiom](https://github.com/mylifeitsbest/axiom). Новый профиль создаётся при первом запуске. Для перехода с Axiom или Preview 5 скачайте один из файлов выше. В **Настройки → Данные** можно перенести закладки, историю и выбранные параметры Axiom. Исходный профиль останется на месте. На Windows откройте EXE и выберите **Настройки → Система → Установить**. На Linux команда запуска — **silqo-browser**. Обновления доступны в [Releases форка]($repo/releases).
 
-**Separate installation.** Silqo can run alongside Axiom. It starts with a new profile and leaves existing Axiom and Preview 5 data in place. To switch from an earlier version, download one of the files above. On Windows, run the EXE and select **Settings → System → Install**. On Linux, run **silqo-browser**. Updates come from [this fork]($repo/releases).
+**Separate installation.** Silqo can run alongside Axiom. To switch from Axiom or Preview 5, download one of the files above. Open **Settings → Data** to import bookmarks, history and selected Axiom preferences. The original profile stays in place. On Windows, run the EXE and select **Settings → System → Install**. On Linux, run **silqo-browser**. Updates come from [this fork]($repo/releases).
 
 [SHA-256]($url/SHA256SUMS.txt) · [Исходники / Source]($repo/tree/$GITHUB_SHA) · [Сборка / Build]($repo/actions/runs/$GITHUB_RUN_ID) · [MIT]($url/LICENSE.txt) · [EasyList & RuAdList]($repo/tree/$GITHUB_SHA/assets/adblock) · [adblock (MPL-2.0)](https://github.com/brave/adblock-rust)
 EOF

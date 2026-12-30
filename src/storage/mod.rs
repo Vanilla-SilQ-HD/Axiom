@@ -151,6 +151,11 @@ pub fn write_json_compact<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 }
 
 fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
+    // В том числе после импорта: такой файл загрузчик отбросил бы при перезапуске.
+    anyhow::ensure!(
+        bytes.len() as u64 <= MAX_JSON,
+        "Данные превышают предел размера JSON"
+    );
     let tmp = path.with_extension("json.tmp");
     // Оставшийся от сбоя `.json.tmp` (или подложенную на его месте ссылку на чужой
     // файл) убираем: удаляется сама ссылка, а не то, на что она ведёт. Новую,

@@ -196,7 +196,7 @@ function createHelper(ax, h) {
     'bkey:sleep_minutes': { w: 'сон усыплять спящие засыпают таймер' },
     'bkey:newtab_frequent': { w: 'частые сайты плитки новая вкладка экспресс панель' },
     'bkey:check_updates': { w: 'обновления автообновление' },
-    import: { w: 'импорт перенести переехать закладки chrome edge firefox yandex opera brave vivaldi', pri: 1 },
+    import: { w: 'импорт перенести переехать закладки axiom аксиом silqo chrome edge firefox yandex opera brave vivaldi chromium zen', pri: 1 },
     'id:pxSwitch': { w: 'warp варп впн vpn включить прокси', pri: 2, t: 'WARP' },
     about: { w: 'версия о программе silqo силко' },
     'tr:offer': { w: 'перевод переводчик перевести страницу язык предлагать', pri: 1 },

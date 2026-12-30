@@ -128,7 +128,7 @@ function createPanels(ax) {
     { id: 'translate', icon: 'translate', title: uiText('Перевод'), desc: uiText('Страницы на других языках — в пару кликов.') },
     { id: 'memory', icon: 'cpu', title: uiText('Память'), desc: uiText('Спящие вкладки не занимают ни мегабайта.') },
     { id: 'passwords', icon: 'key', title: uiText('Пароли'), desc: uiText('Локальное хранилище, автозаполнение и генератор паролей.') },
-    { id: 'data', icon: 'database', title: uiText('Данные'), desc: uiText('Закладки и история из Chrome, Edge, Firefox и других браузеров.') },
+    { id: 'data', icon: 'database', title: uiText('Данные'), desc: uiText('Импорт из Axiom, Chrome, Edge, Firefox и других браузеров.') },
     { id: 'proxy', icon: 'net', title: uiText('WARP и прокси'), desc: uiText('Вкладки и панель ИИ — через Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.') },
     { id: 'extensions', icon: 'puzzle', title: uiText('Расширения'), desc: uiText('Установка и управление расширениями Chrome и Firefox.') },
     { id: 'security', icon: 'shield', title: uiText('Безопасность'), desc: uiText('Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.') },
@@ -164,10 +164,10 @@ function createPanels(ax) {
     return helper.mount(box, opt);
   }
   // Перенос из браузеров: какой идёт сейчас и чем закончился каждый.
-  let importState = { busy: '', res: {} };
+  const importState = { busy: '', res: {}, choices: {} };
   let onbPick = '';
   // Значок браузера — буква, без чужих логотипов.
-  const MARK = { chrome: 'C', edge: 'E', yandex: 'Я', opera: 'O', opera_gx: 'GX', brave: 'B', vivaldi: 'V', chromium: 'C', firefox: 'F', zen: 'Z' };
+  const MARK = { axiom: 'A', chrome: 'C', edge: 'E', yandex: uiLanguage === 'en' ? 'Y' : 'Я', opera: 'O', opera_gx: 'GX', brave: 'B', vivaldi: 'V', chromium: 'C', firefox: 'F', zen: 'Z' };
 
   // ---------- общие кусочки разметки ----------
   const kbd = (combo) => combo.split(' ').map((k) => `<kbd>${esc(k)}</kbd>`).join('');
@@ -439,7 +439,7 @@ function createPanels(ax) {
       data: `
         <div class="card imp-card">
           <div class="imp-head"><div class="hero-ic">${icon('download')}</div>
-            <div class="hero-t"><b>${uiText('Перенести из другого браузера')}</b><small>${uiText('Закладки и история последнего профиля. Браузер можно не закрывать.')}</small></div></div>
+            <div class="hero-t"><b>${uiText('Перенести из другого браузера')}</b><small>${uiText('Выберите данные из основного профиля. Silqo сохранит ваши закладки и историю, пропуская дубликаты.')}</small></div></div>
           <div id="impList"></div></div>
         <div class="card">
           ${row(uiText('История'), `${uiText('Все страницы, которые вы открывали, с поиском и удалением. Из неё берутся подсказки адресной строки и плитки новой вкладки')}<span id="histExt"></span>`, `<button class="btn" data-act="history">${uiText('Открыть историю')}</button>`, 'data-kw="история посещений журнал удалить очистить ctrl+h"')}
@@ -454,7 +454,7 @@ function createPanels(ax) {
           <div class="srow" id="refCustomRow" data-kw="свой referer адрес"><span class="inline"><input type="text" id="refCustomIn" placeholder="https://www.google.com/" spellcheck="false"><button class="btn primary" data-act="ref-custom">${uiText('Применить')}</button></span></div>
         </div>
         <div class="note">${icon('globe')}<span id="idNote"></span></div>
-        <div class="note">${icon('lock')}<span>${uiText('Пароли и входы на сайты не переносятся: браузеры шифруют их так, что прочитать их может только сам браузер. Войдите на нужные сайты один раз — Silqo предложит сохранить пароль.')}</span></div>`,
+        <div class="note">${icon('lock')}<span>${uiText('Этот импорт не копирует пароли, cookies и ключи API. Для переноса паролей откройте раздел «Пароли».')}</span></div>`,
       system: `
         <h4>${uiText('Запуск')}</h4><div class="card">
           ${row(uiText('Восстанавливать вкладки'), uiText('Открывать вкладки, которые были при закрытии. Выключите — Silqo начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Silqo и аварийного закрытия вкладки вернутся всегда'), toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
@@ -1120,6 +1120,17 @@ function createPanels(ax) {
 
   function onInput(e) {
     const el = e.target;
+    if (el.dataset.importItem) {
+      const id = el.dataset.source;
+      importState.choices[id][el.dataset.importItem] = el.checked;
+      delete importState.res[id];
+      // Сохраняем фокус на флажке, в том числе при управлении с клавиатуры.
+      const surface = el.closest('#onbImpList') ? '#onbImpList' : '#impList';
+      syncImportList(browsers());
+      syncOnbImport();
+      $(surface + ' [data-import-item="' + el.dataset.importItem + '"][data-source="' + id + '"]')?.focus({ preventScroll: true });
+      return;
+    }
     if (el.id === 'wpFile') return;
     if (el.id === 'pxSwitch') {
       if (!PX.ready || PX.kind !== proxyMode()) { syncProxy(sheet); return; }
@@ -1436,28 +1447,57 @@ function createPanels(ax) {
   const browsers = () => ax.system().browsers || [];
   const mark = (b) => `<span class="bmark">${esc(MARK[b.id] || b.name.slice(0, 1))}</span>`;
 
+  function selection(b) {
+    const available = b.available || { bookmarks: true, history: true };
+    const previous = importState.choices[b.id] || { bookmarks: true, history: true };
+    const items = {};
+    for (const key of ['bookmarks', 'history', 'settings']) {
+      if (available[key]) items[key] = !!previous[key];
+    }
+    importState.choices[b.id] = items;
+    return items;
+  }
+
+  function importOptions(b) {
+    const labels = { bookmarks: uiText('Закладки'), history: uiText('История'), settings: uiText('Настройки') };
+    const items = selection(b);
+    const fields = Object.keys(items).map((key) =>
+      `<label><input type="checkbox" data-source="${esc(b.id)}" data-import-item="${key}"${items[key] ? ' checked' : ''}${importState.busy ? ' disabled' : ''}>${labels[key]}</label>`).join('');
+    const note = 'settings' in items
+      ? `<small class="imp-hint">${uiText('Настройки заменят тему, раскладку, встроенный поисковик и параметры запуска Silqo.')}</small>` : '';
+    return `<span class="imp-fields" role="group" aria-label="${esc(uiText(b.name))}">${fields}</span>${note}`;
+  }
+
+  function canImport(b) {
+    return !importState.busy && b && Object.values(selection(b)).some(Boolean);
+  }
+
   function startImport(id) {
-    if (importState.busy || !browsers().some((b) => b.id === id)) return;
+    const b = browsers().find((source) => source.id === id);
+    if (!canImport(b)) return;
     importState.busy = id;
     importState.res[id] = { ok: true, text: uiText('Переносим…') };
-    ax.send({ cmd: 'import', browser: id });
+    ax.send({ cmd: 'import', browser: id, items: selection(b) });
     sync();
     syncOnbImport();
   }
 
   let listKey = '';
   function syncImportList(list) {
+    if (!built) return;
     const key = JSON.stringify([list, importState]);
     if (key === listKey) return;
     listKey = key;
     $('#impList').innerHTML = list.length
       ? list.map((b, i) => {
         const res = importState.res[b.id];
-        const sub = [b.profile ? `<small>${uiText('Профиль «')}${esc(b.profile)}»</small>` : '', res ? `<small class="imp-res${res.ok ? '' : ' bad'}">${esc(res.text)}</small>` : ''].join('');
-        return `<div class="srow imp-row">${mark(b)}<span class="sl"><b>${esc(b.name)}</b>${sub}</span>
-          <span class="sc"><button class="btn${i === 0 ? ' primary' : ''}${importState.busy === b.id ? ' busy' : ''}" data-act="import" data-browser="${esc(b.id)}">${uiText('Перенести')}</button></span></div>`;
+        const profile = b.profile ? `<small>${uiText('Профиль «')}${esc(b.profile)}»</small>` : '';
+        const status = res ? `<small role="status" class="imp-res${res.ok ? '' : ' bad'}">${esc(res.text)}</small>` : '';
+        return `<div class="srow imp-row" data-kw="импорт перенос import transfer">${mark(b)}
+          <span class="sl"><b>${esc(uiText(b.name))}</b>${profile}${importOptions(b)}${status}</span>
+          <span class="sc"><button class="btn${i === 0 ? ' primary' : ''}${importState.busy === b.id ? ' busy' : ''}" data-act="import" data-browser="${esc(b.id)}"${canImport(b) ? '' : ' disabled'}>${uiText('Перенести')}</button></span></div>`;
       }).join('')
-      : `<div class="srow"><span class="sl"><b>${uiText('Других браузеров не нашлось')}</b><small>${uiText('Silqo переносит закладки и историю из Chrome, Edge, Яндекс Браузера, Opera, Brave, Vivaldi, Firefox и Zen.')}</small></span></div>`;
+      : `<div class="srow"><span class="sl"><b>${uiText('Других браузеров не нашлось')}</b><small>${uiText('Silqo ищет профили Axiom, Silqo Preview 5, Chrome, Edge, Яндекс Браузера, Opera, Opera GX, Brave, Vivaldi, Chromium, Firefox и Zen.')}</small></span></div>`;
   }
 
   function bindSheet() {
@@ -1659,8 +1699,8 @@ function createPanels(ax) {
           <h2 id="onbImpTitle">${uiText('Перенести из другого браузера?')}</h2>
           <p class="lead" id="onbImpLead"></p>
           <div class="onb-pick" id="onbPick"></div>
-          <div class="onb-list" id="onbImpList"><span>${icon('check')}${uiText('Закладки со всеми папками')}</span><span>${icon('check')}${uiText('История — для подсказок и плиток')}</span><span class="muted">${icon('lock')}${uiText('Пароли и входы — нет: браузеры не отдают их другим программам')}</span></div>
-          <div class="onb-result" id="onbImport"></div>
+          <div class="onb-list" id="onbImpList"></div>
+          <div class="onb-result" id="onbImport" role="status"></div>
           <div class="onb-actions"><button class="btn primary big" data-act="import" id="onbImpBtn">${uiText('Перенести')}</button><button class="btn ghost big" data-onb="next" id="onbImpSkip">${uiText('Пропустить')}</button></div>
         </section>
         <section class="step" data-step="ai">
@@ -1764,22 +1804,24 @@ function createPanels(ax) {
     if (!list.some((b) => b.id === onbPick)) onbPick = list[0]?.id || '';
     const one = list.length === 1 ? list[0] : null;
     $('#onbImpTitle').textContent = !list.length ? uiText('Других браузеров не нашлось')
-      : one ? `${uiText('Перенести из')} ${one.from}?` : uiText('Откуда перенести?');
+      : one ? `${uiText('Перенести из')} ${uiText(one.from)}?` : uiText('Откуда перенести?');
     $('#onbImpLead').textContent = !list.length ? uiText('Начнём с чистого листа: закладки и история появятся сами, пока вы пользуетесь Silqo.')
-      : one ? uiText('Закладки и история переедут за пару секунд. Браузер можно не закрывать.')
-        : uiText('Нашли несколько браузеров — выберите, где ваши закладки. Браузер можно не закрывать.');
+      : uiText('Выберите, что перенести. Исходный профиль останется без изменений. Пароли и cookies не копируются.');
     const pick = $('#onbPick');
     pick.hidden = list.length < 2;
     pick.innerHTML = list.length < 2 ? '' : list.map((b) => {
       const done = importState.res[b.id]?.done ? ' done' : '';
-      return `<button class="pick${b.id === onbPick ? ' on' : ''}${done}" data-pick="${esc(b.id)}">${mark(b)}<span>${esc(b.name)}</span><i class="ok">${icon('check')}</i></button>`;
+      return `<button class="pick${b.id === onbPick ? ' on' : ''}${done}" data-pick="${esc(b.id)}">${mark(b)}<span>${esc(uiText(b.name))}</span><i class="ok">${icon('check')}</i></button>`;
     }).join('');
-    $('#onbImpList').hidden = !list.length;
+    const source = list.find((b) => b.id === onbPick);
+    $('#onbImpList').hidden = !source;
+    $('#onbImpList').innerHTML = source ? importOptions(source) : '';
     const btn = $('#onbImpBtn');
     btn.hidden = !list.length;
+    btn.disabled = !canImport(source);
     btn.classList.toggle('busy', !!importState.busy);
-    $('#onbImpSkip').textContent = list.length ? uiText('Пропустить') : uiText('Далее');
     const res = importState.res[onbPick];
+    $('#onbImpSkip').textContent = list.length && !res?.done ? uiText('Пропустить') : uiText('Далее');
     // В настройках профиль подписан у браузера, здесь — в самом результате.
     $('#onbImport').textContent = res ? res.text + (res.profile ? ` ${uiText('(профиль «')}${res.profile}»)` : '') : '';
     $('#onbImport').classList.toggle('on', !!res);
@@ -1788,12 +1830,16 @@ function createPanels(ax) {
 
   // ---------- ответы из Rust ----------
   function onImported(m) {
-    const from = browsers().find((b) => b.id === m.browser)?.from || m.name;
     importState.busy = '';
-    importState.res[m.browser] = m.ok
-      ? { ok: true, done: true, profile: m.profile, text: `${uiText('Перенесено:')} ${m.bookmarks} ${uiPlural(m.bookmarks, 'закладка', 'закладки', 'закладок')} ${uiText('и')} ${m.history} ${uiPlural(m.history, 'страница', 'страницы', 'страниц')} ${uiText('истории')}` }
-      : { ok: false, text: `${uiText('Не получилось:')} ${m.error}` };
-    ax.toast(m.ok ? `${uiText('Данные из')} ${from} ${uiText('перенесены')}` : uiText('Импорт не удался'));
+    const parts = [];
+    if (m.bookmarks) parts.push(`${m.bookmarks} ${uiPlural(m.bookmarks, 'закладка', 'закладки', 'закладок')}`);
+    if (m.history) parts.push(`${m.history} ${uiPlural(m.history, 'страница', 'страницы', 'страниц')} ${uiText('истории')}`);
+    if (m.settings) parts.push(uiText('настройки обновлены'));
+    if (m.skipped) parts.push(`${uiText('История заполнена. Пропущено страниц')} — ${m.skipped}`);
+    if (!m.ok) parts.push(m.error ? uiText(m.error) : uiText('Импорт не удался'));
+    const text = parts.join(' · ') || uiText('Новых данных нет');
+    importState.res[m.browser] = { ok: m.ok, done: m.ok, profile: m.profile, text };
+    ax.toast(m.ok ? text : uiText('Импорт не удался'));
     sync();
     syncOnbImport();
   }
