@@ -1,11 +1,11 @@
 //! Профиль не достаётся старой сборке.
 //!
-//! На одной машине бывает несколько копий Axiom: установленная (её Windows
+//! На одной машине бывает несколько копий Silqo: установленная (её Windows
 //! запускает по ссылкам из других программ), собранная из исходников, скачанная.
 //! Старая копия не знает новых полей профиля и, сохраняя его, потеряла бы их.
 //! Поэтому в профиле записано, какая версия открывала его последней и откуда;
 //! более старая сборка отдаёт адреса ей и выходит, ничего не трогая. Запускаем
-//! по записи только Axiom из папки установки или из нашей же папки (см. `next`).
+//! по записи только Silqo из папки установки или из нашей же папки (см. `next`).
 
 use std::{
     path::{Path, PathBuf},
@@ -26,7 +26,7 @@ const FILE: &str = "last-run.json";
 pub const FLAG: &str = "--handoff";
 /// Переменная окружения: не отдавать запуск более новой версии и не отмечать
 /// профиль (сборка из исходников на настоящем профиле; см. `main`).
-pub const NO_HANDOFF: &str = "AXIOM_NO_HANDOFF";
+pub const NO_HANDOFF: &str = "SILQO_NO_HANDOFF";
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct LastRun {
@@ -50,7 +50,7 @@ pub fn to_newer(paths: &Paths, urls: &[String]) -> bool {
             // Запись подсунули, или exe перенесли: работаем сами,
             // а свою запись `record` сделает при запуске.
             eprintln!(
-                "{FILE}: {} — не Axiom из его папки, запись удалена",
+                "{FILE}: {} — не Silqo из его папки, запись удалена",
                 last.exe.display()
             );
             let _ = std::fs::remove_file(&file);
@@ -74,18 +74,18 @@ enum Next {
     Run(PathBuf),
     /// Запись о нас же или о старой версии, или её exe уже нет — работаем сами.
     Stay,
-    /// Версия новее, но exe лежит не там, где Axiom, или не похож на него.
+    /// Версия новее, но exe лежит не там, где Silqo, или не похож на него.
     Distrust,
 }
 
-/// Откуда exe можно запустить по записи: рядом с нами (новый `axiom.exe`
-/// рядом со старым `axiom-prev.exe`) и папка установки — её копию Windows
+/// Откуда exe можно запустить по записи: рядом с нами (новый `silqo.exe`
+/// рядом со старым `silqo-prev.exe`) и папка установки — её копию Windows
 /// запускает по ссылкам из других программ, и её же обновляет более новая сборка.
 fn homes(me: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = me.parent().map(Path::to_path_buf).into_iter().collect();
     #[cfg(windows)]
     dirs.extend(super::install_path().and_then(|p| p.parent().map(Path::to_path_buf)));
-    // Сюда Axiom кладут пакеты .deb и pacman.
+    // Сюда Silqo кладут пакеты .deb и pacman.
     #[cfg(not(windows))]
     dirs.push(PathBuf::from("/usr/bin"));
     dirs
@@ -93,7 +93,7 @@ fn homes(me: &Path) -> Vec<PathBuf> {
 
 /// Решение по записи. Запись в профиле может подменить любой, кто пишет в его
 /// папку (портативный профиль на общем диске, синхронизация, чужая программа),
-/// поэтому exe из неё запускаем, только если это обычный файл с именем Axiom
+/// поэтому exe из неё запускаем, только если это обычный файл с именем Silqo
 /// в одной из папок `homes`.
 fn next(last: &LastRun, current: Version, me: &Path, homes: &[PathBuf]) -> Next {
     let Some(version) = Version::parse(&last.version) else {
@@ -120,11 +120,11 @@ fn next(last: &LastRun, current: Version, me: &Path, homes: &[PathBuf]) -> Next 
     }
 }
 
-/// Имена, под которыми лежит Axiom: `axiom.exe` (установка, сборка), файл со
+/// Имена, под которыми лежит Silqo: `silqo.exe` (установка, сборка), файл со
 /// страницы релиза и пакет на Linux. Браузер, сохраняя файл второй раз,
 /// добавляет к имени « (1)».
 fn expected_name(exe: &Path) -> bool {
-    const NAMES: &[&str] = &["axiom", "axiom-windows-x64", "axiom-browser"];
+    const NAMES: &[&str] = &["silqo", "silqo-windows-x64", "silqo-browser"];
     let suffix = if cfg!(windows) { ".exe" } else { "" };
     let Some(name) = exe.file_name().and_then(|n| n.to_str()) else {
         return false;
@@ -141,16 +141,16 @@ fn expected_name(exe: &Path) -> bool {
 }
 
 /// Отмечает в профиле, что его открыла эта версия. Возвращает версию,
-/// которая открывала профиль до неё, если та старее: Axiom обновился.
+/// которая открывала профиль до неё, если та старее: Silqo обновился.
 pub fn record(paths: &Paths) -> Option<Version> {
-    // Такая сборка версию профиля не переписывает: иначе установленный Axiom счёл бы
+    // Такая сборка версию профиля не переписывает: иначе установленный Silqo счёл бы
     // её «более новой» (или старой) и отдавал бы ей ссылки.
     if std::env::var_os(NO_HANDOFF).is_some() {
         return None;
     }
     // Отладочная сборка на настоящем профиле себя не отмечает: после смены номера
     // версии повседневная сборка иначе отдавала бы ссылки ей.
-    if cfg!(debug_assertions) && std::env::var_os("AXIOM_PROFILE").is_none() {
+    if cfg!(debug_assertions) && std::env::var_os("SILQO_PROFILE").is_none() {
         return None;
     }
     let exe = std::env::current_exe().ok()?;
@@ -186,7 +186,7 @@ mod tests {
         }
     }
 
-    /// `axiom`, а на Windows — `axiom.exe`.
+    /// `silqo`, а на Windows — `silqo.exe`.
     fn exe(stem: &str) -> String {
         if cfg!(windows) {
             format!("{stem}.exe")
@@ -205,11 +205,11 @@ mod tests {
 
     impl Dirs {
         fn new(name: &str) -> Self {
-            let root = std::env::temp_dir().join(format!("axiom-{name}-{}", std::process::id()));
+            let root = std::env::temp_dir().join(format!("silqo-{name}-{}", std::process::id()));
             let (home, away) = (root.join("home"), root.join("away"));
             let _ = std::fs::create_dir_all(&home);
             let _ = std::fs::create_dir_all(&away);
-            let me = home.join(exe("axiom-prev"));
+            let me = home.join(exe("silqo-prev"));
             let _ = std::fs::write(&me, b"MZ");
             Self {
                 root,
@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn hands_off_only_to_existing_newer_exe() {
         let d = Dirs::new("handoff-test");
-        let newer = d.file(&d.home, &exe("axiom"));
+        let newer = d.file(&d.home, &exe("silqo"));
 
         assert_eq!(d.next("0.4.1", &newer, "0.4.0"), Next::Run(newer.clone()));
         assert_eq!(d.next("0.10.0", &newer, "0.9.9"), Next::Run(newer.clone()));
@@ -249,56 +249,66 @@ mod tests {
         assert_eq!(d.next("0.3.9", &newer, "0.4.0"), Next::Stay);
         // Обновились на месте: запись указывает на нас же.
         assert_eq!(d.next("0.4.1", &d.me, "0.4.0"), Next::Stay);
-        let gone = d.home.join(exe("axiom-browser"));
+        let gone = d.home.join(exe("silqo-browser"));
         assert_eq!(d.next("0.4.1", &gone, "0.4.0"), Next::Stay);
-        let relative = PathBuf::from(exe("axiom"));
+        let relative = PathBuf::from(exe("silqo"));
         assert_eq!(d.next("0.4.1", &relative, "0.4.0"), Next::Stay);
         assert_eq!(d.next("новая", &newer, "0.4.0"), Next::Stay);
     }
 
     #[test]
-    fn runs_only_axiom_from_its_folders() {
+    fn runs_only_silqo_from_its_folders() {
         let d = Dirs::new("handoff-trust");
         // Файл со страницы релиза, скачанный второй раз.
-        let release = d.file(&d.home, &exe("Axiom-windows-x64 (2)"));
+        let release = d.file(&d.home, &exe("Silqo-windows-x64 (2)"));
         assert_eq!(d.next("0.4.1", &release, "0.4.0"), Next::Run(release));
-        // Чужая программа рядом с нами, Axiom где-то ещё и похожие имена.
+        // Чужая программа рядом с нами, Silqo где-то ещё и похожие имена.
         let setup = d.file(&d.home, &exe("setup"));
-        let away = d.file(&d.away, &exe("axiom"));
-        let lookalike = d.file(&d.home, &exe("axiom (x)"));
-        let script = d.file(&d.home, "axiom.cmd");
+        let away = d.file(&d.away, &exe("silqo"));
+        let lookalike = d.file(&d.home, &exe("silqo (x)"));
+        let script = d.file(&d.home, "silqo.cmd");
         for exe in [setup, away, lookalike, script] {
             assert_eq!(d.next("0.4.1", &exe, "0.4.0"), Next::Distrust, "{exe:?}");
         }
         // Папка с именем программы — не программа.
-        let dir = d.home.join(exe("axiom-windows-x64"));
+        let dir = d.home.join(exe("silqo-windows-x64"));
         let _ = std::fs::create_dir_all(&dir);
         assert_eq!(d.next("0.4.1", &dir, "0.4.0"), Next::Distrust);
     }
 
     #[test]
-    fn axiom_file_names() {
+    fn silqo_file_names() {
         for name in [
-            "axiom",
-            "Axiom",
-            "AXIOM-windows-x64",
-            "axiom-browser",
-            "axiom (1)",
+            "silqo",
+            "Silqo",
+            "SILQO-windows-x64",
+            "silqo-browser",
+            "silqo (1)",
         ] {
             assert!(expected_name(Path::new(&exe(name))), "{name}");
         }
-        for name in ["axiom-test", "cmd", "axiom ()", "axiom (1a)", "axiomx", ""] {
+        for name in [
+            "axiom",
+            "Axiom-windows-x64 (1)",
+            "axiom-browser",
+            "silqo-test",
+            "cmd",
+            "silqo ()",
+            "silqo (1a)",
+            "silqox",
+            "",
+        ] {
             assert!(!expected_name(Path::new(&exe(name))), "{name}");
         }
         if cfg!(windows) {
-            assert!(!expected_name(Path::new("axiom")));
-            assert!(!expected_name(Path::new("axiom.exe.old")));
+            assert!(!expected_name(Path::new("silqo")));
+            assert!(!expected_name(Path::new("silqo.exe.old")));
         }
     }
 
     #[test]
     fn records_this_version() {
-        let dir = std::env::temp_dir().join(format!("axiom-lastrun-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("silqo-lastrun-test-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let me = dir.join("me.exe");
         let _ = std::fs::write(&me, b"MZ");

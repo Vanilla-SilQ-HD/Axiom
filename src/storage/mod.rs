@@ -22,21 +22,25 @@ use serde::{Serialize, de::DeserializeOwned};
 
 #[derive(Debug, Clone)]
 pub struct Paths {
-    /// Корень профиля: `%LOCALAPPDATA%\Axiom\data` на Windows.
+    /// Корень профиля: `%LOCALAPPDATA%\Silqo\data` на Windows.
     pub root: PathBuf,
 }
 
 impl Paths {
-    /// `AXIOM_PROFILE=<папка>` — отдельный профиль (портативный режим, тесты).
+    /// `SILQO_PROFILE=<папка>` — отдельный профиль (портативный режим, тесты).
     pub fn resolve() -> Result<Self> {
-        let root = match std::env::var_os("AXIOM_PROFILE").filter(|v| !v.is_empty()) {
-            Some(dir) => PathBuf::from(dir),
-            None => ProjectDirs::from("", "", "Axiom")
-                .ok_or_else(|| anyhow!("не найдена домашняя папка пользователя"))?
-                .data_local_dir()
-                .to_path_buf(),
-        };
-        Self::open(root)
+        Self::open(Self::profile_root(std::env::var_os("SILQO_PROFILE"))?)
+    }
+
+    // Не используем AXIOM_PROFILE и не переносим данные старых установок при запуске.
+    fn profile_root(portable: Option<std::ffi::OsString>) -> Result<PathBuf> {
+        if let Some(dir) = portable.filter(|v| !v.is_empty()) {
+            return Ok(PathBuf::from(dir));
+        }
+        Ok(ProjectDirs::from("", "", "Silqo")
+            .ok_or_else(|| anyhow!("не найдена домашняя папка пользователя"))?
+            .data_local_dir()
+            .to_path_buf())
     }
 
     /// Создаёт папку профиля или закрывает от чужих уже существующую.
@@ -47,7 +51,7 @@ impl Paths {
         Ok(Self { root })
     }
 
-    /// Данные webview вкладок (куки, кэш), на Linux также интерфейса.
+    /// Данные WebView вкладок (куки, кэш), на Linux также интерфейса.
     pub fn webview_data(&self) -> PathBuf {
         self.root.join("webview")
     }
@@ -212,7 +216,7 @@ pub fn open_private(path: &Path) -> io::Result<fs::File> {
 ///
 /// На Linux куки WebKitGTK лежат в профиле открытым текстом, а домашняя папка
 /// бывает открыта другим пользователям (`0755`), и профиль можно вынести
-/// на общий диск (`AXIOM_PROFILE`). Поэтому папки профиля — `0700`,
+/// на общий диск (`SILQO_PROFILE`). Поэтому папки профиля — `0700`,
 /// наши файлы — `0600`. Ошибки смены прав молча пропускаем: на флешке с FAT
 /// права не меняются вовсе, а профиль должен работать и там.
 #[cfg(unix)]
@@ -251,7 +255,7 @@ mod owner {
 
     /// Профиль, созданный прежними версиями (`0755`), закрываем при запуске.
     /// Только сам корень, не родителей. Общую папку со sticky-битом не трогаем,
-    /// даже если `AXIOM_PROFILE` указывает прямо на неё.
+    /// даже если `SILQO_PROFILE` указывает прямо на неё.
     pub fn close_root(root: &Path) {
         let Ok(meta) = fs::metadata(root) else {
             return;
@@ -288,6 +292,26 @@ pub fn now_secs() -> u64 {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silqo_profile_is_separate_from_axiom() -> anyhow::Result<()> {
+        let Some(old) = ProjectDirs::from("", "", "Axiom") else {
+            return Ok(());
+        };
+        let root = Paths::profile_root(None)?;
+        assert_ne!(root, old.data_local_dir());
+        #[cfg(windows)]
+        assert!(root.ends_with(r"Silqo\data"));
+        #[cfg(target_os = "linux")]
+        assert!(root.ends_with("silqo"));
+        assert_eq!(Paths::profile_root(Some("".into()))?, root);
+        let portable = root.join("test-portable");
+        assert_eq!(
+            Paths::profile_root(Some(portable.clone().into_os_string()))?,
+            portable
+        );
+        Ok(())
+    }
 
     #[test]
     fn huge_file_is_set_aside() {

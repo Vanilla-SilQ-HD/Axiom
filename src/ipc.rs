@@ -2822,7 +2822,7 @@ mod tests {
     }
 
     #[test]
-    fn silqo_keeps_existing_axiom_preferences_in_the_shared_profile() -> serde_json::Result<()> {
+    fn silqo_ignores_legacy_telemetry_preferences() -> serde_json::Result<()> {
         let mut settings: crate::settings::Settings =
             serde_json::from_str(r#"{"crash_reports":true,"usage_stats":true}"#)?;
         settings.apply(serde_json::from_str(

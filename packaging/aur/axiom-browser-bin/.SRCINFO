@@ -1,4 +1,4 @@
-pkgbase = axiom-browser-bin
+pkgbase = silqo-browser-bin
 	pkgdesc = Lightweight Rust browser with DuckDuckGo and a Google AI Mode side panel (prebuilt binary)
 	pkgver = 0.8.5
 	pkgrel = 1
@@ -21,11 +21,11 @@ pkgbase = axiom-browser-bin
 	depends = gst-plugins-good
 	depends = gst-libav
 	optdepends = libsecret: password manager via Secret Service
-	provides = axiom-browser=0.8.5
-	conflicts = axiom-browser
+	provides = silqo-browser=0.8.5
+	conflicts = silqo-browser
 	options = !strip
 	options = !debug
-	source = axiom-browser-bin-0.8.5.tar.gz::https://github.com/Vanilla-SilQ-HD/Axiom/releases/download/v0.8.5/axiom-linux-x86_64.tar.gz
+	source = silqo-browser-bin-0.8.5.tar.gz::https://github.com/Vanilla-SilQ-HD/Axiom/releases/download/v0.8.5/silqo-linux-x86_64.tar.gz
 	sha256sums = b38eaa514c600f9c0424216319ed6b78e5bbda61fac3f984f6f3a12790572ab3
 
-pkgname = axiom-browser-bin
+pkgname = silqo-browser-bin

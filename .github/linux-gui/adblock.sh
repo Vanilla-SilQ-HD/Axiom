@@ -7,7 +7,7 @@
 set -u
 OUT=$1
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-BIN=$ROOT/target/debug/axiom
+BIN=$ROOT/target/debug/silqo
 WWW=$ROOT/.github/linux-gui/www
 mkdir -p "$OUT"
 
@@ -26,9 +26,9 @@ sleep 1
 # страница открывается как сайт: news.localhost (тот же 127.0.0.1).
 PAGE=http://news.localhost:8000/ads.html
 
-export AXIOM_PROFILE
-AXIOM_PROFILE=$(mktemp -d)
-cat >"$AXIOM_PROFILE/settings.json" <<'JSON'
+export SILQO_PROFILE
+SILQO_PROFILE=$(mktemp -d)
+cat >"$SILQO_PROFILE/settings.json" <<'JSON'
 {"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"adblock_updates":false}
 JSON
 

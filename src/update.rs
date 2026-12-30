@@ -26,7 +26,7 @@ pub use notes::{Range as NotesRange, Section as NotesSection, Which as NotesWhic
 const REPO: &str = "https://github.com/Vanilla-SilQ-HD/Axiom";
 const RELEASES_API: &str = "https://api.github.com/repos/Vanilla-SilQ-HD/Axiom/releases";
 #[cfg_attr(not(windows), allow(dead_code))]
-const ASSET: &str = "Axiom-windows-x64.exe";
+const ASSET: &str = "Silqo-windows-x64.exe";
 #[cfg_attr(not(windows), allow(dead_code))]
 const SUMS: &str = "SHA256SUMS.txt";
 /// Аргумент запуска новой версии сразу после обновления.
@@ -142,7 +142,7 @@ pub fn current_string() -> &'static str {
 }
 
 /// В Linux форк выпускает самостоятельные пакеты. Команды для системных
-/// репозиториев Axiom установили бы другой браузер поверх Silqo.
+/// репозиториев Axiom обновляли бы только исходный браузер.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum How {
@@ -153,7 +153,7 @@ pub enum How {
 impl How {
     fn detect() -> Self {
         #[cfg(debug_assertions)]
-        if std::env::var("AXIOM_UPDATE_HOW").as_deref() == Ok("manual") {
+        if std::env::var("SILQO_UPDATE_HOW").as_deref() == Ok("manual") {
             return Self::Manual;
         }
         if cfg!(windows) {
@@ -465,10 +465,10 @@ impl Updater {
 // ---------- сеть ----------
 
 /// Адрес репозитория. В debug-сборке его можно подменить локальным сервером
-/// (`AXIOM_UPDATE_URL=http://127.0.0.1:8765`), чтобы проверить обновление целиком.
+/// (`SILQO_UPDATE_URL=http://127.0.0.1:8765`), чтобы проверить обновление целиком.
 fn base_url() -> String {
     #[cfg(debug_assertions)]
-    if let Ok(url) = std::env::var("AXIOM_UPDATE_URL")
+    if let Ok(url) = std::env::var("SILQO_UPDATE_URL")
         && url.starts_with("http://127.0.0.1:")
     {
         return url.trim_end_matches('/').to_string();
@@ -583,7 +583,7 @@ fn select_release(text: &str) -> Result<Option<Release>> {
             let binary = if cfg!(windows) {
                 ASSET
             } else {
-                "axiom-linux-x86_64.tar.gz"
+                "silqo-linux-x86_64.tar.gz"
             };
             if item.draft || !uploaded(binary) || !uploaded(SUMS) {
                 return None;
@@ -684,17 +684,17 @@ fn download(release: &Release, events: &EventLoopProxy<UserEvent>) -> Result<Dow
     let version = release.version;
     use std::fs;
 
-    let exe = std::env::current_exe().context("не найден путь к axiom.exe")?;
+    let exe = std::env::current_exe().context("не найден путь к silqo.exe")?;
     let dir = exe
         .parent()
-        .ok_or_else(|| anyhow!("не найдена папка Axiom"))?;
-    let part = dir.join(format!("axiom-{version}.download"));
+        .ok_or_else(|| anyhow!("не найдена папка Silqo"))?;
+    let part = dir.join(format!("silqo-{version}.download"));
     let base = format!("{}/releases/download/{}", base_url(), release.tag);
     let sums = get_text(&format!("{base}/{SUMS}"), 60).context("контрольные суммы")?;
     let expected =
         checksum_for(&sums, ASSET).ok_or_else(|| anyhow!("в {SUMS} нет строки для {ASSET}"))?;
 
-    // Сразу видно, можно ли писать в папку (например, Axiom лежит в Program Files).
+    // Сразу видно, можно ли писать в папку (например, Silqo лежит в Program Files).
     fs::File::create(&part).with_context(|| {
         format!(
             "нет доступа к папке {} — скачайте новую версию вручную",
@@ -861,7 +861,7 @@ pub(crate) fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
 fn install_and_launch(part: &Path, sha256: &str) -> Result<()> {
     use std::fs;
 
-    let exe = std::env::current_exe().context("не найден путь к axiom.exe")?;
+    let exe = std::env::current_exe().context("не найден путь к silqo.exe")?;
     let old = old_path(&exe);
     let _ = fs::remove_file(&old);
     rename_retry(&exe, &old).context("не удалось освободить место для новой версии")?;
@@ -936,7 +936,7 @@ fn running(exe: &Path) -> bool {
 }
 
 /// Новая версия только что запущена старой: ждём, пока старая закроется.
-/// Её exe (`axiom.exe.old`) остаётся на месте до [`cleanup`]: если новая версия
+/// Её exe (`silqo.exe.old`) остаётся на месте до [`cleanup`]: если новая версия
 /// не заработает, к старой можно вернуться. Вызывается до захвата единственного экземпляра.
 #[cfg(windows)]
 pub fn finish() {
@@ -956,7 +956,7 @@ pub fn finish() {}
 /// WebView2 прежнего процесса — закрытого, обновлённого или вылетевшего — уходит
 /// чуть позже него самого. Если создать окружение раньше, новые webview прицепятся
 /// к уходящему процессу браузера, а то и не создадутся вовсе («Требуемый ресурс
-/// занят»). Вызывается главным экземпляром, когда профиль уже его: живого Axiom
+/// занят»). Вызывается главным экземпляром, когда профиль уже его: живого Silqo
 /// с этими папками нет, и в обычный запуск ждать нечего.
 #[cfg(windows)]
 pub fn wait_webview(paths: &crate::storage::Paths) {
@@ -973,7 +973,7 @@ pub fn wait_webview(paths: &crate::storage::Paths) {
         }
         !busy()
     };
-    // Движок закрытого Axiom обычно уходит за секунду-две.
+    // Движок закрытого Silqo обычно уходит за секунду-две.
     if free_within(Duration::from_secs(5)) {
         return;
     }
@@ -1004,7 +1004,7 @@ fn webview_locks(root: &Path) -> Vec<PathBuf> {
 }
 
 /// Сколько новая версия должна проработать, прежде чем удалить прежний exe:
-/// если она не запускается или сразу падает, `axiom.exe.old` можно вернуть на место.
+/// если она не запускается или сразу падает, `silqo.exe.old` можно вернуть на место.
 #[cfg_attr(not(windows), allow(dead_code))]
 const KEEP_OLD: Duration = Duration::from_secs(10 * 60);
 
@@ -1030,12 +1030,20 @@ pub fn cleanup() {
             for entry in entries.flatten() {
                 let name = entry.file_name();
                 let name = name.to_string_lossy();
-                if name.starts_with("axiom-") && name.ends_with(".download") {
+                if is_partial_update(&name) {
                     let _ = std::fs::remove_file(entry.path());
                 }
             }
         }
     }
+}
+
+#[cfg(any(windows, test))]
+fn is_partial_update(name: &str) -> bool {
+    name.strip_suffix(".download")
+        .and_then(|name| name.strip_prefix("silqo-"))
+        .and_then(|part| Version::parse(part.strip_prefix("copy-").unwrap_or(part)))
+        .is_some()
 }
 
 #[cfg(test)]
@@ -1083,11 +1091,28 @@ mod tests {
     }
 
     fn published(tag: &str, prerelease: bool) -> serde_json::Value {
-        let assets: Vec<_> = [ASSET, "axiom-linux-x86_64.tar.gz", SUMS, notes::BETA_NOTES]
+        let assets: Vec<_> = [ASSET, "silqo-linux-x86_64.tar.gz", SUMS, notes::BETA_NOTES]
             .iter()
             .map(|name| serde_json::json!({"name": name, "state": "uploaded", "size": 20}))
             .collect();
         serde_json::json!({"tag_name": tag, "prerelease": prerelease, "draft": false, "assets": assets})
+    }
+
+    #[test]
+    fn update_cleanup_is_limited_to_silqo_files() {
+        assert!(is_partial_update("silqo-0.8.5-beta.6.download"));
+        assert!(is_partial_update("silqo-copy-0.8.5.download"));
+        assert!(!is_partial_update("axiom-0.8.5.download"));
+        assert!(!is_partial_update("silqo-notes.download"));
+    }
+
+    #[test]
+    fn legacy_shared_profile_build_is_never_an_update() -> Result<()> {
+        let mut old = published("preview-0.8.5-5-07cf4d8", true);
+        old["assets"][0]["name"] = "Axiom-windows-x64.exe".into();
+        old["assets"][1]["name"] = "axiom-linux-x86_64.tar.gz".into();
+        assert_eq!(select_release(&serde_json::to_string(&[old])?)?, None);
+        Ok(())
     }
 
     #[test]
@@ -1217,20 +1242,20 @@ mod tests {
     fn finds_checksum() {
         let hash = "a".repeat(64);
         let sums = format!(
-            "{}  axiom_amd64.deb\n{hash}  Axiom-windows-x64.exe\n{}  Axiom-windows-x64.zip\n",
+            "{}  silqo_amd64.deb\n{hash}  Silqo-windows-x64.exe\n{}  Silqo-windows-x64.zip\n",
             "b".repeat(64),
             "c".repeat(64)
         );
         assert_eq!(checksum_for(&sums, ASSET), Some(hash.clone()));
         assert_eq!(checksum_for(&format!("{hash} *{ASSET}"), ASSET), Some(hash));
-        assert_eq!(checksum_for("zzz  Axiom-windows-x64.exe", ASSET), None);
+        assert_eq!(checksum_for("zzz  Silqo-windows-x64.exe", ASSET), None);
         assert_eq!(checksum_for("", ASSET), None);
     }
 
     #[test]
     fn old_file_sits_next_to_exe() {
-        let exe = Path::new(r"C:\Programs\Axiom\axiom.exe");
-        assert_eq!(old_path(exe), Path::new(r"C:\Programs\Axiom\axiom.exe.old"));
+        let exe = Path::new(r"C:\Programs\Silqo\silqo.exe");
+        assert_eq!(old_path(exe), Path::new(r"C:\Programs\Silqo\silqo.exe.old"));
     }
 
     #[cfg(windows)]
@@ -1241,7 +1266,7 @@ mod tests {
 
         let dir = std::env::temp_dir().join(format!("axiom-update-lock-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
-        let exe = dir.join("axiom.exe");
+        let exe = dir.join("silqo.exe");
         let body = b"MZ not really a program".to_vec();
         let _ = fs::write(&exe, &body);
         let sum: String = Sha256::digest(&body)

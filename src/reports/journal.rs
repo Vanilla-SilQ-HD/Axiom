@@ -1,4 +1,4 @@
-//! Журнал `axiom.log` в корне профиля: всё, что Axiom пишет в stderr.
+//! Журнал `silqo.log` в корне профиля: всё, что Silqo пишет в stderr.
 //!
 //! У release-сборки на Windows консоли нет, и `eprintln!` уходил в никуда. Теперь
 //! stderr процесса — файл: на Windows через `SetStdHandle` (Rust берёт дескриптор
@@ -6,7 +6,7 @@
 //! же попадают и предупреждения дочерних процессов WebKitGTK. Запущен из терминала
 //! (Linux) — журнал идёт и на экран, а вылет по сигналу оставляет строку с его
 //! именем (см. `reports::terminal`). Debug-сборка пишет в консоль, как раньше
-//! (`AXIOM_LOG=1` включает файл и в ней).
+//! (`SILQO_LOG=1` включает файл и в ней).
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -14,18 +14,18 @@ use std::{
     path::Path,
 };
 
-pub const FILE: &str = "axiom.log";
-const OLD: &str = "axiom.log.1";
-/// Больше — при запуске журнал уходит в `axiom.log.1`, а новый начинается с нуля.
+pub const FILE: &str = "silqo.log";
+const OLD: &str = "silqo.log.1";
+/// Больше — при запуске журнал уходит в `silqo.log.1`, а новый начинается с нуля.
 const ROTATE_AT: u64 = 1024 * 1024;
 
 /// Писать ли stderr в файл.
 pub fn to_file() -> bool {
-    !cfg!(debug_assertions) || std::env::var_os("AXIOM_LOG").is_some_and(|v| v == "1")
+    !cfg!(debug_assertions) || std::env::var_os("SILQO_LOG").is_some_and(|v| v == "1")
 }
 
-/// Пока Axiom открыт, журнал может расти (поток предупреждений WebKitGTK):
-/// больше этого — откладывается в `axiom.log.1` прямо на ходу.
+/// Пока Silqo открыт, журнал может расти (поток предупреждений WebKitGTK):
+/// больше этого — откладывается в `silqo.log.1` прямо на ходу.
 const ROTATE_RUNNING_AT: u64 = 4 * ROTATE_AT;
 
 /// Направляет stderr в журнал и пишет строку о запуске.
@@ -37,7 +37,7 @@ pub fn open(root: &Path) {
         return;
     }
     eprintln!(
-        "\n=== Axiom {} · {} · {} ===",
+        "\n=== Silqo {} · {} · {} ===",
         crate::update::current_string(),
         std::env::consts::OS,
         utc_now()
@@ -48,7 +48,7 @@ pub fn open(root: &Path) {
     }
 }
 
-/// Журнал слишком вырос, пока Axiom открыт: начать новый.
+/// Журнал слишком вырос, пока Silqo открыт: начать новый.
 pub fn keep_small(root: &Path) {
     let path = root.join(FILE);
     if to_file()
@@ -59,11 +59,11 @@ pub fn keep_small(root: &Path) {
     }
 }
 
-/// Отложить большой журнал в `axiom.log.1` и направить stderr в свежий файл.
+/// Отложить большой журнал в `silqo.log.1` и направить stderr в свежий файл.
 fn reopen(root: &Path, limit: u64) -> bool {
     let path = root.join(FILE);
     if fs::metadata(&path).is_ok_and(|m| m.len() > limit) {
-        // rename заменяет прежний `axiom.log.1` и на Windows; открытый файл
+        // rename заменяет прежний `silqo.log.1` и на Windows; открытый файл
         // переименовать можно: Rust открывает файлы с FILE_SHARE_DELETE.
         let _ = fs::rename(&path, root.join(OLD));
     }
@@ -109,7 +109,7 @@ fn redirect(_file: File) -> bool {
     false
 }
 
-/// Последние `max` байт журнала (с началом из `axiom.log.1`, если журнал короче),
+/// Последние `max` байт журнала (с началом из `silqo.log.1`, если журнал короче),
 /// с целой первой строкой.
 pub fn tail(root: &Path, max: u64) -> String {
     let current = tail_of(&root.join(FILE), max);

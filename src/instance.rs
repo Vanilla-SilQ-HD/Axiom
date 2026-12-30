@@ -1,7 +1,7 @@
 //! Один экземпляр браузера.
 //!
-//! Когда Axiom — браузер по умолчанию, каждая ссылка из другой программы
-//! запускает `axiom.exe <url>`. Второй процесс передаёт адреса первому через
+//! Когда Silqo — браузер по умолчанию, каждая ссылка из другой программы
+//! запускает `silqo.exe <url>`. Второй процесс передаёт адреса первому через
 //! локальный сокет (127.0.0.1 + секретный токен из папки профиля) и сразу выходит.
 //!
 //! Подключиться к сокету может любая программа на компьютере, поэтому сервер
@@ -9,11 +9,11 @@
 //! одновременно не больше [`MAX_CLIENTS`], токен сравнивается за постоянное время.
 //! При выходе `instance.json` с портом и токеном удаляется.
 //!
-//! Открыт ли Axiom, решает не сокет, а замок `instance.lock`: его держит главный
+//! Открыт ли Silqo, решает не сокет, а замок `instance.lock`: его держит главный
 //! экземпляр, пока жив, и система снимает его сама, даже после вылета. Сокет
 //! начинает отвечать, только когда окно построено, а на медленном компьютере
 //! сразу после обновления это бывает дольше десяти секунд. Раньше второй запуск
-//! через три секунды без ответа считал Axiom закрытым и открывал второе окно
+//! через три секунды без ответа считал Silqo закрытым и открывал второе окно
 //! в том же профиле: тот записывал ложный вылет, открывал адреса дважды,
 //! а WebView2 мог и вовсе отказать («Требуемый ресурс занят»).
 
@@ -43,16 +43,16 @@ use crate::{
 
 const FILE: &str = "instance.json";
 const LOCK: &str = "instance.lock";
-const MAGIC: &str = "AXIOM1";
+const MAGIC: &str = "SILQO1";
 const MAX_URLS: usize = 50;
 /// Сколько соединений обслуживаем одновременно; остальные ждут в очереди сокета.
 const MAX_CLIENTS: usize = 8;
-/// Срок на весь запрос. Второй процесс Axiom отправляет его сразу, одним куском,
+/// Срок на весь запрос. Второй процесс Silqo отправляет его сразу, одним куском,
 /// а молчащее соединение дольше места не занимает.
 const DEADLINE: Duration = Duration::from_secs(2);
-/// Сколько новый запуск ждёт открытый Axiom, который ещё не готов принять адреса.
+/// Сколько новый запуск ждёт открытый Silqo, который ещё не готов принять адреса.
 const WAIT: Duration = Duration::from_secs(30);
-/// Как часто смотреть, появилась ли запись открытого Axiom и не закрылся ли он.
+/// Как часто смотреть, появилась ли запись открытого Silqo и не закрылся ли он.
 const POLL: Duration = Duration::from_millis(200);
 
 #[derive(Serialize, Deserialize)]
@@ -93,7 +93,7 @@ fn claim_within(paths: &Paths, urls: &[String], wait: Duration) -> Option<Claime
     let mut first = true;
     loop {
         match lock(&paths.root) {
-            // Открытого Axiom с замком нет. Запись в `instance.json` осталась от вылета
+            // Открытого Silqo с замком нет. Запись в `instance.json` осталась от вылета
             // или от версии без замка — такой, если она ещё открыта, отдаём адреса, как раньше.
             Lock::Ours(lock) => {
                 if first && forwarded(&file, urls) {
@@ -113,7 +113,7 @@ fn claim_within(paths: &Paths, urls: &[String], wait: Duration) -> Option<Claime
                     lock: None,
                 });
             }
-            // Axiom открыт. Он может ещё строить окно (сокет ответит после этого)
+            // Silqo открыт. Он может ещё строить окно (сокет ответит после этого)
             // или закрываться (тогда откажет, а замок вот-вот освободится).
             Lock::Held => {
                 if let Some(info) = read_json::<Info>(&file) {
@@ -144,7 +144,7 @@ fn forwarded(file: &Path, urls: &[String]) -> bool {
 
 enum Lock {
     Ours(File),
-    /// Замок держит другой процесс — открытый Axiom.
+    /// Замок держит другой процесс — открытый Silqo.
     Held,
     Unsupported,
 }
@@ -167,7 +167,7 @@ fn lock(root: &Path) -> Lock {
 enum Failed {
     /// Не дошли: порт закрыт, там не наш сервер или он отказал (окно закрывается).
     Refused,
-    /// Запрос ушёл, а ответа к сроку нет: Axiom ещё строит окно и прочтёт его позже.
+    /// Запрос ушёл, а ответа к сроку нет: Silqo ещё строит окно и прочтёт его позже.
     NoReply,
 }
 
@@ -399,10 +399,10 @@ mod tests {
 
     #[test]
     fn compares_secrets() {
-        assert!(same_secret(b"AXIOM1 abc", b"AXIOM1 abc"));
-        assert!(!same_secret(b"AXIOM1 abd", b"AXIOM1 abc"));
-        assert!(!same_secret(b"AXIOM1 ab", b"AXIOM1 abc"));
-        assert!(!same_secret(b"", b"AXIOM1 abc"));
+        assert!(same_secret(b"SILQO1 abc", b"SILQO1 abc"));
+        assert!(!same_secret(b"SILQO1 abd", b"SILQO1 abc"));
+        assert!(!same_secret(b"SILQO1 ab", b"SILQO1 abc"));
+        assert!(!same_secret(b"", b"SILQO1 abc"));
         assert!(same_secret(b"", b""));
     }
 
@@ -462,7 +462,7 @@ mod tests {
         // Начало строки и молчание: сервер не ждёт дольше своего срока.
         let client = TcpStream::connect(addr).ok();
         if let Some(mut client) = client {
-            let _ = client.write_all(b"AXIOM1 se");
+            let _ = client.write_all(b"SILQO1 se");
             let (got, took) = server
                 .join()
                 .ok()
@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn releases_only_own_file() {
-        let root = std::env::temp_dir().join(format!("axiom-instance-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("silqo-instance-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&root);
         let paths = Paths { root: root.clone() };
         let registration = |s: Server| Registration {
@@ -544,7 +544,7 @@ mod tests {
     impl Profile {
         fn new(name: &str) -> Self {
             let root = std::env::temp_dir().join(format!(
-                "axiom-claim-{name}-{}-{}",
+                "silqo-claim-{name}-{}-{}",
                 std::process::id(),
                 random_token()
             ));
@@ -567,6 +567,24 @@ mod tests {
     }
 
     #[test]
+    fn axiom_and_silqo_instances_can_hold_separate_profiles() -> anyhow::Result<()> {
+        let home = tempfile::tempdir()?;
+        let axiom = home.path().join("Axiom").join("data");
+        let silqo = home.path().join("Silqo").join("data");
+        std::fs::create_dir_all(&axiom)?;
+        std::fs::create_dir_all(&silqo)?;
+        std::fs::write(axiom.join(FILE), b"legacy-instance")?;
+        let original = held(&axiom);
+        assert!(original.is_some());
+        let separate = held(&silqo);
+        assert!(separate.is_some());
+        assert!(matches!(lock(&silqo), Lock::Held));
+        assert_eq!(std::fs::read(axiom.join(FILE))?, b"legacy-instance");
+        assert!(!silqo.join(FILE).exists());
+        Ok(())
+    }
+
+    #[test]
     fn lock_is_exclusive_until_dropped() {
         let profile = Profile::new("lock");
         let first = held(&profile.0.root);
@@ -576,7 +594,7 @@ mod tests {
         assert!(held(&profile.0.root).is_some(), "замок не отпустился");
     }
 
-    /// Открытый Axiom ещё строит окно: сокет есть, но принимать начнёт через 3.5 с —
+    /// Открытый Silqo ещё строит окно: сокет есть, но принимать начнёт через 3.5 с —
     /// дольше прежних трёх секунд, после которых второй запуск открывал своё окно.
     #[test]
     fn waits_for_instance_that_is_still_starting() {
@@ -612,7 +630,7 @@ mod tests {
         assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
     }
 
-    /// Открытый Axiom закрылся, пока второй запуск ждал: окно открывает второй.
+    /// Открытый Silqo закрылся, пока второй запуск ждал: окно открывает второй.
     #[test]
     fn takes_over_when_open_instance_exits() {
         let profile = Profile::new("exit");
@@ -631,7 +649,7 @@ mod tests {
         assert!(profile.0.root.join(FILE).exists());
     }
 
-    /// Открытый Axiom так и не ответил: второе окно в том же профиле не открываем.
+    /// Открытый Silqo так и не ответил: второе окно в том же профиле не открываем.
     #[test]
     fn gives_up_without_second_window() {
         let profile = Profile::new("hung");

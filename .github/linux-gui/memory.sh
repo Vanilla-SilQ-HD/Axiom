@@ -4,11 +4,11 @@
 #   tabs5  — пять сайтов во вкладках, через 50 с;
 #   wiki12 — одна вкладка проходит двенадцать статей Википедии подряд (адрес набирается
 #            в адресной строке через xdotool): так в одном процессе копится кэш.
-# memory.sh <папка для итогов>. Debug-сборка: target/debug/axiom.
+# memory.sh <папка для итогов>. Debug-сборка: target/debug/silqo.
 set -u
 OUT=$1
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-BIN=$ROOT/target/debug/axiom
+BIN=$ROOT/target/debug/silqo
 mkdir -p "$OUT"
 SUMMARY=$OUT/summary.txt
 : >"$SUMMARY"
@@ -42,9 +42,9 @@ dump() { # по процессам: pid, PSS МБ, команда
   done
 }
 start() { # start <имя> <адреса…>
-  export AXIOM_PROFILE
-  AXIOM_PROFILE=$(mktemp -d)
-  cat >"$AXIOM_PROFILE/settings.json" <<'JSON'
+  export SILQO_PROFILE
+  SILQO_PROFILE=$(mktemp -d)
+  cat >"$SILQO_PROFILE/settings.json" <<'JSON'
 {"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"live_tabs":10,"sleep_minutes":60}
 JSON
   local name=$1

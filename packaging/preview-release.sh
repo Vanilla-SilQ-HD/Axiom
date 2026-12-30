@@ -18,16 +18,26 @@ if grep -Fxq "refs/tags/$tag" <<< "$existing"; then
 fi
 
 cd dist
-files=(Axiom-windows-x64.exe Axiom-windows-x64.zip axiom-linux-x86_64.tar.gz axiom_amd64.deb axiom-x86_64.pkg.tar.zst)
+files=(Silqo-windows-x64.exe Silqo-windows-x64.zip silqo-linux-x86_64.tar.gz silqo_amd64.deb silqo-x86_64.pkg.tar.zst)
 for file in "${files[@]}"; do
   [[ -s $file && ! -L $file ]] || { echo "::error::Нет файла $file"; exit 1; }
 done
-unzip -tq Axiom-windows-x64.zip
-unzip -p Axiom-windows-x64.zip axiom.exe | cmp - Axiom-windows-x64.exe
-[[ $(dpkg-deb -f axiom_amd64.deb Package) == axiom-browser ]]
-[[ $(dpkg-deb -f axiom_amd64.deb Architecture) == amd64 ]]
-tar -tzf axiom-linux-x86_64.tar.gz axiom/axiom-browser
-tar --zstd -tf axiom-x86_64.pkg.tar.zst usr/bin/axiom-browser
+unzip -tq Silqo-windows-x64.zip
+unzip -p Silqo-windows-x64.zip silqo.exe | cmp - Silqo-windows-x64.exe
+[[ $(dpkg-deb -f silqo_amd64.deb Package) == silqo-browser ]]
+[[ $(dpkg-deb -f silqo_amd64.deb Architecture) == amd64 ]]
+tar -tzf silqo-linux-x86_64.tar.gz silqo/silqo-browser silqo/silqo-browser.desktop
+tar --zstd -tf silqo-x86_64.pkg.tar.zst usr/bin/silqo-browser usr/share/applications/silqo-browser.desktop
+for field in Breaks Replaces Conflicts; do
+  [[ -z $(dpkg-deb -f silqo_amd64.deb "$field") ]]
+done
+dpkg-deb --fsys-tarfile silqo_amd64.deb | tar -tf - > ../deb-files.txt
+grep -Eq '^(\./)?usr/bin/silqo-browser$' ../deb-files.txt
+grep -Eq '^(\./)?usr/share/applications/silqo-browser.desktop$' ../deb-files.txt
+if grep -Eq '/axiom-browser([./]|$)' ../deb-files.txt; then
+  echo '::error::Пакет Silqo затрагивает установку Axiom'
+  exit 1
+fi
 cp ../LICENSE LICENSE.txt
 # Формат src/update/notes.rs. У каждого Preview неизменяемый файл своего тега.
 subject=$(git log -1 --format=%s "$GITHUB_SHA")
@@ -45,18 +55,18 @@ cat > ../notes.md <<EOF
 
 | Система / Platform | Скачать / Download |
 | --- | --- |
-| Windows 10/11 · WebView2 | [EXE]($url/Axiom-windows-x64.exe) · [ZIP]($url/Axiom-windows-x64.zip) |
-| Ubuntu 22.04+, Debian 12+, Kali | [DEB]($url/axiom_amd64.deb) |
-| Arch Linux | [pkg.tar.zst]($url/axiom-x86_64.pkg.tar.zst) |
-| Linux x86_64 · WebKitGTK 4.1 | [tar.gz]($url/axiom-linux-x86_64.tar.gz) |
+| Windows 10/11 · WebView2 | [EXE]($url/Silqo-windows-x64.exe) · [ZIP]($url/Silqo-windows-x64.zip) |
+| Ubuntu 22.04+, Debian 12+, Kali | [DEB]($url/silqo_amd64.deb) |
+| Arch Linux | [pkg.tar.zst]($url/silqo-x86_64.pkg.tar.zst) |
+| Linux x86_64 · WebKitGTK 4.1 | [tar.gz]($url/silqo-linux-x86_64.tar.gz) |
 
 $signature
 
 Переключение языка — **Настройки → Внешний вид → Язык интерфейса → English**.
 
-Silqo использует профиль [Axiom](https://github.com/mylifeitsbest/axiom) и может заменить установленную версию, в Windows — уже при запуске. Браузер проверяет обновления в [Releases форка]($repo/releases). В Windows установка начинается по кнопке, в Linux откроется страница выпуска с пакетами.
+**Отдельная установка.** Silqo можно установить рядом с [Axiom](https://github.com/mylifeitsbest/axiom). Новый профиль создаётся при первом запуске. Данные Axiom и Preview 5 остаются в прежней папке. Для перехода с прежней версии скачайте один из файлов выше. На Windows откройте EXE и выберите **Настройки → Система → Установить**. На Linux команда запуска — **silqo-browser**. Обновления доступны в [Releases форка]($repo/releases).
 
-Silqo shares the Axiom profile and can replace an existing installation, including on launch in Windows. Updates come from [this fork]($repo/releases). Windows can install a selected update. Linux opens the release page for package downloads.
+**Separate installation.** Silqo can run alongside Axiom. It starts with a new profile and leaves existing Axiom and Preview 5 data in place. To switch from an earlier version, download one of the files above. On Windows, run the EXE and select **Settings → System → Install**. On Linux, run **silqo-browser**. Updates come from [this fork]($repo/releases).
 
 [SHA-256]($url/SHA256SUMS.txt) · [Исходники / Source]($repo/tree/$GITHUB_SHA) · [Сборка / Build]($repo/actions/runs/$GITHUB_RUN_ID) · [MIT]($url/LICENSE.txt) · [EasyList & RuAdList]($repo/tree/$GITHUB_SHA/assets/adblock) · [adblock (MPL-2.0)](https://github.com/brave/adblock-rust)
 EOF

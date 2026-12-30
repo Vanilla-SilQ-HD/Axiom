@@ -563,7 +563,7 @@ function createPanels(ax) {
       if (section === 'extensions') syncExtensions();
       syncHistoryNote();
       $('#instRow').hidden = !sys.can_install;
-      $('#instNote').textContent = sys.installed ? uiText('Установлен в профиль пользователя, есть в меню «Пуск»') : uiText('Сейчас запущена переносная копия. Установка скопирует Silqo в профиль и добавит в «Пуск».');
+      $('#instNote').textContent = sys.installed ? uiText('Silqo установлен отдельно от Axiom. Ярлык доступен в меню «Пуск».') : uiText('Сейчас запущена переносная копия. Установка добавит Silqo в меню «Пуск». Профиль Axiom останется без изменений.');
       $('#instBtn').textContent = sys.installed ? uiText('Обновить регистрацию') : uiText('Установить');
       $('#defNote').textContent = sys.default_browser ? uiText('Silqo — браузер по умолчанию') : uiText('Сейчас по умолчанию другой браузер');
       $('#defBtn').textContent = win ? uiText('Открыть параметры') : uiText('Сделать основным');

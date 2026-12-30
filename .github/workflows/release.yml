@@ -54,9 +54,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force unsigned | Out-Null
-          Copy-Item target/release/axiom.exe unsigned/Axiom-windows-x64.exe
+          Copy-Item target/release/silqo.exe unsigned/Silqo-windows-x64.exe
           # SignPath сверяет версию в exe с этой (packaging/signpath/artifact-configuration.xml).
-          $v = (Get-Item unsigned/Axiom-windows-x64.exe).VersionInfo.ProductVersion
+          $v = (Get-Item unsigned/Silqo-windows-x64.exe).VersionInfo.ProductVersion
           Write-Host "Версия в exe: $v"
           "version=$v" >> $env:GITHUB_OUTPUT
       - name: Выгрузка для SignPath
@@ -65,7 +65,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-unsigned
-          path: unsigned/Axiom-windows-x64.exe
+          path: unsigned/Silqo-windows-x64.exe
           retention-days: 1
       - name: Подпись SignPath
         if: env.SIGNPATH == 'true'
@@ -73,7 +73,7 @@ jobs:
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'axiom' }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'silqo' }}
           signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
           parameters: |
@@ -87,18 +87,22 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist, zip | Out-Null
           if ($env:SIGNPATH -eq 'true') {
-            $sig = Get-AuthenticodeSignature signed/Axiom-windows-x64.exe
+            $sig = Get-AuthenticodeSignature signed/Silqo-windows-x64.exe
             Write-Host "Подпись: $($sig.Status), $($sig.SignerCertificate.Subject)"
             if ($sig.Status -ne 'Valid') { throw "подпись недействительна: $($sig.StatusMessage)" }
             if ($sig.SignerCertificate.Subject -notmatch 'SignPath Foundation') { throw "подписал не SignPath Foundation" }
             if (-not $sig.TimeStamperCertificate) { throw "у подписи нет отметки времени" }
-            Copy-Item signed/Axiom-windows-x64.exe dist/Axiom-windows-x64.exe
+            Copy-Item signed/Silqo-windows-x64.exe dist/Silqo-windows-x64.exe
           } else {
             Write-Host "::notice::SignPath не настроен — exe без подписи"
-            Copy-Item target/release/axiom.exe dist/Axiom-windows-x64.exe
+            Copy-Item target/release/silqo.exe dist/Silqo-windows-x64.exe
           }
-          Copy-Item dist/Axiom-windows-x64.exe zip/axiom.exe
-          Compress-Archive -Path zip/axiom.exe, README.md, LICENSE, PRIVACY.md -DestinationPath dist/Axiom-windows-x64.zip
+          $info = (Get-Item dist/Silqo-windows-x64.exe).VersionInfo
+          if ($info.ProductName -ne 'Silqo' -or $info.OriginalFilename -ne 'silqo.exe' -or $info.FilePrivatePart -ne [int]$env:GITHUB_RUN_NUMBER) {
+            throw 'Проверьте имя и номер сборки Silqo в ресурсах Windows'
+          }
+          Copy-Item dist/Silqo-windows-x64.exe zip/silqo.exe
+          Compress-Archive -Path zip/silqo.exe, README.md, LICENSE, PRIVACY.md -DestinationPath dist/Silqo-windows-x64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
@@ -124,15 +128,17 @@ jobs:
         run: |
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
           cargo deb --no-build --deb-version "$VER+silqo.$GITHUB_RUN_NUMBER"
-          mkdir -p dist stage/axiom
-          cp target/debian/axiom-browser_*_amd64.deb dist/axiom_amd64.deb
-          install -Dm755 target/release/axiom stage/axiom/axiom-browser
-          install -Dm644 packaging/linux/axiom-browser.desktop stage/axiom/axiom-browser.desktop
-          install -Dm644 assets/logo.svg stage/axiom/icons/axiom-browser.svg
-          cp assets/linux/*.png stage/axiom/icons/
-          cp README.md LICENSE stage/axiom/
-          tar -C stage -czf dist/axiom-linux-x86_64.tar.gz axiom
-          dpkg-deb --info dist/axiom_amd64.deb
+          mkdir -p dist stage/silqo
+          cp target/debian/silqo-browser_*_amd64.deb dist/silqo_amd64.deb
+          install -Dm755 target/release/silqo stage/silqo/silqo-browser
+          install -Dm644 packaging/linux/axiom-browser.desktop stage/silqo/silqo-browser.desktop
+          install -Dm644 assets/logo.svg stage/silqo/icons/silqo-browser.svg
+          for size in 16 24 32 48 64 128 256 512; do
+            cp "assets/linux/axiom-$size.png" "stage/silqo/icons/silqo-$size.png"
+          done
+          cp README.md LICENSE PRIVACY.md stage/silqo/
+          tar -C stage -czf dist/silqo-linux-x86_64.tar.gz silqo
+          dpkg-deb --info dist/silqo_amd64.deb
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: debian
@@ -150,21 +156,21 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
           sed -i "s/^pkgver=.*/pkgver=$VER/;s/^pkgrel=.*/pkgrel=1.$GITHUB_RUN_NUMBER/" packaging/arch/PKGBUILD
-          git archive --format=tar.gz --prefix="axiom-$VER/" -o "packaging/arch/axiom-browser-$VER.tar.gz" HEAD
+          git archive --format=tar.gz --prefix="silqo-$VER/" -o "packaging/arch/silqo-browser-$VER.tar.gz" HEAD
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
           sudo -u builder -H env AXIOM_BETA_BUILD="$AXIOM_BETA_BUILD" SILQO_PREVIEW_SHA="$SILQO_PREVIEW_SHA" \
             bash -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm -f"
           mkdir -p dist
-          cp packaging/arch/axiom-browser-"$VER"-*-x86_64.pkg.tar.zst dist/axiom-x86_64.pkg.tar.zst
-          pacman -Qip dist/axiom-x86_64.pkg.tar.zst
+          cp packaging/arch/silqo-browser-"$VER"-*-x86_64.pkg.tar.zst dist/silqo-x86_64.pkg.tar.zst
+          pacman -Qip dist/silqo-x86_64.pkg.tar.zst
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: arch
           path: dist/*
 
   aur:
-    # PKGBUILD для AUR (axiom-browser-bin) качает архив из релиза, а релиза ещё нет.
+    # PKGBUILD для AUR (silqo-browser-bin) качает архив из релиза, а релиза ещё нет.
     # Поэтому подставляем архив, собранный выше в задаче debian, — его же и опубликуют.
     # Артефактов не выгружает: publish собирает в релиз все артефакты подряд.
     needs: debian
@@ -191,21 +197,21 @@ jobs:
           as_builder "makepkg --printsrcinfo" | diff -u "$AUR/.SRCINFO" -
           echo "::endgroup::"
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          SUM=$(sha256sum dist/axiom-linux-x86_64.tar.gz | cut -d' ' -f1)
+          SUM=$(sha256sum dist/silqo-linux-x86_64.tar.gz | cut -d' ' -f1)
           sudo -u builder sh packaging/aur/bump.sh "$VER" "$SUM"
           as_builder "makepkg --printsrcinfo" | diff -u "$AUR/.SRCINFO" -
           # Архив под именем из source=(): makepkg найдёт его рядом с PKGBUILD и не станет качать.
-          sudo -u builder cp dist/axiom-linux-x86_64.tar.gz "$AUR/axiom-browser-bin-$VER.tar.gz"
+          sudo -u builder cp dist/silqo-linux-x86_64.tar.gz "$AUR/silqo-browser-bin-$VER.tar.gz"
           as_builder "makepkg -si --noconfirm"
-          test -x /usr/bin/axiom-browser
-          test -f /usr/share/applications/axiom-browser.desktop
-          test -f /usr/share/icons/hicolor/scalable/apps/axiom-browser.svg
-          test -f /usr/share/icons/hicolor/256x256/apps/axiom-browser.png
-          if ldd /usr/bin/axiom-browser | grep "not found"; then exit 1; fi
-          pacman -Qi axiom-browser-bin
+          test -x /usr/bin/silqo-browser
+          grep -Fxq 'Exec=silqo-browser %U' /usr/share/applications/silqo-browser.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/silqo-browser.svg
+          test -f /usr/share/icons/hicolor/256x256/apps/silqo-browser.png
+          if ldd /usr/bin/silqo-browser | grep "not found"; then exit 1; fi
+          pacman -Qi silqo-browser-bin
           # namcap — для сведения, его замечания сборку не валят.
-          namcap "$AUR/PKGBUILD" "$AUR"/axiom-browser-bin-"$VER"-*.pkg.tar.zst || true
-          echo "Проверена установка axiom-browser-bin $VER из собранного архива $SUM" >> "$GITHUB_STEP_SUMMARY"
+          namcap "$AUR/PKGBUILD" "$AUR"/silqo-browser-bin-"$VER"-*.pkg.tar.zst || true
+          echo "Проверена установка silqo-browser-bin $VER из собранного архива $SUM" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     needs: [windows, debian, arch, aur, deps]

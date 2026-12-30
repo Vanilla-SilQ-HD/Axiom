@@ -131,45 +131,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "axiom"
-version = "0.8.5"
-dependencies = [
- "adblock",
- "aes",
- "aes-gcm",
- "anyhow",
- "argon2",
- "base64",
- "csv",
- "directories",
- "getrandom 0.4.4",
- "gtk",
- "javascriptcore-rs",
- "libc",
- "miniz_oxide",
- "prost",
- "ring",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "spki",
- "tao",
- "tempfile",
- "thiserror 2.0.21",
- "url",
- "webkit2gtk",
- "webview2-com",
- "windows",
- "windows-core",
- "windows-registry",
- "winresource",
- "wry",
- "zeroize",
- "zip",
-]
-
-[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2315,6 +2276,45 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "silqo"
+version = "0.8.5"
+dependencies = [
+ "adblock",
+ "aes",
+ "aes-gcm",
+ "anyhow",
+ "argon2",
+ "base64",
+ "csv",
+ "directories",
+ "getrandom 0.4.4",
+ "gtk",
+ "javascriptcore-rs",
+ "libc",
+ "miniz_oxide",
+ "prost",
+ "ring",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "spki",
+ "tao",
+ "tempfile",
+ "thiserror 2.0.21",
+ "url",
+ "webkit2gtk",
+ "webview2-com",
+ "windows",
+ "windows-core",
+ "windows-registry",
+ "winresource",
+ "wry",
+ "zeroize",
+ "zip",
+]
 
 [[package]]
 name = "siphasher"

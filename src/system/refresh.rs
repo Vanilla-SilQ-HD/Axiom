@@ -1,7 +1,7 @@
 //! Установленная копия не отстаёт от более новой сборки (Windows).
 //!
 //! Ссылки из других программ Windows открывает установленной копией
-//! (`%LOCALAPPDATA%\Programs\Axiom\axiom.exe`), а обновление на месте меняет
+//! (`%LOCALAPPDATA%\Programs\Silqo\silqo.exe`), а обновление на месте меняет
 //! только запущенный exe. Если пользователь работает в другой копии (собранной
 //! из исходников, скачанной заново), установленная тихо устаревает, и когда
 //! браузер закрыт, ссылку открывает старая версия. Поэтому более новая сборка
@@ -35,7 +35,7 @@ fn refresh() -> Result<Option<Version>> {
     let Some(target) = target() else {
         return Ok(None);
     };
-    let current = std::env::current_exe().context("не найден путь к axiom.exe")?;
+    let current = std::env::current_exe().context("не найден путь к silqo.exe")?;
     if !target.exe.is_file() {
         return Ok(None);
     }
@@ -65,13 +65,13 @@ struct Target {
 }
 
 /// Отладочная сборка настоящую установку не трогает: только тестовую папку
-/// из `AXIOM_INSTALL_DIR`, и без реестра.
+/// из `SILQO_INSTALL_DIR`, и без реестра.
 fn target() -> Option<Target> {
     #[cfg(debug_assertions)]
-    let target = std::env::var_os("AXIOM_INSTALL_DIR")
+    let target = std::env::var_os("SILQO_INSTALL_DIR")
         .filter(|dir| !dir.is_empty())
         .map(|dir| Target {
-            exe: PathBuf::from(dir).join("axiom.exe"),
+            exe: PathBuf::from(dir).join("silqo.exe"),
             register: false,
         });
     #[cfg(not(debug_assertions))]
@@ -90,7 +90,7 @@ fn replace(from: &Path, to: &Path) -> Result<()> {
     let dir = to
         .parent()
         .ok_or_else(|| anyhow!("не найдена папка установки"))?;
-    let part = dir.join(format!("axiom-copy-{}.download", Version::current()));
+    let part = dir.join(format!("silqo-copy-{}.download", Version::current()));
     fs::copy(from, &part).with_context(|| format!("не удалось скопировать в {}", dir.display()))?;
     // Копия из «Загрузок» несёт метку «из интернета» (fs::copy переносит потоки NTFS):
     // с ней установленная копия на каждом запуске спрашивала «Не удаётся проверить
@@ -187,7 +187,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("axiom-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("silqo-{name}-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         dir
     }
@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn replaces_file_atomically() {
         let dir = temp_dir("refresh-replace");
-        let (from, to) = (dir.join("new.exe"), dir.join("axiom.exe"));
+        let (from, to) = (dir.join("new.exe"), dir.join("silqo.exe"));
         let _ = fs::write(&from, b"new");
         let _ = fs::write(&to, b"old");
         let result = replace(&from, &to);
@@ -228,6 +228,6 @@ mod tests {
         assert!(result.is_ok());
         assert_eq!(installed, b"new");
         // Ни временной копии, ни `.old`.
-        assert_eq!(left, ["axiom.exe", "new.exe"]);
+        assert_eq!(left, ["new.exe", "silqo.exe"]);
     }
 }

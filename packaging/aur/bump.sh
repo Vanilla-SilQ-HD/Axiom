@@ -1,6 +1,6 @@
 #!/bin/sh
-# Новая версия пакета axiom-browser-bin для AUR: подставляет версию и SHA-256
-# архива axiom-linux-x86_64.tar.gz в PKGBUILD и .SRCINFO, pkgrel снова 1.
+# Новая версия пакета silqo-browser-bin для AUR: подставляет версию и SHA-256
+# архива silqo-linux-x86_64.tar.gz в PKGBUILD и .SRCINFO, pkgrel снова 1.
 #   sh packaging/aur/bump.sh 0.5.0            # сумма из SHA256SUMS.txt релиза v0.5.0
 #   sh packaging/aur/bump.sh 0.5.0 <sha256>   # сумма уже известна (так делает CI)
 # Работает и в Git Bash на Windows: makepkg не нужен. CI сверяет .SRCINFO
@@ -17,7 +17,7 @@ if [ $# -eq 2 ]; then
   sum=$2
 else
   sums_url="https://github.com/Vanilla-SilQ-HD/Axiom/releases/download/v$ver/SHA256SUMS.txt"
-  sum=$(curl -fsSL "$sums_url" | awk '$2 == "axiom-linux-x86_64.tar.gz" { print $1 }')
+  sum=$(curl -fsSL "$sums_url" | awk '$2 == "silqo-linux-x86_64.tar.gz" { print $1 }')
   [ -n "$sum" ] || die "нет суммы архива в $sums_url (релиз уже опубликован?)"
 fi
 printf '%s\n' "$sum" | grep -Eqx '[0-9a-f]{64}' || die "нет SHA-256 архива (получено: '$sum')"
@@ -48,4 +48,4 @@ edit "$dir/.SRCINFO" \
   -e "s/^\([[:space:]]\)pkgrel = .*/\1pkgrel = 1/" \
   -e "s/^\([[:space:]]\)sha256sums = .*/\1sha256sums = $sum/"
 
-printf 'axiom-browser-bin: %s -> %s-1, sha256 %s\n' "$old" "$ver" "$sum"
+printf 'silqo-browser-bin: %s -> %s-1, sha256 %s\n' "$old" "$ver" "$sum"

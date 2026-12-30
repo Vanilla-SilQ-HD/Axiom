@@ -64,7 +64,7 @@ impl PasswordStore {
                 bail!("Не найден системный ключ паролей. Старые записи не изменены");
             }
             let secret = Zeroizing::new(hex(&Zeroizing::new(random::<32>())[..]));
-            let reference = platform::store(&secret, "axiom-browser")?;
+            let reference = platform::store(&secret, "silqo-browser")?;
             write_json(&path, &reference).context("Не удалось сохранить системный ключ")?;
             return Ok(secret);
         }
@@ -75,7 +75,7 @@ impl PasswordStore {
         }
         let reference: String =
             serde_json::from_slice(&bytes).context("Повреждён файл системного ключа")?;
-        let secret = platform::lookup(&reference, "axiom-browser")?;
+        let secret = platform::lookup(&reference, "silqo-browser")?;
         if secret.len() != 64 || !secret.bytes().all(|c| c.is_ascii_hexdigit()) {
             bail!("Некорректный системный ключ. Записи не изменены");
         }
@@ -217,7 +217,7 @@ mod platform {
             let label = if app == super::AssistantKey::APP {
                 "--label=Silqo Assistant"
             } else {
-                "--label=Axiom Browser"
+                "--label=Silqo Browser"
             };
             cmd.args(["store", label]).stdin(Stdio::piped());
         } else {

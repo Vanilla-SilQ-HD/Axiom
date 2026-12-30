@@ -725,7 +725,7 @@ pub fn install(root: &Path, step: &dyn Fn(Step), cancel: &AtomicBool) -> Result<
     let dir = dir(root);
     crate::storage::private_dir(&dir).map_err(|e| format!("не удалось создать папку WARP: {e}"))?;
     eprintln!(
-        "warp: установка · Axiom {} · {} {} · usque {VERSION} · ciadpi {CIADPI_VERSION}{}",
+        "warp: установка · Silqo {} · {} {} · usque {VERSION} · ciadpi {CIADPI_VERSION}{}",
         crate::update::current_string(),
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -1645,7 +1645,7 @@ struct Journal {
     lines: Vec<String>,
     /// Где в `lines` началось последнее включение или установка WARP.
     start: Option<usize>,
-    /// Когда начался запуск Axiom с последней строкой WARP (секунды Unix).
+    /// Когда начался запуск Silqo с последней строкой WARP (секунды Unix).
     run: Option<u64>,
     /// Последняя строка WARP — в текущем запуске Axiom.
     current: bool,
@@ -1663,7 +1663,7 @@ impl Journal {
         let mut failures: Vec<(String, usize)> = Vec::new();
         for line in journal.lines().map(str::trim_end) {
             if let Some(h) = line
-                .strip_prefix("=== Axiom ")
+                .strip_prefix("=== Silqo ")
                 .and_then(|l| l.strip_suffix(" ==="))
             {
                 out.flush(&mut failures);
@@ -1684,7 +1684,7 @@ impl Journal {
             let mark = out.lines.len();
             if let Some(h) = head.take() {
                 out.flush(&mut failures);
-                out.lines.push(format!("— запуск Axiom {h} —"));
+                out.lines.push(format!("— запуск Silqo {h} —"));
             }
             out.current = true;
             out.run = run;
@@ -1838,7 +1838,7 @@ fn summary(root: &Path, ipv6: bool, state: &str) -> String {
         |(way, name)| format!("{} {name}", way.key()),
     );
     format!(
-        "Журнал WARP · Axiom {} · {} {}\n\
+        "Журнал WARP · Silqo {} · {} {}\n\
          состояние: {state} · IPv6 через WARP: {} · AXIOM_DPI: {}\n\
          usque {VERSION}: {} · config.json: {} · ciadpi {CIADPI_VERSION}: {} · стратегия: {} · путь: {path}\n\n",
         crate::update::current_string(),
@@ -1977,7 +1977,7 @@ impl Sidecar {
             }
         };
         eprintln!(
-            "warp: включаю · Axiom {} · {} {} · usque {VERSION} · IPv6 {} · обход DPI: {}",
+            "warp: включаю · Silqo {} · {} {} · usque {VERSION} · IPv6 {} · обход DPI: {}",
             crate::update::current_string(),
             std::env::consts::OS,
             std::env::consts::ARCH,
@@ -3030,11 +3030,11 @@ b",
 
     /// Журнал тестера с 0.7.5 (сокращён): WARP через ciadpi, рукопожатие ушло, ответа нет.
     const JOURNAL: &str = "\
-=== Axiom 0.7.5 · windows · 2026-12-10 18:21:33 UTC ===
+=== Silqo 0.7.5 · windows · 2026-12-10 18:21:33 UTC ===
 система: Windows 10 (сборка 19045, 22H2) · WebView2 158.0.4370.61
 блокировка рекламы: списки готовы за 590 мс
 warp: DPI-релей 127.0.0.1:58024 (HTTP/2)
-warp: включаю · Axiom 0.7.5 · windows x86_64 · usque 4.2.1 · IPv6 выкл · обход DPI: ciadpi 0.17.3, стратегия disorder-fake
+warp: включаю · Silqo 0.7.5 · windows x86_64 · usque 4.2.1 · IPv6 выкл · обход DPI: ciadpi 0.17.3, стратегия disorder-fake
 warp: запускаю usque: HTTP/2 через ciadpi (disorder-fake), IPv6 выкл
 warp: Hint: l4-socks is faster for TCP-only SOCKS use cases.
 warp: HTTP/2 mode enabled. See github.com
@@ -3046,7 +3046,7 @@ warp: SOCKS TCP handle from 127.0.0.1:62328 failed: dial: lookup b.example on 9.
 warp: SOCKS TCP handle from 127.0.0.1:62329 failed: connect tcp 1.2.3.4:443: operation timed out
 dpi: cloudflareaccess.com (ciadpi) закрыто через 17.9 с: ↑1.5 КБ ↓0 Б
 warp: выключен
-=== Axiom 0.7.5 · windows · 2026-12-10 19:00:00 UTC ===
+=== Silqo 0.7.5 · windows · 2026-12-10 19:00:00 UTC ===
 система: Windows 10 (сборка 19045, 22H2) · WebView2 158.0.4370.61
 ссылка без клика: tg:
 ";
@@ -3057,9 +3057,9 @@ warp: выключен
         let text = journal.lines.join("\n");
         assert_eq!(
             journal.lines.first().map(String::as_str),
-            Some("— запуск Axiom 0.7.5 · windows · 2026-12-10 18:21:33 UTC —")
+            Some("— запуск Silqo 0.7.5 · windows · 2026-12-10 18:21:33 UTC —")
         );
-        assert!(text.contains("warp: включаю · Axiom 0.7.5"));
+        assert!(text.contains("warp: включаю · Silqo 0.7.5"));
         assert!(text.contains("dpi: cloudflareaccess.com (ciadpi) закрыто через 17.9 с"));
         for gone in [
             "Hint:",
@@ -3070,7 +3070,7 @@ warp: выключен
             "1.2.3.4",
             "блокировка рекламы",
             "система:",
-            "=== Axiom",
+            "=== Silqo",
             "ссылка",
         ] {
             assert!(!text.contains(gone), "{gone}: {text}");
@@ -3091,11 +3091,11 @@ warp: выключен
         assert!(journal.recent(at + 3600));
         assert!(!journal.recent(at + REPORT_RECENT + 1));
         // WARP в последнем запуске — всегда «недавно».
-        let now = Journal::read(&format!("{JOURNAL}warp: включаю · Axiom 0.7.5\n"));
+        let now = Journal::read(&format!("{JOURNAL}warp: включаю · Silqo 0.7.5\n"));
         assert!(now.current);
         assert!(now.recent(at + 30 * 24 * 3600));
         assert!(
-            Journal::read("=== Axiom 0.7.5 · windows · 2026-12-10 19:00:00 UTC ===\n")
+            Journal::read("=== Silqo 0.7.5 · windows · 2026-12-10 19:00:00 UTC ===\n")
                 .lines
                 .is_empty()
         );
@@ -3118,11 +3118,11 @@ warp: выключен
 
     #[test]
     fn long_journal_keeps_start_of_last_run_and_its_end() {
-        let mut raw = String::from("=== Axiom 0.7.6 · windows · 2026-12-11 08:00:00 UTC ===\n");
+        let mut raw = String::from("=== Silqo 0.7.6 · windows · 2026-12-11 08:00:00 UTC ===\n");
         for i in 0..300 {
             raw.push_str(&format!("warp: старое включение, строка {i}\n"));
         }
-        raw.push_str("warp: включаю · Axiom 0.7.6 · windows x86_64\n");
+        raw.push_str("warp: включаю · Silqo 0.7.6 · windows x86_64\n");
         raw.push_str("warp: имя www.google.com: ответ за 0.12 с\n");
         for i in 0..2000 {
             raw.push_str(&format!(

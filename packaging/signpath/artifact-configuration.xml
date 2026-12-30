@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Конфигурация артефакта для SignPath: вставить в проект axiom → Artifact configurations.
-  release.yml выгружает Axiom-windows-x64.exe через upload-artifact, а тот кладёт файл в ZIP,
+  Конфигурация артефакта для SignPath: вставить в проект silqo → Artifact configurations.
+  release.yml выгружает Silqo-windows-x64.exe через upload-artifact, а тот кладёт файл в ZIP,
   поэтому корень — zip-file. Версию (ProductVersion из exe) передаёт release.yml параметром
   version; название, компания и копирайт — из build.rs.
 -->
@@ -10,7 +10,7 @@
     <parameter name="version" required="true" />
   </parameters>
   <zip-file>
-    <pe-file path="Axiom-windows-x64.exe" product-name="Silqo" product-version="${version}" company-name="Silqo" copyright="Axiom contributors">
+    <pe-file path="Silqo-windows-x64.exe" product-name="Silqo" product-version="${version}" company-name="Silqo" copyright="Axiom contributors">
       <authenticode-sign />
     </pe-file>
   </zip-file>

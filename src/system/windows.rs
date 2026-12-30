@@ -13,24 +13,24 @@ use super::{install_path, same_file};
 
 use crate::ui::DISPLAY_NAME;
 
-// Идентификатор регистрации остаётся прежним для существующих ассоциаций.
-const APP_ID: &str = "Axiom";
-const URL_PROGID: &str = "AxiomURL";
-const HTML_PROGID: &str = "AxiomHTML";
-const PDF_PROGID: &str = "AxiomPDF";
+// Своя регистрация. Ранее установленные Axiom и Preview 5 остаются независимыми.
+const APP_ID: &str = "Silqo";
+const URL_PROGID: &str = "SilqoURL";
+const HTML_PROGID: &str = "SilqoHTML";
+const PDF_PROGID: &str = "SilqoPDF";
 const PDF_OPEN_WITH: &str = r"Software\Classes\.pdf\OpenWithProgids";
-const CLIENT_KEY: &str = r"Software\Clients\StartMenuInternet\Axiom";
+const CLIENT_KEY: &str = r"Software\Clients\StartMenuInternet\Silqo";
 
-/// Копирует себя в `%LOCALAPPDATA%\Programs\Axiom`, создаёт ярлык и регистрирует браузер.
+/// Копирует себя в `%LOCALAPPDATA%\Programs\Silqo`, создаёт ярлык и регистрирует браузер.
 pub fn install() -> Result<PathBuf> {
-    let current = std::env::current_exe().context("не найден путь к axiom.exe")?;
+    let current = std::env::current_exe().context("не найден путь к silqo.exe")?;
     let target = install_path().ok_or_else(|| anyhow!("не найдена папка LOCALAPPDATA"))?;
     if !same_file(&current, &target) {
         if let Some(dir) = target.parent() {
             fs::create_dir_all(dir).context("не удалось создать папку установки")?;
         }
         fs::copy(&current, &target).context(
-            "не удалось скопировать axiom.exe — закройте установленную копию и повторите",
+            "не удалось скопировать silqo.exe — закройте установленную копию и повторите",
         )?;
     }
     // fs::copy (CopyFileExW) переносит и потоки NTFS, с ними — метку «скачано из
@@ -43,7 +43,7 @@ pub fn install() -> Result<PathBuf> {
 }
 
 /// Снимает с файла метку «скачано из интернета» (поток `Zone.Identifier`, Mark of the
-/// Web). Метки нет — ничего не делает. Только для файлов, которые Axiom сам положил
+/// Web). Метки нет — ничего не делает. Только для файлов, которые Silqo сам положил
 /// в свою папку: установленной копии и её обновления.
 pub fn strip_web_mark(path: &Path) {
     let mut stream = path.as_os_str().to_owned();
@@ -106,7 +106,7 @@ fn register_pdf(user: &Key, exe: &Path, files: &Key) -> Result<()> {
     Ok(())
 }
 
-/// После обновления на месте дополняем регистрацию уже установленного Axiom.
+/// После обновления на месте дополняем регистрацию уже установленного Silqo.
 pub(super) fn upgrade_file_types(exe: &Path) -> Result<()> {
     if is_registered(exe) && add_missing_pdf(CURRENT_USER, exe)? {
         associations_changed();
@@ -164,7 +164,7 @@ fn start_menu_link() -> Option<PathBuf> {
     Some(
         base.data_dir()
             .join(r"Microsoft\Windows\Start Menu\Programs")
-            .join("Axiom.lnk"),
+            .join("Silqo.lnk"),
     )
 }
 
@@ -218,7 +218,7 @@ fn write_link(exe: &Path, link: &Path) -> Result<()> {
     result.map_err(|err| anyhow!("не удалось создать ярлык в меню «Пуск»: {err}"))
 }
 
-/// Убирает регистрацию и ярлык (`axiom.exe --uninstall`). Профиль не трогает.
+/// Убирает регистрацию и ярлык (`silqo.exe --uninstall`). Профиль не трогает.
 pub fn uninstall() -> Result<()> {
     unregister(CURRENT_USER);
     associations_changed();
@@ -307,22 +307,81 @@ mod tests {
     }
 
     #[test]
-    fn display_name_does_not_change_the_registered_app_id() -> Result<()> {
+    fn install_and_shortcut_paths_belong_to_silqo() -> Result<()> {
+        let target = install_path().context("missing local app data path")?;
+        assert!(target.ends_with(r"Programs\Silqo\silqo.exe"));
+        let shortcut = start_menu_link().context("missing start menu path")?;
+        assert!(shortcut.ends_with(r"Programs\Silqo.lnk"));
+        Ok(())
+    }
+
+    #[test]
+    fn registers_silqo_with_its_own_app_id() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let user = test_registry(dir.path())?;
-        register(&user, Path::new(r"C:\Programs\Axiom\axiom.exe"))?;
+        register(&user, Path::new(r"C:\Programs\Silqo\silqo.exe"))?;
         let apps = user.open(r"Software\RegisteredApplications")?;
-        let capabilities = user.open(apps.get_string("Axiom")?)?;
+        let capabilities = user.open(apps.get_string("Silqo")?)?;
         assert_eq!(capabilities.get_string("ApplicationName")?, "Silqo");
         assert_eq!(
             capabilities
                 .open("StartMenu")?
                 .get_string("StartMenuInternet")?,
-            "Axiom"
+            "Silqo"
         );
-        for id in ["AxiomURL", "AxiomHTML", "AxiomPDF"] {
+        for id in ["SilqoURL", "SilqoHTML", "SilqoPDF"] {
             let app = user.open(format!(r"Software\Classes\{id}\Application"))?;
             assert_eq!(app.get_string("ApplicationName")?, "Silqo");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn register_and_unregister_leave_axiom_intact() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let user = test_registry(dir.path())?;
+        let apps = user.create(r"Software\RegisteredApplications")?;
+        let legacy = r"Software\Clients\StartMenuInternet\Axiom\Capabilities";
+        apps.set_string("Axiom", legacy)?;
+        user.create(legacy)?
+            .set_string("ApplicationName", "Axiom")?;
+        for id in ["AxiomURL", "AxiomHTML", "AxiomPDF"] {
+            user.create(format!(r"Software\Classes\{id}"))?
+                .set_string("", "original")?;
+        }
+        user.create(PDF_OPEN_WITH)?.set_string("AxiomPDF", "")?;
+
+        let exe = Path::new(r"C:\Programs\Silqo\silqo.exe");
+        register(&user, exe)?;
+        assert_eq!(
+            apps.get_string("Silqo")?,
+            format!(r"{CLIENT_KEY}\Capabilities")
+        );
+        let caps = user.open(apps.get_string("Silqo")?)?;
+        for scheme in ["https", "http"] {
+            assert_eq!(
+                caps.open("URLAssociations")?.get_string(scheme)?,
+                "SilqoURL"
+            );
+        }
+        let urls = user.open(r"Software\Classes\SilqoURL\shell\open\command")?;
+        assert_eq!(
+            urls.get_string("")?,
+            r#""C:\Programs\Silqo\silqo.exe" "%1""#
+        );
+        drop(urls);
+        drop(caps);
+        unregister(&user);
+        assert!(apps.get_string("Silqo").is_err());
+        assert_eq!(apps.get_string("Axiom")?, legacy);
+        assert_eq!(user.open(legacy)?.get_string("ApplicationName")?, "Axiom");
+        assert_eq!(user.open(PDF_OPEN_WITH)?.get_string("AxiomPDF")?, "");
+        for id in ["AxiomURL", "AxiomHTML", "AxiomPDF"] {
+            assert_eq!(
+                user.open(format!(r"Software\Classes\{id}"))?
+                    .get_string("")?,
+                "original"
+            );
         }
         Ok(())
     }
@@ -331,7 +390,7 @@ mod tests {
     fn pdf_open_with_uses_the_installed_exe() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let user = test_registry(dir.path())?;
-        let exe = Path::new(r"C:\Мои приложения\Axiom\axiom.exe");
+        let exe = Path::new(r"C:\Мои приложения\Silqo\silqo.exe");
         user.create(r"Software\Classes\.pdf")?
             .set_string("", "Other.PDF")?;
         user.create(PDF_OPEN_WITH)?.set_string("Other.PDF", "")?;
@@ -346,7 +405,7 @@ mod tests {
         let command = user.open(format!(r"Software\Classes\{pdf}\shell\open\command"))?;
         assert_eq!(
             command.get_string("")?,
-            r#""C:\Мои приложения\Axiom\axiom.exe" "%1""#
+            r#""C:\Мои приложения\Silqo\silqo.exe" "%1""#
         );
         drop(command);
         drop(files);
@@ -365,7 +424,7 @@ mod tests {
     fn existing_installation_adds_pdf_once() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let user = test_registry(dir.path())?;
-        let exe = Path::new(r"C:\Axiom\axiom.exe");
+        let exe = Path::new(r"C:\Silqo\silqo.exe");
         let files = user.create(format!(r"{CLIENT_KEY}\Capabilities\FileAssociations"))?;
         files.set_string(".html", HTML_PROGID)?;
         assert!(add_missing_pdf(&user, exe)?);
@@ -390,7 +449,7 @@ mod tests {
         };
         let dir = tempfile::tempdir()?;
         let exe = std::env::current_exe()?;
-        let link = dir.path().join("Programs").join("Axiom.lnk");
+        let link = dir.path().join("Programs").join("Silqo.lnk");
         write_link(&exe, &link)?;
         let bytes = fs::read(&link)?;
         // Заголовок .lnk: размер 0x4C и CLSID ShellLink.
@@ -422,7 +481,7 @@ mod tests {
     #[test]
     fn web_mark_is_stripped() -> Result<()> {
         let dir = tempfile::tempdir()?;
-        let file = dir.path().join("axiom.exe");
+        let file = dir.path().join("silqo.exe");
         fs::write(&file, b"exe")?;
         let mut stream = file.as_os_str().to_owned();
         stream.push(":Zone.Identifier");
@@ -440,11 +499,11 @@ mod tests {
     fn default_apps_page_by_build() {
         assert_eq!(
             default_apps_uri(Some(26_300)),
-            "ms-settings:defaultapps?registeredAppUser=Axiom"
+            "ms-settings:defaultapps?registeredAppUser=Silqo"
         );
         assert_eq!(
             default_apps_uri(Some(22_000)),
-            "ms-settings:defaultapps?registeredAppUser=Axiom"
+            "ms-settings:defaultapps?registeredAppUser=Silqo"
         );
         assert_eq!(default_apps_uri(Some(19_045)), "ms-settings:defaultapps");
         assert_eq!(default_apps_uri(None), "ms-settings:defaultapps");

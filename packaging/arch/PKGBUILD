@@ -1,7 +1,6 @@
 # Maintainer: Vanilla-SilQ-HD <222036104+Vanilla-SilQ-HD@users.noreply.github.com>
-# Имя `axiom-browser`, чтобы не путать с системой компьютерной алгебры Axiom.
-pkgname=axiom-browser
-_repo=axiom
+pkgname=silqo-browser
+_repo=silqo
 pkgver=0.8.5
 pkgrel=1
 pkgdesc='Лёгкий браузер на Rust: минимум памяти, DuckDuckGo и панель Google AI Mode'
@@ -35,12 +34,12 @@ build() {
 
 package() {
   cd "$_repo-$pkgver"
-  install -Dm755 target/release/axiom "$pkgdir/usr/bin/axiom-browser"
-  install -Dm644 packaging/linux/axiom-browser.desktop "$pkgdir/usr/share/applications/axiom-browser.desktop"
-  install -Dm644 assets/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/axiom-browser.svg"
+  install -Dm755 target/release/silqo "$pkgdir/usr/bin/silqo-browser"
+  install -Dm644 packaging/linux/axiom-browser.desktop "$pkgdir/usr/share/applications/silqo-browser.desktop"
+  install -Dm644 assets/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/silqo-browser.svg"
   for size in 16 24 32 48 64 128 256 512; do
     install -Dm644 "assets/linux/axiom-$size.png" \
-      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/axiom-browser.png"
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/silqo-browser.png"
   done
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

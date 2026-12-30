@@ -9,7 +9,7 @@ fetch() {
 }
 
 # GitHub не включает Preview в releases/latest. Сравнение как в src/update.rs:
-# базовая версия, затем номер сборки. Старые Preview Axiom без NOTES.txt пропускаем.
+# базовая версия, затем номер сборки. Выбираем только отдельные пакеты Silqo.
 select_tag() {
     python3 -I -c '
 import json, re, sys
@@ -62,11 +62,11 @@ main() {
 
     [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || die "нужен Linux x86_64"
     if command -v pacman >/dev/null 2>&1; then
-        package=axiom-x86_64.pkg.tar.zst
+        package=silqo-x86_64.pkg.tar.zst
     elif command -v apt-get >/dev/null 2>&1; then
-        package=axiom_amd64.deb
+        package=silqo_amd64.deb
     else
-        die "не найден apt-get или pacman. Архив axiom-linux-x86_64.tar.gz доступен в $releases"
+        die "не найден apt-get или pacman. Архив silqo-linux-x86_64.tar.gz доступен в $releases"
     fi
     for tool in curl python3 sha256sum; do
         command -v "$tool" >/dev/null 2>&1 || die "нужен $tool. Пакеты также доступны в $releases"
@@ -106,7 +106,7 @@ main() {
         *.deb) $sudo_cmd apt-get --no-remove install "$tmp/$package" <"$tty" ;;
         *.pkg.tar.zst) $sudo_cmd pacman -U --needed "$tmp/$package" <"$tty" ;;
     esac
-    printf 'Silqo установлен. Команда запуска — axiom-browser. Обновления доступны в %s\n' "$releases"
+    printf 'Silqo установлен. Команда запуска — silqo-browser. Обновления доступны в %s\n' "$releases"
 }
 
 main "$@"

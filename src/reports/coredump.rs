@@ -1,13 +1,13 @@
 //! Linux: кто именно упал — по записям systemd-coredump.
 //!
 //! «free(): corrupted unsorted chunks» в журнале пишет glibc того процесса, чья куча
-//! испорчена, но stderr у Axiom общий с процессами WebKitGTK, и по самой строке не
+//! испорчена, но stderr у Silqo общий с процессами WebKitGTK, и по самой строке не
 //! понять, чей это вылет. Обработчик сигнала (`terminal`) пишет стек только процесса
-//! Axiom; раз его строки в журнале нет, упал, скорее всего, процесс WebKit.
+//! Silqo; раз его строки в журнале нет, упал, скорее всего, процесс WebKit.
 //!
 //! Во многих дистрибутивах (Arch, Fedora, openSUSE…) такие вылеты принимает
 //! systemd-coredump и сохраняет стек упавшего потока. В отчёт о вылете идут записи
-//! с начала того запуска — только процессов Axiom и его WebKitGTK (`webkit2gtk-4.1`)
+//! с начала того запуска — только процессов Silqo и его WebKitGTK (`webkit2gtk-4.1`)
 //! этого пользователя: имя процесса, сигнал и стек (функции и библиотеки). Командная
 //! строка, окружение и сам дамп памяти не берутся. Без `coredumpctl` — ничего.
 
@@ -37,7 +37,7 @@ struct Dump {
     exe: Option<String>,
 }
 
-/// Упавшие процессы Axiom и WebKitGTK с момента `since` (секунды Unix), со стеками;
+/// Упавшие процессы Silqo и WebKitGTK с момента `since` (секунды Unix), со стеками;
 /// `None` — таких записей нет или systemd-coredump в системе нет.
 pub fn since(since: u64) -> Option<String> {
     if since == 0 {
@@ -61,7 +61,7 @@ pub fn since(since: u64) -> Option<String> {
     ))
 }
 
-/// PID упавших процессов Axiom и его WebKitGTK у пользователя `uid`, от старых к новым.
+/// PID упавших процессов Silqo и его WebKitGTK у пользователя `uid`, от старых к новым.
 fn ours(list: &str, uid: u32) -> Vec<u64> {
     let dumps: Vec<Dump> = serde_json::from_str(list.trim()).unwrap_or_default();
     dumps
@@ -72,11 +72,11 @@ fn ours(list: &str, uid: u32) -> Vec<u64> {
         .collect()
 }
 
-/// Сам Axiom или процесс его движка (`/usr/lib/webkit2gtk-4.1/WebKitWebProcess` и др.).
+/// Сам Silqo или процесс его движка (`/usr/lib/webkit2gtk-4.1/WebKitWebProcess` и др.).
 /// WebKitGTK других программ обычно другой (`webkitgtk-6.0`) — их вылеты не берём.
 fn is_ours(exe: &str) -> bool {
     let name = exe.rsplit('/').next().unwrap_or(exe);
-    name.starts_with("axiom") || (exe.contains("webkit2gtk-4.1") && name.starts_with("WebKit"))
+    name.starts_with("silqo") || (exe.contains("webkit2gtk-4.1") && name.starts_with("WebKit"))
 }
 
 /// Из `coredumpctl info`: имя процесса, сигнал и стек первого потока (упавшего).
@@ -168,8 +168,8 @@ mod tests {
         let list = r#"[
             {"time":1764252987000000,"pid":101,"uid":1000,"gid":1000,"sig":6,"corefile":"present","exe":"/usr/lib/webkit2gtk-4.1/WebKitNetworkProcess","size":1},
             {"time":1764252988000000,"pid":102,"uid":1000,"gid":1000,"sig":11,"corefile":"present","exe":"/usr/lib/webkitgtk-6.0/WebKitWebProcess","size":1},
-            {"time":1764252989000000,"pid":103,"uid":1000,"gid":1000,"sig":6,"corefile":"none","exe":"/usr/bin/axiom","size":null},
-            {"time":1764252990000000,"pid":104,"uid":0,"gid":0,"sig":6,"corefile":"present","exe":"/usr/bin/axiom","size":1},
+            {"time":1764252989000000,"pid":103,"uid":1000,"gid":1000,"sig":6,"corefile":"none","exe":"/usr/bin/silqo","size":null},
+            {"time":1764252990000000,"pid":104,"uid":0,"gid":0,"sig":6,"corefile":"present","exe":"/usr/bin/silqo","size":1},
             {"time":1764252991000000,"pid":105,"uid":1000,"gid":1000,"sig":6,"corefile":"present","exe":"/usr/bin/firefox","size":1}
         ]"#;
         assert_eq!(ours(list, 1000), vec![101, 103]);
@@ -209,10 +209,10 @@ mod tests {
 
     #[test]
     fn summary_without_stack() {
-        let info = "PID: 5 (axiom)\nSignal: 11 (SEGV)\n";
+        let info = "PID: 5 (silqo)\nSignal: 11 (SEGV)\n";
         assert_eq!(
             summary(info).as_deref(),
-            Some("axiom · сигнал 11 (SEGV)\n(стека в записи нет)")
+            Some("silqo · сигнал 11 (SEGV)\n(стека в записи нет)")
         );
         assert_eq!(summary("ничего"), None);
     }

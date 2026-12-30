@@ -7,10 +7,10 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $repo = 'Vanilla-SilQ-HD/Axiom'
 $releases = "https://github.com/$repo/releases"
-$name = 'Axiom-windows-x64.exe'
+$name = 'Silqo-windows-x64.exe'
 
-# Тот же порядок, что у Version и Release в src/update.rs. До перехода на
-# Silqo в Preview не было NOTES.txt, а обновления шли из исходного Axiom.
+# Тот же порядок, что у Version и Release в src/update.rs.
+# Файлы старых Preview используют общую с Axiom установку и сюда не подходят.
 function Get-SilqoRelease {
     $items = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=20" -UseBasicParsing
     $best = $null
@@ -64,10 +64,10 @@ try {
 
     Write-Host 'Устанавливаю Silqo в профиль пользователя...'
     $process = Start-Process -FilePath $download -ArgumentList '--install' -Wait -PassThru
-    $exe = Join-Path $env:LOCALAPPDATA 'Programs\Axiom\axiom.exe'
+    $exe = Join-Path $env:LOCALAPPDATA 'Programs\Silqo\silqo.exe'
     if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $exe) -or
         (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $hashes[0]) {
-        throw 'Не удалось установить Silqo. Закройте Silqo и Axiom и повторите установку.'
+        throw 'Не удалось установить Silqo. Закройте Silqo и повторите установку.'
     }
     Write-Host "Silqo установлен в $exe"
     Start-Process -FilePath $exe

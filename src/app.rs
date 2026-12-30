@@ -2640,10 +2640,10 @@ impl App {
             return;
         }
         if self.started.elapsed() < TOO_SOON {
-            eprintln!("движок WebView2 умер сразу после запуска — Axiom не перезапускается");
+            eprintln!("движок WebView2 умер сразу после запуска — Silqo не перезапускается");
             return;
         }
-        eprintln!("движок WebView2 умер — Axiom перезапускается, вкладки сохранены");
+        eprintln!("движок WebView2 умер — Silqo перезапускается, вкладки сохранены");
         self.restart = true;
         let events = self.events.clone();
         std::thread::spawn(move || {

@@ -1,4 +1,4 @@
-//! Встраивает иконку и описание в axiom.exe (Windows). На Linux собирает
+//! Встраивает иконку и описание в silqo.exe (Windows). На Linux собирает
 //! расширение веб-процесса WebKitGTK для подмены Referer (src/tabs/webext.c).
 //! Сжимает встроенные списки фильтров рекламы (assets/adblock → src/adblock/lists.rs).
 //!
@@ -17,6 +17,8 @@ fn main() {
         res.set_icon("assets/axiom.ico")
             .set("FileDescription", "Silqo")
             .set("ProductName", "Silqo")
+            .set("InternalName", "silqo")
+            .set("OriginalFilename", "silqo.exe")
             .set("CompanyName", "Silqo")
             .set("LegalCopyright", "Axiom contributors");
         if let Some(n) = beta {
