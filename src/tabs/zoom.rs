@@ -400,27 +400,65 @@ pub fn set_holes(webview: &WebView, holes: &[Hole]) {
     }
 }
 
-/// GTK: форма окна GDK у самого webview. Без выреза в форме и отрисовка
-/// WebKitGTK, и щелчки — в вырезе виден и нажимается интерфейс под страницей.
+/// В GTK3 WebKit рисует страницу в общем окне браузера. Форма GDK передаёт
+/// нажатия меню, но страница может рисоваться поверх него. Обрезаем и кадр.
 #[cfg(target_os = "linux")]
 pub fn set_holes(webview: &WebView, holes: &[Hole]) {
     use gtk::{
         cairo::{RectangleInt, Region},
+        glib,
         prelude::*,
     };
+    use std::cell::{Cell, RefCell};
     use wry::WebViewExtUnix;
 
+    // По обработчику на каждый видимый webview с вырезом, в том числе в сплите.
+    type Clip = (glib::WeakRef<gtk::Widget>, glib::SignalHandlerId, Region);
+    thread_local! {
+        static CLIPS: RefCell<Vec<Clip>> = const { RefCell::new(Vec::new()) };
+    }
     const BIG: i32 = 1 << 15;
     let widget = webview.webview().upcast::<gtk::Widget>();
-    if holes.is_empty() {
-        widget.shape_combine_region(None);
-        return;
-    }
-    let region = Region::create_rectangle(&RectangleInt::new(0, 0, BIG, BIG));
-    for (x, y, w, h) in holes.iter().flat_map(|&hole| rows(hole)) {
-        let _ = region.subtract_rectangle(&RectangleInt::new(x, y, w, h));
-    }
-    widget.shape_combine_region(Some(&region));
+    let region = (!holes.is_empty()).then(|| {
+        let region = Region::create_rectangle(&RectangleInt::new(0, 0, BIG, BIG));
+        for (x, y, w, h) in holes.iter().flat_map(|&hole| rows(hole)) {
+            let _ = region.subtract_rectangle(&RectangleInt::new(x, y, w, h));
+        }
+        region
+    });
+    CLIPS.with_borrow_mut(|clips| {
+        clips.retain(|(w, _, _)| w.upgrade().is_some());
+        if let Some(i) = clips
+            .iter()
+            .position(|(w, _, _)| w.upgrade().as_ref() == Some(&widget))
+        {
+            if Some(&clips[i].2) == region.as_ref() {
+                return;
+            }
+            widget.disconnect(clips.swap_remove(i).1);
+        }
+        widget.shape_combine_region(region.as_ref());
+        widget.input_shape_combine_region(region.as_ref());
+        if let Some(region) = region {
+            let area = region.clone();
+            // GTK восстанавливает контекст после каждого обработчика draw.
+            // Рисуем виджет внутри выреза один раз, пропуская вложенный вызов
+            // прямо к WebKit. Возврат Stop исключает второй кадр поверх меню.
+            let drawing = Cell::new(false);
+            let id = widget.connect_draw(move |w, cr| {
+                if drawing.replace(true) {
+                    return glib::Propagation::Proceed;
+                }
+                cr.add_region(&area);
+                cr.clip();
+                w.draw(cr);
+                drawing.set(false);
+                glib::Propagation::Stop
+            });
+            clips.push((widget.downgrade(), id, region));
+        }
+        widget.queue_draw();
+    });
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]

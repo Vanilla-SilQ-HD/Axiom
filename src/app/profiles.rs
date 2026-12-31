@@ -1,23 +1,21 @@
 //! Выбор профиля доступен только обычному окну. Открытый процесс профиля
 //! получит пустой список адресов через instance и поднимет своё окно.
 
-use std::process::Command;
-
 use super::{App, Win, windows};
 use crate::{
-    ipc::ToUi,
-    storage::profiles::{Entry, Error, Profiles},
+    ipc::{ProfileTab, ToUi},
+    storage::profiles::{Entry, Error, Look, Target, web_url},
 };
 
 impl App {
-    fn show_profile(win: &Win, entry: &Entry) {
+    fn show_profile(win: &Win, entry: &Entry, look: Option<&Look>) {
         let title = if entry.name.is_empty() {
             crate::ui::DISPLAY_NAME.to_owned()
         } else {
             format!("{} — {}", crate::ui::DISPLAY_NAME, entry.name)
         };
         win.window.set_title(&title);
-        windows::send_ui(&win.ui, &ToUi::Profile { entry });
+        windows::send_ui(&win.ui, &ToUi::Profile { entry, look });
     }
 
     pub(super) fn profile_ready(&self) {
@@ -27,7 +25,8 @@ impl App {
         if let Ok(entries) = self.profiles.list()
             && let Some(entry) = entries.iter().find(|e| e.id == self.profiles.current)
         {
-            Self::show_profile(self.win(), entry);
+            let prefs = self.profiles.preferences().unwrap_or_default();
+            Self::show_profile(self.win(), entry, prefs.looks.get(&entry.id));
         }
     }
 
@@ -35,9 +34,16 @@ impl App {
         if self.win().private {
             return;
         }
-        match self.profiles.list() {
-            Ok(entries) => self.send(&ToUi::Profiles { entries }),
-            Err(error) => self.profile_result(Err(error)),
+        let result = self.profiles.list().and_then(|entries| {
+            let preferences = self.profiles.preferences()?;
+            self.send(&ToUi::Profiles {
+                entries,
+                preferences,
+            });
+            Ok(())
+        });
+        if result.is_err() {
+            self.profile_result(result);
         }
     }
 
@@ -47,47 +53,89 @@ impl App {
         });
     }
 
-    pub(super) fn profile_create(&self, name: &str) {
+    fn profile_urls(&self, source: Option<&ProfileTab>) -> Result<Vec<String>, Error> {
+        let Some(source) = source else {
+            return Ok(Vec::new());
+        };
+        let tab = self.tabs.get(source.id).ok_or(Error::Tab)?;
+        if tab.win != self.cur || tab.url != source.url || web_url(&tab.url).is_none() {
+            return Err(Error::Tab);
+        }
+        Ok(vec![tab.url.clone()])
+    }
+
+    pub(super) fn profile_create(&self, name: &str, look: Option<&Look>, tab: Option<&ProfileTab>) {
         if !self.win().private {
-            let result = self
-                .profiles
-                .create(name, self.settings.ui_language)
-                .and_then(|id| launch(&id));
+            let result = self.profile_urls(tab).and_then(|urls| {
+                let id = self
+                    .profiles
+                    .create(name, self.settings.ui_language, look)?;
+                launch(&id, &urls)
+            });
             self.profile_result(result);
         }
     }
 
-    pub(super) fn profile_open(&self, id: &str) {
+    pub(super) fn profile_open(&self, id: &str, tab: Option<&ProfileTab>) {
         if !self.win().private {
-            let result = self.profiles.lookup(id).and_then(|_| launch(id));
+            let result = self.profiles.lookup(id).and_then(|_| {
+                if id == self.profiles.current {
+                    return Err(Error::Tab);
+                }
+                launch(id, &self.profile_urls(tab)?)
+            });
             self.profile_result(result);
         }
     }
 
-    pub(super) fn profile_rename(&self, name: &str) {
+    pub(super) fn profile_rename(&self, name: &str, look: Option<&Look>) {
         if self.win().private {
             return;
         }
-        let result = self.profiles.rename(name);
+        let result = self.profiles.rename(name, look);
         if result.is_ok() {
             let entry = Entry {
                 id: self.profiles.current.clone(),
                 name: name.trim().into(),
             };
+            let prefs = self.profiles.preferences().unwrap_or_default();
             for win in self.wins.iter().filter(|w| !w.private) {
-                Self::show_profile(win, &entry);
+                Self::show_profile(win, &entry, prefs.looks.get(&entry.id));
             }
         }
         self.profile_result(result);
     }
+
+    pub(super) fn profile_target(&self, target: Target, id: &str) {
+        if !self.win().private {
+            self.profile_result(self.profiles.set_target(target, id));
+        }
+    }
+
+    pub(super) fn profile_site(&self, site: &str, id: Option<&str>) {
+        if !self.win().private {
+            self.profile_result(self.profiles.set_site(site, id));
+        }
+    }
+
+    pub(super) fn profile_shortcut(&self, id: &str) {
+        if self.win().private {
+            return;
+        }
+        self.profile_result(self.profiles.lookup(id).and_then(|_| {
+            let entry = self
+                .profiles
+                .list()?
+                .into_iter()
+                .find(|e| e.id == id)
+                .ok_or(Error::Missing)?;
+            crate::system::profile_shortcut::create(&entry, self.settings.ui_language)
+        }));
+    }
 }
 
-fn launch(id: &str) -> Result<(), Error> {
-    let exe = std::env::current_exe().map_err(|_| Error::Launch)?;
-    let mut child = Command::new(exe)
-        .args(Profiles::argument(id))
-        .spawn()
-        .map_err(|_| Error::Launch)?;
+fn launch(id: &str, urls: &[String]) -> Result<(), Error> {
+    let mut child = crate::launch::spawn(id, urls).map_err(|_| Error::Launch)?;
     // На Linux даже короткий запуск для активации чужого окна нужно дождаться.
     let _ = std::thread::Builder::new()
         .name("silqo-profile".into())

@@ -112,6 +112,11 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/styles.css"),
     },
     Asset {
+        path: "/profile-start.html",
+        mime: "text/html; charset=utf-8",
+        bytes: include_bytes!("../../ui/profile-start.html"),
+    },
+    Asset {
         path: "/profiles.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/profiles.js"),
@@ -407,11 +412,21 @@ mod tests {
         assert_eq!(missing.ok(), Some(StatusCode::NOT_FOUND));
     }
 
-    /// Каждый скрипт и стиль из index.html есть в ASSETS: забытый файл в выпуске
+    /// Каждый скрипт и стиль из обоих окон есть в ASSETS: забытый файл в выпуске
     /// (где читается не с диска, а из ASSETS) молча не загрузился бы.
     #[test]
     fn index_files_are_served() {
-        let index = String::from_utf8_lossy(include_bytes!("../../ui/index.html"));
+        check_assets("/index.html", 11);
+        check_assets("/profile-start.html", 5);
+    }
+
+    fn check_assets(page: &str, minimum: usize) {
+        let bytes = ASSETS
+            .iter()
+            .find(|a| a.path == page)
+            .map(|a| a.bytes)
+            .unwrap_or_default();
+        let index = String::from_utf8_lossy(bytes);
         let mut files = 0;
         for attr in ["src=\"", "href=\""] {
             for part in index.split(attr).skip(1) {
@@ -424,6 +439,6 @@ mod tests {
                 assert!(ASSETS.iter().any(|a| a.path == path), "{name} нет в ASSETS");
             }
         }
-        assert!(files > 10, "в index.html не нашлись скрипты и стили");
+        assert!(files >= minimum, "в {page} не нашлись скрипты и стили");
     }
 }

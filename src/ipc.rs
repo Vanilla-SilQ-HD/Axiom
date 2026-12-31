@@ -256,6 +256,13 @@ pub enum ImageAction {
     Cancel,
 }
 
+/// Сверяем адрес со вкладкой ещё раз перед открытием в другом профиле.
+#[derive(Debug, Deserialize)]
+pub struct ProfileTab {
+    pub id: u64,
+    pub url: String,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum UiCmd {
@@ -344,11 +351,26 @@ pub enum UiCmd {
     ProfileList,
     ProfileCreate {
         name: String,
+        look: Option<crate::storage::profiles::Look>,
+        tab: Option<ProfileTab>,
     },
     ProfileRename {
         name: String,
+        look: Option<crate::storage::profiles::Look>,
     },
     ProfileOpen {
+        id: String,
+        tab: Option<ProfileTab>,
+    },
+    ProfileTarget {
+        target: crate::storage::profiles::Target,
+        id: String,
+    },
+    ProfileSite {
+        site: String,
+        id: Option<String>,
+    },
+    ProfileShortcut {
         id: String,
     },
     /// Локальный менеджер паролей. Все операции с хранилищем выполняет фоновый поток.
@@ -1000,11 +1022,36 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::Import { browser, items } if !items.valid(*browser) => {
             return Err(IpcError::Invalid("import_items"));
         }
-        UiCmd::ProfileCreate { name } | UiCmd::ProfileRename { name } => {
-            short(name, 256, "profile_name")?
+        UiCmd::ProfileCreate { name, look, .. } | UiCmd::ProfileRename { name, look } => {
+            short(name, 256, "profile_name")?;
+            if look.as_ref().is_some_and(|style| !style.valid()) {
+                return Err(IpcError::Invalid("profile_look"));
+            }
+            if let UiCmd::ProfileCreate { tab: Some(tab), .. } = cmd {
+                short(&tab.url, MAX_INPUT, "profile_tab")?;
+            }
         }
-        UiCmd::ProfileOpen { id } if !crate::storage::profiles::valid_id(id) => {
+        UiCmd::ProfileOpen { id, .. } | UiCmd::ProfileShortcut { id }
+            if !crate::storage::profiles::valid_id(id) =>
+        {
             return Err(IpcError::Invalid("profile_id"));
+        }
+        UiCmd::ProfileOpen { tab: Some(tab), .. } => short(&tab.url, MAX_INPUT, "profile_tab")?,
+        UiCmd::ProfileTarget { target, id }
+            if !crate::storage::profiles::valid_id(id)
+                && !(matches!(target, crate::storage::profiles::Target::Startup)
+                    && id == crate::storage::profiles::ASK) =>
+        {
+            return Err(IpcError::Invalid("profile_target"));
+        }
+        UiCmd::ProfileSite { site, id } => {
+            short(site, MAX_INPUT, "profile_site")?;
+            if id
+                .as_ref()
+                .is_some_and(|s| !crate::storage::profiles::valid_id(s))
+            {
+                return Err(IpcError::Invalid("profile_id"));
+            }
         }
         UiCmd::Navigate { input } => short(input, MAX_INPUT, "input")?,
         UiCmd::NewTab { input: Some(input) } => short(input, MAX_INPUT, "input")?,
@@ -1510,9 +1557,11 @@ pub enum ToUi<'a> {
     },
     Profile {
         entry: &'a crate::storage::profiles::Entry,
+        look: Option<&'a crate::storage::profiles::Look>,
     },
     Profiles {
         entries: Vec<crate::storage::profiles::Entry>,
+        preferences: crate::storage::profiles::Preferences,
     },
     ProfileResult {
         error: Option<crate::storage::profiles::Error>,

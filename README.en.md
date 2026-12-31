@@ -47,15 +47,20 @@ The default data folder is `%LOCALAPPDATA%\Silqo\data` on Windows and `~/.local/
 
 ## Use separate profiles
 
-Select the profile icon next to Settings, then **New profile**. In a narrow window, look under **More**. Enter a name and choose **Create and open**. The new window uses your interface language and lets you start fresh or import data on the welcome screen.
+Select the profile icon next to Settings, then **New profile**. In a narrow window, look under **More**. Enter a name, choose a color and avatar, then select **Create and open**. Use initials, an icon, or a photo (PNG, JPEG, or WebP up to 5 MB). The new window uses your interface language and lets you start fresh or import data on the welcome screen.
 
-Each profile has its own tabs, bookmarks, history, settings, passwords and site logins. You can keep several profiles open at once. Select a profile to return to its window or use the pencil to rename the current profile. The menu is hidden in Incognito.
+Each profile has its own tabs, bookmarks, history, settings, passwords and site logins. You can keep several profiles open at once. Select a profile to return to its window. Use the pencil to edit the current profile’s name, color and avatar.
+
+- **Startup and links.** In the profile menu, choose the profile Silqo opens on launch or select **Ask every time**. Choose a separate profile for links from other apps. Both settings start with the default profile.
+- **Site rules.** Enter a domain or paste a web address, choose a profile and select **Add**. For example, open links to `github.com` from your chat app in Work. Give `gist.github.com` its own rule. Navigation inside the browser stays in the current profile.
+- **Open in another profile.** Right-click a website tab and choose a profile. Silqo opens the URL using that profile’s sign-in and keeps the original tab open. This action is unavailable in Incognito, on local files and on built-in pages.
+- **Shortcuts.** The monitor icon next to a profile creates a desktop shortcut. It opens that profile directly, even after you rename it. The shortcut points to the current Silqo executable. Some Linux desktops require you to allow launching the `.desktop` file.
 
 <p align="center">
-  <img src="assets/screenshots/silqo-profiles-en.png" width="840" alt="Switch between the default, work and travel profiles">
+  <img src="assets/screenshots/silqo-profile-rules-en.png" width="840" alt="Choose a startup profile in Silqo and set rules for links from other apps">
 </p>
 
-Launching Silqo normally or following links from other apps opens the default profile even after you rename it. Its folder stays in place. To back up profiles, close Silqo and copy the entire data folder including `profiles.json` and `profiles`. Close other profiles before updating Silqo on Windows.
+To back up profiles, close Silqo and copy the entire data folder including `profiles.json`, `profile-preferences.json` (if present) and `profiles`. Close other profiles before updating Silqo on Windows.
 
 ## Everyday use
 

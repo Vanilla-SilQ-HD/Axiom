@@ -25,6 +25,7 @@ mod downloads;
 mod events;
 mod instance;
 mod ipc;
+mod launch;
 mod net;
 mod reports;
 mod settings;
@@ -121,7 +122,9 @@ fn run(args: &[String]) -> Result<()> {
         .map(absolute_file)
         .collect();
 
-    let (profiles, paths) = selected(args)?;
+    let Some((profiles, paths)) = launch::select(args, &urls)? else {
+        return Ok(());
+    };
     let profile_arg = storage::profiles::Profiles::argument(&profiles.current);
     // До GTK и до первых потоков: переменные читают драйвер и процессы WebKit.
     // Тяжёлый режим, с которым Silqo раз за разом падает, уступает «Авто».

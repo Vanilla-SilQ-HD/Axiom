@@ -174,11 +174,11 @@ fn start_menu_link() -> Option<PathBuf> {
 /// программу трояном.
 fn shortcut(exe: &std::path::Path) -> Result<()> {
     let link = start_menu_link().ok_or_else(|| anyhow!("не найдена папка меню «Пуск»"))?;
-    write_link(exe, &link)
+    write_link(exe, &link, "")
 }
 
 /// Ярлык `link` на `exe` со значком из него.
-fn write_link(exe: &Path, link: &Path) -> Result<()> {
+pub(super) fn write_link(exe: &Path, link: &Path, arguments: &str) -> Result<()> {
     use windows::{
         Win32::{
             System::Com::{
@@ -201,6 +201,9 @@ fn write_link(exe: &Path, link: &Path) -> Result<()> {
         (|| -> windows::core::Result<()> {
             let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             shell.SetPath(&HSTRING::from(exe.as_os_str()))?;
+            if !arguments.is_empty() {
+                shell.SetArguments(&HSTRING::from(arguments))?;
+            }
             shell.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
             shell.SetDescription(&HSTRING::from(DISPLAY_NAME))?;
             if let Some(dir) = exe.parent() {
@@ -450,7 +453,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let exe = std::env::current_exe()?;
         let link = dir.path().join("Programs").join("Silqo.lnk");
-        write_link(&exe, &link)?;
+        write_link(&exe, &link, "")?;
         let bytes = fs::read(&link)?;
         // Заголовок .lnk: размер 0x4C и CLSID ShellLink.
         assert!(bytes.len() > 0x4C);

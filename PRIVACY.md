@@ -6,6 +6,10 @@ Silqo хранит свой профиль в `%LOCALAPPDATA%\Silqo\data` на W
 
 **Локальные профили.** Имена и идентификаторы профилей хранятся на компьютере в `profiles.json`. Основной профиль остаётся в своей папке, дополнительные размещаются в `profiles/<id>`. В новом профиле используется только язык интерфейса из текущего профиля. У каждого профиля свои cookies, данные сайтов, закладки, история, сессия и настройки. Любой, кто работает под той же учётной записью операционной системы, может переключаться между профилями. Папка для скачанных файлов по умолчанию общая.
 
+Файл `profile-preferences.json` общий для профилей. В нём хранятся цвета, аватары, выбор профиля при запуске и правила для внешних ссылок. Из фотографии Silqo сохраняет только квадратную миниатюру JPEG размером 96 × 96 пикселей. Для правила сохраняются имя сайта и идентификатор профиля. Путь, параметры и фрагмент ссылки в правило не попадают. Сопоставление выполняется на компьютере.
+
+Команда «Открыть в другом профиле» передаёт адрес страницы, включая его параметры и фрагмент. Они могут содержать личные данные. Сайт открывается с cookies выбранного профиля. Пароли, cookies и содержимое форм из исходного окна не переносятся. Ярлык на рабочем столе виден другим пользователям этой же учётной записи ОС и содержит имя профиля в названии, путь к Silqo и идентификатор профиля.
+
 **Импорт данных.** Для списка источников Silqo проверяет локальные папки и сведения о профилях. По кнопке «Перенести» он читает выбранные категории и сохраняет их в своём профиле. У Firefox закладки и история находятся в одной базе. Для чтения баз браузеров Silqo создаёт временную локальную копию и запрашивает выбранные записи. У Axiom и Preview 5 настройки переносятся только по отдельному флажку. Этот импорт не копирует пароли, cookies, ключи API или разрешения сайтов. Содержимое исходного профиля не изменяется. Сетевых запросов для импорта нет.
 
 _English version below._
@@ -89,6 +93,10 @@ Silqo checks local folders and profile metadata to list available browsers. When
 Silqo uses its own profile in `%LOCALAPPDATA%\Silqo\data` on Windows and `$XDG_DATA_HOME/silqo` on Linux (usually `~/.local/share/silqo`). Set `SILQO_PROFILE` to choose another folder. Installation and first launch leave Axiom and Silqo Preview 5 data in their original profile. Use a separate directory for each browser.
 
 **Local profiles.** Silqo stores profile names and identifiers locally in `profiles.json`. The default profile stays in its original folder. Additional profiles use `profiles/<id>`. Only the interface language carries over when you create a profile. Each profile has its own cookies, site data, bookmarks, history, session and settings. Anyone using the same operating system account can switch profiles. The default downloads folder is shared.
+
+Profiles share `profile-preferences.json`, which stores colors, avatars, the startup choice and external link rules. Silqo keeps only a 96 × 96 JPEG thumbnail of a selected photo. A rule stores the hostname and profile ID. It omits the URL path, query and fragment. Silqo matches links locally.
+
+**Open in another profile** passes the page URL, including its query and fragment. These can contain personal information. The website opens with the destination profile’s cookies. Passwords, cookies and form contents from the original window stay there. Anyone using the same OS account can see desktop shortcuts. Each shortcut includes the profile name in its title, the Silqo executable path and the profile ID.
 
 Silqo does not send usage statistics, import events, crash reports or feedback. It ignores the original reporting settings, does not process queued Axiom reports and does not check for replies. Local logs and the startup marker stay in the profile. The marker helps restore tabs after a crash. In Settings → System → Problem description, you can edit a draft containing the version and operating system. Copy text or Ctrl+Enter copies only the visible text to the system clipboard. No logs or attachments are included. The draft is not saved to the profile.
 

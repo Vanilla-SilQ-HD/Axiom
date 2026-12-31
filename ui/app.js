@@ -277,6 +277,7 @@
 
   // ---------- меню вкладки (ui/tabmenu.js) ----------
   const tm = createTabMenu({
+    profile: INCOGNITO ? null : (tab) => profiles.openTab(tab),
     send, ms, esc, setOverlay, NEWTAB, tabs: () => S.tabs, canRestore: () => S.canRestore, volume: () => SYS.platform !== 'linux',
     active: () => S.active,
     // Группы — только открытого пространства: в группу другого вкладку не поставить.
@@ -2513,8 +2514,8 @@
   const sitesIn = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   let firstSettings = true;
   const handlers = {
-    profile(m) { profiles.current(m.entry); },
-    profiles(m) { profiles.list(m.entries); },
+    profile(m) { profiles.current(m.entry, m.look); },
+    profiles(m) { profiles.list(m.entries, m.preferences); },
     profile_result(m) { profiles.result(m.error); },
     settings(m) {
       const s = m.settings || {};

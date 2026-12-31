@@ -17,6 +17,14 @@ const volIcon = (v) => (v <= 0 ? 'vol0' : v < 100 ? 'vol1' : 'vol');
 const volStep = (v, up) => (up ? Math.min(100, Math.floor(v / 5) * 5 + 5) : Math.max(0, Math.ceil(v / 5) * 5 - 5));
 // Служебная вкладка (silqo://newtab, silqo://settings): громкость ей Rust не меняет.
 const isInternal = (t) => String(t.url).startsWith('silqo://');
+// Как и при проверке команды в Rust, исключаем логин, пароль и слишком длинные адреса.
+function profileLink(input) {
+  if (!/^https?:\/\//i.test(input) || new TextEncoder().encode(input).length > 8192) return false;
+  try {
+    const url = new URL(input);
+    return !url.username && !url.password;
+  } catch { return false; }
+}
 // Значки пространств на выбор (в Rust — любой короткий, см. tabs::space_icon).
 const SPACE_ICONS = ['🏠', '💼', '📚', '🎓', '🎮', '🎵', '🎬', '🛒', '✈️', '💡', '🧪', '🎨', '📰', '💬', '❤️', '⭐', '🔥', '🌙', '☕', '🐱', '🌿', '⚽', '💻', '📷'];
 // Цвета групп — те же, что в Rust (tabs::GROUP_COLORS); как они выглядят, задаёт styles.css.
@@ -136,6 +144,8 @@ function createTabMenu(ax) {
       ...split,
       // Единственная вкладка и так одна в своём окне.
       { a: 'window', ic: 'popout', t: uiText('Переместить в новое окно'), off: all.length < 2 },
+      ...(ax.profile && profileLink(t.url)
+        ? [{ a: 'profile', ic: 'profile', t: uiText('Открыть в другом профиле') }] : []),
       ...elsewhere,
       { a: 'mute', ic: t.muted ? 'vol' : 'mute', t: t.muted ? uiText('Включить звук') : uiText('Выключить звук'), k: 'Ctrl+M', off: !pageOn },
       // Значение ползунка в ключ не входит: меню не перестраивается, пока его тянут.
@@ -460,7 +470,10 @@ function createTabMenu(ax) {
     const id = tabId;
     const gid = groupId;
     const sid = spaceId;
+    const source = a === 'profile' ? tab() : null;
+    if (source) ax.profile(source);
     close();
+    if (source) return;
     if (sid != null && a === 'sm-delete') { ax.send({ cmd: 'delete_space', id: sid }); return; }
     if (id != null && a === 's-new') { ax.send({ cmd: 'space_tab', id }); return; }
     if (id != null && a === 's-to') { ax.send({ cmd: 'space_tab', id, space: +b.dataset.s }); return; }

@@ -4,6 +4,9 @@
 #[cfg(test)]
 mod tests;
 
+mod preferences;
+pub use preferences::{ASK, Look, Preferences, Target, web_url};
+
 use std::{
     collections::HashSet,
     fs::{self, File},
@@ -35,6 +38,15 @@ pub struct Entry {
     pub name: String,
 }
 
+impl Entry {
+    fn primary() -> Self {
+        Self {
+            id: DEFAULT.into(),
+            name: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
 #[serde(rename_all = "snake_case")]
 pub enum Error {
@@ -50,6 +62,18 @@ pub enum Error {
     Storage,
     #[error("не удалось запустить профиль")]
     Launch,
+    #[error("недопустимый цвет или аватар")]
+    Appearance,
+    #[error("недопустимый адрес сайта")]
+    Site,
+    #[error("слишком много правил для сайтов")]
+    Limit,
+    #[error("вкладка недоступна")]
+    Tab,
+    #[error("не удалось создать ярлык")]
+    Shortcut,
+    #[error("ярлык с этим именем уже существует")]
+    Exists,
 }
 
 type Result<T> = std::result::Result<T, Error>;
@@ -88,6 +112,26 @@ fn directory(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && plain(&m))
 }
 
+// В отличие от read_json, не откладываем непонятный файл в сторону.
+// Иначе при следующем сохранении можно потерять все профили или правила.
+fn read_checked<T: serde::de::DeserializeOwned>(path: &Path, max: u64) -> Result<Option<T>> {
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Ok(m) if m.is_file() && plain(&m) && m.len() <= max => {}
+        _ => return Err(Error::Storage),
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .and_then(|f| f.take(max + 1).read_to_end(&mut bytes))
+        .map_err(|_| Error::Storage)?;
+    if bytes.len() as u64 > max {
+        return Err(Error::Storage);
+    }
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| Error::Storage)
+}
+
 impl Profiles {
     pub fn select(base: Paths, id: &str) -> Result<(Self, Paths)> {
         let profiles = Self {
@@ -110,29 +154,12 @@ impl Profiles {
 
     pub fn list(&self) -> Result<Vec<Entry>> {
         let path = self.base.root.join(INDEX);
-        match fs::symlink_metadata(&path) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                if self.current != DEFAULT {
-                    return Err(Error::Missing);
-                }
-                return Ok(vec![Entry {
-                    id: DEFAULT.into(),
-                    name: String::new(),
-                }]);
+        let Some(entries) = read_checked::<Vec<Entry>>(&path, MAX_INDEX)? else {
+            if self.current != DEFAULT {
+                return Err(Error::Missing);
             }
-            Ok(m) if m.is_file() && plain(&m) && m.len() <= MAX_INDEX => {}
-            _ => return Err(Error::Storage),
-        }
-        // read_json откладывает непонятный файл в сторону. Здесь это потеряло бы
-        // список всех профилей при следующем создании.
-        let mut bytes = Vec::new();
-        File::open(path)
-            .and_then(|f| f.take(MAX_INDEX + 1).read_to_end(&mut bytes))
-            .map_err(|_| Error::Storage)?;
-        if bytes.len() as u64 > MAX_INDEX {
-            return Err(Error::Storage);
-        }
-        let entries: Vec<Entry> = serde_json::from_slice(&bytes).map_err(|_| Error::Storage)?;
+            return Ok(vec![Entry::primary()]);
+        };
         let mut ids = HashSet::new();
         if entries.first().is_none_or(|e| e.id != DEFAULT)
             || entries.iter().any(|e| {
@@ -148,6 +175,14 @@ impl Profiles {
             return Err(Error::Missing);
         }
         Ok(entries)
+    }
+
+    /// Предлагаем только доступные папки. При повреждении списка можно явно
+    /// выбрать основной профиль, не перезаписывая сам список.
+    pub fn startup_choices(&self) -> Vec<Entry> {
+        let mut entries = self.list().unwrap_or_else(|_| vec![Entry::primary()]);
+        entries.retain(|entry| entry.id == DEFAULT || self.named_root(&entry.id).is_ok());
+        entries
     }
 
     pub fn lookup(&self, id: &str) -> Result<PathBuf> {
@@ -206,18 +241,25 @@ impl Profiles {
         Ok(locks)
     }
 
-    pub fn create(&self, name: &str, language: Language) -> Result<String> {
-        self.change(name, Some(language))
+    pub fn create(&self, name: &str, language: Language, look: Option<&Look>) -> Result<String> {
+        self.change(name, Some(language), look)
     }
 
-    pub fn rename(&self, name: &str) -> Result<()> {
-        self.change(name, None).map(drop)
+    pub fn rename(&self, name: &str, look: Option<&Look>) -> Result<()> {
+        self.change(name, None, look).map(drop)
     }
 
     /// Замок общий для всех окон и процессов. Перечитываем список уже под ним.
-    fn change(&self, name: &str, create: Option<Language>) -> Result<String> {
+    fn change(&self, name: &str, create: Option<Language>, look: Option<&Look>) -> Result<String> {
         let name = name.trim();
-        if !valid_name(name) {
+        if look.is_some_and(|style| !style.valid()) {
+            return Err(Error::Appearance);
+        }
+        // У основного профиля без имени подпись зависит от языка интерфейса.
+        // При смене аватара не закрепляем «Основной» или «Default» как имя.
+        let keep_default =
+            create.is_none() && self.current == DEFAULT && name.is_empty() && look.is_some();
+        if !valid_name(name) && !keep_default {
             return Err(Error::Name);
         }
         let _lock = self.lock()?;
@@ -230,7 +272,7 @@ impl Profiles {
         }) {
             return Err(Error::Duplicate);
         }
-        let id = if create.is_some() {
+        let (id, index_changed) = if create.is_some() {
             let n = getrandom::u64().map_err(|_| Error::Storage)?;
             let id = format!("{n:016x}");
             if entries.iter().any(|e| e.id == id) {
@@ -240,19 +282,28 @@ impl Profiles {
                 id: id.clone(),
                 name: name.into(),
             });
-            id
+            (id, true)
         } else {
             let entry = entries
                 .iter_mut()
                 .find(|e| e.id == self.current)
                 .ok_or(Error::Missing)?;
+            if keep_default && !entry.name.is_empty() {
+                return Err(Error::Name);
+            }
+            let changed = entry.name != name;
             entry.name = name.into();
-            entry.id.clone()
+            (entry.id.clone(), changed)
         };
         let bytes = serde_json::to_vec_pretty(&entries).map_err(|_| Error::Storage)?;
         if bytes.len() as u64 > MAX_INDEX {
             return Err(Error::Storage);
         }
+        let mut prefs = self.preferences()?;
+        let old = prefs.looks.get(&id).cloned();
+        let style_change = look.is_some_and(|style| {
+            Some(style) != old.as_ref() && (old.is_some() || style != &Look::default())
+        });
         if let Some(ui_language) = create {
             let parent = self.base.root.join(DIR);
             private_dir(&parent).map_err(|_| Error::Storage)?;
@@ -268,7 +319,21 @@ impl Profiles {
             settings.ui_language = ui_language;
             settings.save(&Paths { root }).map_err(|_| Error::Storage)?;
         }
-        write_bytes(&self.base.root.join(INDEX), &bytes).map_err(|_| Error::Storage)?;
+        if let Some(style) = look.filter(|_| style_change) {
+            prefs.looks.insert(id.clone(), style.clone());
+            prefs.save(self)?;
+        }
+        if index_changed && write_bytes(&self.base.root.join(INDEX), &bytes).is_err() {
+            if style_change {
+                if let Some(style) = old {
+                    prefs.looks.insert(id, style);
+                } else {
+                    prefs.looks.remove(&id);
+                }
+                let _ = prefs.save(self);
+            }
+            return Err(Error::Storage);
+        }
         Ok(id)
     }
 }

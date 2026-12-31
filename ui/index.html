@@ -187,23 +187,57 @@
 
 <dialog id="profileDialog" aria-labelledby="profileTitle">
   <div class="pf-head">
+    <button class="ib" id="profileReturn" data-i="back" aria-label="Назад" title="Назад" hidden></button>
     <h2 id="profileTitle">Профили Silqo</h2>
     <button class="ib" id="profileClose" data-i="x" aria-label="Закрыть" title="Закрыть" autofocus></button>
   </div>
   <div id="profilePicker">
+    <p class="pf-note" id="profileTabInfo" hidden></p>
     <div id="profileList"></div>
-    <button class="btn" id="profileAdd" hidden><span data-i="plus"></span>Новый профиль</button>
+    <div class="pf-footer" id="profileFooter" hidden>
+      <button class="btn ghost" id="profilePreferences"><span data-i="sliders"></span>Запуск и ссылки</button>
+      <button class="btn primary" id="profileAdd"><span data-i="plus"></span>Новый профиль</button>
+    </div>
   </div>
   <form id="profileForm" hidden>
-    <label for="profileName">Имя профиля</label>
-    <input id="profileName" autocomplete="off" spellcheck="false" maxlength="80" required aria-describedby="profileHelp profileError">
+    <div class="pf-identity">
+      <div id="profilePreview" aria-hidden="true"></div>
+      <div>
+        <label for="profileName">Имя профиля</label>
+        <input id="profileName" autocomplete="off" spellcheck="false" maxlength="80" required aria-describedby="profileHelp profileError">
+      </div>
+    </div>
+    <fieldset>
+      <legend>Аватар</legend>
+      <div class="pf-options" id="profileAvatars"></div>
+      <input type="file" id="profileFile" accept="image/png,image/jpeg,image/webp" hidden>
+    </fieldset>
+    <fieldset>
+      <legend>Цвет профиля</legend>
+      <div class="pf-options" id="profileColors"></div>
+    </fieldset>
     <p id="profileHelp"></p>
     <div class="pf-actions">
       <button class="btn ghost" type="button" id="profileBack">Отмена</button>
       <button class="btn primary" type="submit" id="profileSave"></button>
     </div>
   </form>
+  <div id="profileRouting" hidden>
+    <label class="pf-setting"><span>При запуске Silqo</span><select id="profileStartup"></select></label>
+    <label class="pf-setting"><span>Ссылки из других приложений</span><select id="profileExternal"></select></label>
+    <div class="pf-sites">
+      <h3>Правила для сайтов</h3>
+      <p class="pf-note">Только для внешних ссылок. Для каждого поддомена нужно своё правило.</p>
+      <form id="profileSiteForm">
+        <input id="profileSite" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2048" placeholder="github.com" aria-label="Адрес сайта" required>
+        <select id="profileDestination" aria-label="Профиль для сайта"></select>
+        <button class="btn primary" id="profileSiteSave" disabled>Добавить</button>
+      </form>
+      <div id="profileRules"></div>
+    </div>
+  </div>
   <p id="profileError" role="alert" hidden></p>
+  <p id="profileNotice" role="status" hidden></p>
 </dialog>
 
 <dialog id="extensionPrompt" class="extension-prompt" aria-labelledby="extensionPromptTitle">

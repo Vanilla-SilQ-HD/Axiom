@@ -13,6 +13,7 @@ mod newtab_tiles;
 pub(crate) mod passwords;
 mod permissions;
 mod pickers;
+pub(crate) mod profile_picker;
 mod profiles;
 mod split_view;
 mod tab_actions;
@@ -837,9 +838,14 @@ impl App {
             UiCmd::Overlay { open } => self.set_overlay(open),
             UiCmd::OpenSettings => self.open_settings(),
             UiCmd::ProfileList => self.profile_list(),
-            UiCmd::ProfileCreate { name } => self.profile_create(&name),
-            UiCmd::ProfileOpen { id } => self.profile_open(&id),
-            UiCmd::ProfileRename { name } => self.profile_rename(&name),
+            UiCmd::ProfileCreate { name, look, tab } => {
+                self.profile_create(&name, look.as_ref(), tab.as_ref())
+            }
+            UiCmd::ProfileOpen { id, tab } => self.profile_open(&id, tab.as_ref()),
+            UiCmd::ProfileRename { name, look } => self.profile_rename(&name, look.as_ref()),
+            UiCmd::ProfileTarget { target, id } => self.profile_target(target, &id),
+            UiCmd::ProfileSite { site, id } => self.profile_site(&site, id.as_deref()),
+            UiCmd::ProfileShortcut { id } => self.profile_shortcut(&id),
             UiCmd::PasswordList {
                 request,
                 container,

@@ -773,31 +773,85 @@ kbd{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 
 .ext-dev{margin-top:16px;color:var(--t2)}
 .ext-dev summary{cursor:pointer;margin-bottom:8px}
 /* Локальные профили */
-#profileDialog{width:min(410px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:calc(var(--r)*1.5);background:var(--s1);color:var(--t1);box-shadow:var(--shadow)}
+#profileDialog{width:min(454px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;padding:21px;border:1px solid var(--line);border-radius:calc(var(--r)*1.6);background:var(--s1);color:var(--t1);box-shadow:var(--shadow)}
 #profileDialog::backdrop{background:rgb(0 0 0/.38)}
-#profileDialog :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.pf-head,.pf-actions,.pf-row{display:flex;align-items:center;gap:10px}
-.pf-head{justify-content:space-between;margin-bottom:16px}
-.pf-head h2{margin:0;font-size:1.45em;font-weight:600;letter-spacing:-.02em}
-#profileList{display:grid;gap:5px;max-height:min(350px,50vh);overflow-y:auto;padding:4px;margin:-4px}
-.pf-row{width:100%;min-width:0;padding:11px 12px;border-radius:var(--r);text-align:left;color:var(--t1)}
-button.pf-row:hover{background:var(--s2)}
-button.pf-row>.i{margin:0 6px;color:var(--t2)}
+#profileDialog :focus-visible,#pf-start button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.pf-head,.pf-actions,.pf-row,.pf-open,.pf-rule,.pf-footer,.pf-options,.pf-brand{display:flex;align-items:center;gap:10px}
+.pf-head{margin-bottom:16px}
+.pf-head h2,#profileRouting h3,#pf-start h1{margin:0;flex:1;font-size:1.45em;font-weight:600;letter-spacing:-.02em}
+#profileList{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;max-height:min(350px,49vh);overflow-y:auto;padding:4px;margin:-4px}
+.pf-row,.pf-rule{min-width:0;padding:0 10px 0 12px;border-radius:var(--r);gap:6px;color:var(--t1);transition:background-color var(--d1)}
+.pf-open,button.pf-row{flex:1;min-width:0;min-height:62px;padding:8px 0;gap:12px;text-align:left;border-radius:var(--r)}
+button.pf-row{padding:10px 14px}
+button.pf-row:hover,.pf-row:not(.pf-current):hover,.pf-rule:hover{background:var(--s2)}
+.pf-row .ib:hover,.pf-rule .ib:hover,.pf-head .ib:hover{background:var(--s3)}
+.pf-open>.i,button.pf-row>.i{margin:0 5px;color:var(--t2)}
 .pf-current{background:color-mix(in oklab,var(--acc) 10%,var(--s1));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--acc) 20%,transparent)}
 .pf-current-label{font-size:.92em;font-weight:500;color:color-mix(in oklab,var(--acc) 60%,var(--t1))}
-.pf-avatar{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;font-weight:650;font-size:1.18em;background:oklch(.82 .105 var(--pf-hue));color:oklch(.24 .055 var(--pf-hue));overflow:hidden}
+.pf-avatar{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;font-weight:650;font-size:1.02em;background:var(--pf-color,oklch(.82 .105 var(--pf-hue,265)));color:oklch(.24 .055 var(--pf-hue,265));overflow:hidden}
 .pf-default{background:color-mix(in oklab,var(--acc) 18%,var(--s1));color:color-mix(in oklab,var(--acc) 65%,var(--t1))}
-.pf-default .i{width:22px;height:22px}
-#profileBtn .pf-avatar{width:21px;height:21px;font-size:11px}
+.pf-avatar .i{width:55%;height:55%;stroke-width:1.8px}
+.pf-avatar.pf-photo{padding:3px}
+.pf-photo img{width:100%;height:100%;min-width:0;min-height:0;border-radius:50%;object-fit:cover}
+#profileBtn .pf-avatar{width:22px;height:22px;font-size:9px}
+#profileBtn .pf-photo{padding:2px}
+#profileBtn .pf-avatar .i{width:15px;height:15px}
 .pf-info{flex:1;min-width:0}
-.pf-info strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:1.08em;font-weight:600}
-.pf-info small{display:block;margin-top:3px;color:var(--t2);font-size:.9em;line-height:1.35}
-#profileAdd{width:100%;height:38px;margin-top:16px}
-#profileForm label{display:block;margin-bottom:7px;font-weight:500}
-#profileName{width:100%;padding:10px 12px;border-radius:calc(var(--r)*.8);background:var(--bg);border:1px solid var(--line);font-size:1.08em}
-#profileHelp,#profileError{margin:12px 0 0;line-height:1.5;color:var(--t2)}
-#profileError{color:color-mix(in oklab,#e5484d 75%,var(--t1))}
-.pf-actions{justify-content:flex-end;margin-top:20px}
+.pf-info strong,.pf-info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-info strong{font-size:1.08em;font-weight:600}
+.pf-info small{margin-top:3px;color:var(--t2);font-size:.9em;line-height:1.35}
+.pf-footer{justify-content:space-between;flex-wrap:wrap;margin-top:16px;padding-top:15px;border-top:1px solid var(--line)}
+.pf-footer .btn,.pf-actions .btn{min-height:36px}
+#profileAdd{margin-left:auto}
+#profileForm label,#profileForm legend{display:block;margin-bottom:7px;padding:0;font-weight:500}
+.pf-identity{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:15px}
+#profilePreview .pf-avatar{width:62px;height:62px;font-size:1.55em}
+#profileDialog input:not([type=color]),#profileDialog select{width:100%;min-width:0;height:37px;padding:0 10px;border-radius:calc(var(--r)*.8);background:var(--bg);color:var(--t1);border:1px solid var(--line);text-overflow:ellipsis}
+#profileDialog select{padding-right:3px}
+#profileName{font-size:1.08em}
+#profileForm fieldset{margin:18px 0 0;min-width:0;border:0;padding:0}
+.pf-options{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:7px}
+.pf-options .ib,#profileForm .pf-custom{display:grid;position:relative;place-items:center;width:100%;height:auto;aspect-ratio:1;border-radius:50%;background:var(--swatch,var(--s2));color:var(--t1);margin:0}
+.pf-options .ib:hover,#profileForm .pf-custom:hover{box-shadow:0 0 0 2px var(--s1),0 0 0 3px var(--t3)}
+.pf-options .ib[aria-pressed=true],#profileForm .pf-chosen{box-shadow:0 0 0 2px var(--s1),0 0 0 4px var(--acc)}
+#profileColors .ib .i{color:#171923;stroke-width:2.4px}
+#profileColors .ib:not([aria-pressed=true]) .i{visibility:hidden}
+#profileForm .pf-custom{background:conic-gradient(#f5818e,#ffce68,#67df98,#70cdfa,#af96fc,#f5818e);color:#171923}
+#profileCustom{position:absolute;inset:0;width:100%;height:100%;padding:0;opacity:0}
+#profileForm .pf-custom:focus-within{outline:2px solid var(--t1);outline-offset:2px}
+#profileHelp,#profileError,#profileNotice,.pf-note{margin:14px 0 0;line-height:1.5;color:var(--t2);overflow-wrap:anywhere}
+#profileError{color:color-mix(in oklab,#e5484d 72%,var(--t1))}
+#profileNotice{color:color-mix(in oklab,#1aaf78 56%,var(--t1))}
+.pf-actions{justify-content:flex-end;margin-top:18px}
+.pf-setting{display:grid;grid-template-columns:1fr minmax(0,48%);gap:12px;align-items:center;margin-bottom:12px;font-weight:500}
+.pf-sites{border-top:1px solid var(--line);margin-top:19px;padding-top:16px}
+#profileRouting h3{font-size:1.12em}
+.pf-note{margin:5px 0 14px}
+#profileSiteForm{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;gap:6px;align-items:center}
+#profileSiteSave{height:36px;padding:0 11px}
+#profileRules{max-height:32vh;overflow:auto;padding:3px;margin:9px -3px -3px}
+#profileRules:empty{display:none}
+.pf-rule .pf-open{min-height:50px}
+.pf-rule .pf-avatar{width:30px;height:30px;font-size:.92em}
+.pf-rule .pf-info strong{font-size:1em}
+#pf-start{--h:286;--acc:#ad96ff}
+#pf-start[data-mode=light]{--acc:#6344cf}
+#pf-start body{overflow:auto;background:var(--bg);font-size:14px}
+#pf-start main{max-width:510px;margin:auto;padding:clamp(18px,6vw,32px)}
+.pf-brand{font-size:1.25em;font-weight:650;letter-spacing:-.04em}
+#pf-start h1{font-size:1.65em;margin:23px 0 18px}
+#pf-start #profileList{max-height:none;overflow:visible;gap:9px}
+#pf-start .pf-row{background:var(--s1);border:1px solid var(--line);min-height:66px}
+#pf-start .pf-row:hover{background:var(--s2)}
+#profileCancel{display:flex;margin:18px auto 0}
+@media (max-width:475px){
+  #profileDialog{padding:15px}
+  .pf-options{grid-template-columns:repeat(auto-fit,minmax(30px,1fr));gap:9px}
+  .pf-options .ib,#profileForm .pf-custom{max-width:36px}
+  #profileSiteForm{grid-template-columns:minmax(0,1fr) auto}
+  #profileSite{grid-column:1/-1}
+  .pf-footer .btn{padding:0 8px}
+}
 
 .extension-prompt{width:min(440px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px;border:1px solid var(--line);border-radius:var(--r);background:var(--s1);color:var(--t1);overflow:auto}
 .extension-prompt::backdrop{background:rgba(0,0,0,.4)}
