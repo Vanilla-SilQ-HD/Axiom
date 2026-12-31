@@ -45,6 +45,18 @@ Axiom and Silqo Preview 5 share one source profile. Silqo keeps your original pr
 
 The default data folder is `%LOCALAPPDATA%\Silqo\data` on Windows and `~/.local/share/silqo` on Linux, subject to `XDG_DATA_HOME`. For a portable copy, set `SILQO_PROFILE` to a separate directory.
 
+## Use separate profiles
+
+Select the profile icon next to Settings, then **New profile**. In a narrow window, look under **More**. Enter a name and choose **Create and open**. The new window uses your interface language and lets you start fresh or import data on the welcome screen.
+
+Each profile has its own tabs, bookmarks, history, settings, passwords and site logins. You can keep several profiles open at once. Select a profile to return to its window or use the pencil to rename the current profile. The menu is hidden in Incognito.
+
+<p align="center">
+  <img src="assets/screenshots/silqo-profiles-en.png" width="840" alt="Switch between the default, work and travel profiles">
+</p>
+
+Launching Silqo normally or following links from other apps opens the default profile even after you rename it. Its folder stays in place. To back up profiles, close Silqo and copy the entire data folder including `profiles.json` and `profiles`. Close other profiles before updating Silqo on Windows.
+
 ## Everyday use
 
 - Organize tabs into workspaces and groups, view two pages side by side or put inactive tabs to sleep.

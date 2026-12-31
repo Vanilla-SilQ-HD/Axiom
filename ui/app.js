@@ -306,6 +306,7 @@
     else toast(on ? uiText('Панель закладок показана') : uiText('Панель закладок скрыта — вернуть: Ctrl+Shift+B'));
   }
   // ---------- узкое окно: кнопки справа, которым не хватило места, — в «»» (ui/barfit.js) ----------
+  const profiles = createProfiles({ esc, send, setOverlay, incognito: INCOGNITO });
   const bf = createBarFit({ esc, ms, setOverlay, barDown: () => barDown(), layout: () => A.layout });
   // ---------- ссылки на приложения (ui/applink.js) ----------
   const xap = createAppLink({ esc, send, setOverlay });
@@ -420,7 +421,7 @@
       $('#parts').append(pin, head);
     }
     // Кнопки справа: «Обновить» и ответы — всегда первыми, остальные — в своём порядке.
-    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], set: ['#setBtn'] };
+    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], set: ['#profileBtn', '#setBtn'] };
     // «»» — то, что не влезло в узкое окно, — всегда последней.
     actsEl.append(...['#bivBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
     bf.fit();
@@ -2262,7 +2263,7 @@
     return null;
   }
   document.addEventListener('keydown', (e) => {
-    if (extensionPrompt.open) return;
+    if (extensionPrompt.open || profiles.isOpen()) return;
     const a = keyAction(e);
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
@@ -2512,6 +2513,9 @@
   const sitesIn = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   let firstSettings = true;
   const handlers = {
+    profile(m) { profiles.current(m.entry); },
+    profiles(m) { profiles.list(m.entries); },
+    profile_result(m) { profiles.result(m.error); },
     settings(m) {
       const s = m.settings || {};
       const language = s.ui_language === 'en' ? 'en' : 'ru';

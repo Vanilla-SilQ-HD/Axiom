@@ -16,7 +16,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde::Serialize;
 use tao::event_loop::EventLoopProxy;
 
-use crate::events::UserEvent;
+use crate::{events::UserEvent, storage::profiles::Profiles, ui::Language};
 
 mod notes;
 #[cfg(windows)]
@@ -31,6 +31,22 @@ const ASSET: &str = "Silqo-windows-x64.exe";
 const SUMS: &str = "SHA256SUMS.txt";
 /// Аргумент запуска новой версии сразу после обновления.
 pub const UPDATED_FLAG: &str = "--updated";
+
+fn reserve(profiles: &Profiles, language: Language) -> Result<Vec<std::fs::File>, String> {
+    use crate::storage::profiles::Error;
+    profiles.reserve_update().map_err(|err| {
+        match (err, language) {
+            (Error::Busy, Language::Ru) => {
+                "Закройте окна других профилей Silqo и повторите обновление."
+            }
+            (Error::Busy, Language::En) => "Close the other Silqo profiles and try updating again.",
+            (_, Language::Ru) => "Не удалось проверить список профилей Silqo.",
+            (_, Language::En) => "Could not check the list of Silqo profiles.",
+        }
+        .to_owned()
+    })
+}
+
 /// Как часто проверять, пока Silqo открыт.
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 /// Для предварительных сборок сохранён более частый интервал.
@@ -413,12 +429,22 @@ impl Updater {
     }
 
     /// «Обновить»: скачать новую версию в фоне (только там, где умеем сами).
-    pub fn install(&mut self, events: &EventLoopProxy<UserEvent>) -> bool {
+    pub fn install(
+        &mut self,
+        events: &EventLoopProxy<UserEvent>,
+        profiles: &Profiles,
+        language: Language,
+    ) -> bool {
         let Some(release) = self.latest.clone() else {
             return false;
         };
         if self.how != How::InPlace || !matches!(self.phase, Phase::Idle | Phase::Failed) {
             return false;
+        }
+        if let Err(message) = reserve(profiles, language) {
+            self.phase = Phase::Failed;
+            self.error = message;
+            return true;
         }
         self.phase = Phase::Downloading;
         self.received = 0;
@@ -439,9 +465,20 @@ impl Updater {
 
     /// Новый exe скачан и проверен: ставим его на место и запускаем.
     /// `true` — новая версия запущена, этому процессу пора выйти.
-    pub fn on_downloaded(&mut self, result: Result<Downloaded, String>) -> bool {
+    pub fn on_downloaded(
+        &mut self,
+        result: Result<Downloaded, String>,
+        profiles: &Profiles,
+        language: Language,
+    ) -> bool {
         let installed = result.and_then(|new| {
-            install_and_launch(&new.part, &new.sha256).map_err(|e| format!("{e:#}"))
+            let _locks = reserve(profiles, language)?;
+            install_and_launch(
+                &new.part,
+                &new.sha256,
+                Profiles::argument(&profiles.current),
+            )
+            .map_err(|e| format!("{e:#}"))
         });
         match installed {
             Ok(()) => {
@@ -877,7 +914,7 @@ pub(crate) fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Ставит новый exe на место текущего и запускает его. При ошибке всё возвращается как было.
 #[cfg(windows)]
-fn install_and_launch(part: &Path, sha256: &str) -> Result<()> {
+fn install_and_launch(part: &Path, sha256: &str, profile: Option<String>) -> Result<()> {
     use std::fs;
 
     let exe = std::env::current_exe().context("не найден путь к silqo.exe")?;
@@ -911,7 +948,7 @@ fn install_and_launch(part: &Path, sha256: &str) -> Result<()> {
             return Err(err);
         }
     };
-    let spawned = Command::new(&exe).arg(UPDATED_FLAG).spawn();
+    let spawned = Command::new(&exe).arg(UPDATED_FLAG).args(profile).spawn();
     drop(file);
     if let Err(err) = spawned {
         undo();
@@ -944,7 +981,7 @@ fn open_locked(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 #[cfg(not(windows))]
-fn install_and_launch(_part: &Path, _sha256: &str) -> Result<()> {
+fn install_and_launch(_part: &Path, _sha256: &str, _profile: Option<String>) -> Result<()> {
     bail!("скачайте подходящий пакет Silqo со страницы выпуска")
 }
 

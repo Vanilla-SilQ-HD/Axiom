@@ -42,10 +42,19 @@ use serde::Serialize;
 /// Этот процесс стал главным окном профиля: отмечаем версию в профиле
 /// и в фоне подтягиваем устаревшую установленную копию (Windows).
 /// Возвращает прежнюю версию, если Silqo с неё обновился.
-pub fn started(paths: &crate::storage::Paths) -> Option<crate::update::Version> {
+pub fn started(
+    paths: &crate::storage::Paths,
+    profiles: &crate::storage::profiles::Profiles,
+) -> Option<crate::update::Version> {
     let before = handoff::record(paths);
-    #[cfg(windows)]
-    refresh::spawn();
+    // В другом профиле может идти скачивание в ту же папку.
+    if cfg!(windows)
+        && let Ok(_locks) = profiles.reserve_update()
+    {
+        crate::update::cleanup();
+        #[cfg(windows)]
+        refresh::spawn(_locks);
+    }
     before
 }
 

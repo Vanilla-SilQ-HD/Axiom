@@ -19,10 +19,10 @@ pub struct Proc {
     pub name: String,
 }
 
-/// Процесс `root` и все его потомки: сначала он сам. Пусто — систему спросить не вышло.
+/// Движки и другие процессы этого профиля. Пусто — систему спросить не вышло.
 pub fn tree(root: u32) -> Vec<Proc> {
     let mut all = list();
-    let keep = descendants(&all, root);
+    let keep = walk(&all, root, true);
     let mut tree: Vec<Proc> = keep.into_iter().map(|i| all[i].clone()).collect();
     all.clear();
     fill_memory(&mut tree);
@@ -31,7 +31,12 @@ pub fn tree(root: u32) -> Vec<Proc> {
 
 /// Номера в `all` процесса `root` и всех его потомков (корень первым). Ребёнок
 /// моложе родителя: так процесс с тем же номером, но от умершего родителя, не попадёт.
+#[cfg(any(windows, test))]
 pub fn descendants(all: &[Proc], root: u32) -> Vec<usize> {
+    walk(all, root, false)
+}
+
+fn walk(all: &[Proc], root: u32, profile_only: bool) -> Vec<usize> {
     let Some(first) = all.iter().position(|p| p.pid == root) else {
         return Vec::new();
     };
@@ -43,6 +48,9 @@ pub fn descendants(all: &[Proc], root: u32) -> Vec<usize> {
             if p.parent == parent.pid
                 && p.pid != parent.pid
                 && p.started >= parent.started
+                // Silqo запускает другой профиль тем же exe. Его память и звук
+                // учитывает уже его собственный диспетчер задач и микшер.
+                && (!profile_only || all[first].name.is_empty() || p.name != all[first].name)
                 && !out.contains(&i)
             {
                 out.push(i);
@@ -280,6 +288,16 @@ mod tests {
         let pids: Vec<u32> = descendants(&all, 10).iter().map(|&i| all[i].pid).collect();
         assert_eq!(pids, vec![10, 11, 12, 13]);
         assert!(descendants(&all, 99).is_empty());
+    }
+
+    #[test]
+    fn other_profile_and_its_webviews_have_their_own_totals() {
+        let mut all = vec![p(1, 0, 0), p(2, 1, 1), p(3, 1, 2), p(4, 3, 3)];
+        all[0].name = "silqo.exe".into();
+        all[2].name = "silqo.exe".into();
+        assert_eq!(walk(&all, 1, true), vec![0, 1]);
+        assert_eq!(walk(&all, 3, true), vec![2, 3]);
+        assert_eq!(descendants(&all, 1), vec![0, 1, 2, 3]);
     }
 
     #[test]

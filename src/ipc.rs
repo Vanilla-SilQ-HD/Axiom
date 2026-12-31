@@ -341,6 +341,16 @@ pub enum UiCmd {
     },
     /// Кнопка настроек, Ctrl+,: открыть вкладку настроек (или перейти на неё).
     OpenSettings,
+    ProfileList,
+    ProfileCreate {
+        name: String,
+    },
+    ProfileRename {
+        name: String,
+    },
+    ProfileOpen {
+        id: String,
+    },
     /// Локальный менеджер паролей. Все операции с хранилищем выполняет фоновый поток.
     PasswordList {
         request: u64,
@@ -990,6 +1000,12 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::Import { browser, items } if !items.valid(*browser) => {
             return Err(IpcError::Invalid("import_items"));
         }
+        UiCmd::ProfileCreate { name } | UiCmd::ProfileRename { name } => {
+            short(name, 256, "profile_name")?
+        }
+        UiCmd::ProfileOpen { id } if !crate::storage::profiles::valid_id(id) => {
+            return Err(IpcError::Invalid("profile_id"));
+        }
         UiCmd::Navigate { input } => short(input, MAX_INPUT, "input")?,
         UiCmd::NewTab { input: Some(input) } => short(input, MAX_INPUT, "input")?,
         UiCmd::Ai { query: Some(q), .. } | UiCmd::AiAsk { query: q } => {
@@ -1491,6 +1507,15 @@ pub enum ToUi<'a> {
     },
     Settings {
         settings: &'a crate::settings::Settings,
+    },
+    Profile {
+        entry: &'a crate::storage::profiles::Entry,
+    },
+    Profiles {
+        entries: Vec<crate::storage::profiles::Entry>,
+    },
+    ProfileResult {
+        error: Option<crate::storage::profiles::Error>,
     },
     /// Все закладки: из них интерфейс строит панель закладок.
     Bookmarks {

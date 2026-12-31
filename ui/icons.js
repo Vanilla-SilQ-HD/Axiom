@@ -7,6 +7,7 @@ const ICONS = {
   back: '<path d="M15 6l-6 6 6 6"/>',
   fwd: '<path d="M9 6l6 6-6 6"/>',
   reload: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5V9H15"/>',
+  profile: '<circle cx="12" cy="12" r="9.3"/><circle cx="12" cy="9" r="3"/><path d="M5.5 18.5c1.2-5.8 11.8-5.8 13 0"/>',
   plus: '<path d="M12 5.5v13M5.5 12h13"/>',
   minus: '<path d="M5.5 12h13"/>',
   x: '<path d="M7 7l10 10M17 7L7 17"/>',

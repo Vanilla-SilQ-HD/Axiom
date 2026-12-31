@@ -19,14 +19,17 @@ use super::{same_file, windows};
 use crate::update::{self, Version};
 
 /// Проверяет и при необходимости обновляет установленную копию в фоновом потоке.
-pub fn spawn() {
-    thread::spawn(|| match refresh() {
-        Ok(Some(old)) => eprintln!(
-            "установленная копия обновлена: {old} → {}",
-            Version::current()
-        ),
-        Ok(None) => {}
-        Err(err) => eprintln!("установленная копия не обновлена: {err:#}"),
+pub fn spawn(locks: Vec<fs::File>) {
+    thread::spawn(move || {
+        let _locks = locks;
+        match refresh() {
+            Ok(Some(old)) => eprintln!(
+                "установленная копия обновлена: {old} → {}",
+                Version::current()
+            ),
+            Ok(None) => {}
+            Err(err) => eprintln!("установленная копия не обновлена: {err:#}"),
+        }
     });
 }
 

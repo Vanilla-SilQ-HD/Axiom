@@ -52,18 +52,49 @@ use crate::{app::App, events::UserEvent};
 static OPENING_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn main() {
-    if let Err(err) = run() {
-        report_fatal(&err);
-        std::process::exit(1);
-    }
-}
-
-fn run() -> Result<()> {
     // `args_os`: `args()` паникует на имени файла не в UTF-8 (бывает на Linux).
     let args: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
+    if let Err(err) = run(&args) {
+        report_fatal(&err, &args);
+        std::process::exit(1);
+    }
+}
+
+// Ключ профиля только в начале или за внутренним ключом перезапуска.
+// Аргументы после ссылки из другой программы профиль выбрать не могут.
+fn profile_id(args: &[String]) -> Result<&str> {
+    let first = args.first().map(String::as_str);
+    let flag = match first {
+        Some(RELAUNCH_FLAG | update::UPDATED_FLAG | system::handoff::FLAG) => {
+            args.get(1).map(String::as_str)
+        }
+        _ => first,
+    };
+    if flag == Some("--profile") {
+        anyhow::bail!("нужен идентификатор профиля");
+    }
+    let id = flag
+        .and_then(|s| s.strip_prefix("--profile="))
+        .unwrap_or(storage::profiles::DEFAULT);
+    anyhow::ensure!(
+        storage::profiles::valid_id(id),
+        "неверный идентификатор профиля"
+    );
+    Ok(id)
+}
+
+fn selected(args: &[String]) -> Result<(storage::profiles::Profiles, storage::Paths)> {
+    let id = profile_id(args)?;
+    Ok(storage::profiles::Profiles::select(
+        storage::Paths::resolve()?,
+        id,
+    )?)
+}
+
+fn run(args: &[String]) -> Result<()> {
     // Служебные команды без окна — только первым аргументом. Windows подставляет
     // адрес ссылки в `"silqo.exe" "%1"` как есть, и ссылка с кавычкой внутри
     // (`https://x/" --uninstall "`) иначе добавила бы свои ключи.
@@ -84,12 +115,14 @@ fn run() -> Result<()> {
     let relaunched = command == Some(RELAUNCH_FLAG);
     let handed_off = command == Some(system::handoff::FLAG);
     let urls: Vec<String> = args
-        .into_iter()
+        .iter()
         .filter(|a| !a.starts_with("--"))
+        .cloned()
         .map(absolute_file)
         .collect();
 
-    let paths = storage::Paths::resolve()?;
+    let (profiles, paths) = selected(args)?;
+    let profile_arg = storage::profiles::Profiles::argument(&profiles.current);
     // До GTK и до первых потоков: переменные читают драйвер и процессы WebKit.
     // Тяжёлый режим, с которым Silqo раз за разом падает, уступает «Авто».
     #[cfg(target_os = "linux")]
@@ -103,7 +136,7 @@ fn run() -> Result<()> {
     if !updated
         && !handed_off
         && std::env::var_os(system::handoff::NO_HANDOFF).is_none()
-        && system::handoff::to_newer(&paths, &urls)
+        && system::handoff::to_newer(&paths, &urls, profile_arg.as_deref())
     {
         return Ok(());
     }
@@ -131,14 +164,21 @@ fn run() -> Result<()> {
     // Без WebView2 окна не будет: спросить, установить ли его, а не закрыться молча.
     #[cfg(windows)]
     system::webview2::ensure()?;
-    update::cleanup();
     stats::start(&paths.root);
-    let updated_from = system::started(&paths);
+    let updated_from = system::started(&paths, &profiles);
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     #[cfg(windows)]
     system::session_end::install();
-    let mut app = App::new(&event_loop, paths, &urls, updated, updated_from, relaunched)?;
+    let mut app = App::new(
+        &event_loop,
+        paths,
+        profiles,
+        &urls,
+        updated,
+        updated_from,
+        relaunched,
+    )?;
     events::spawn_ticker(event_loop.create_proxy());
     #[cfg(target_os = "linux")]
     quit_on_signals(event_loop.create_proxy());
@@ -175,7 +215,7 @@ fn run() -> Result<()> {
             // Закрылись сами: следующий запуск не примет это за вылет.
             reports::finish();
             if restart && !system::session_ending() {
-                relaunch();
+                relaunch(profile_arg.as_deref());
             }
             *control_flow = ControlFlow::Exit;
         }
@@ -188,9 +228,13 @@ const RELAUNCH_FLAG: &str = "--relaunch";
 
 /// Запускает Silqo заново (поставили WARP: прокси движку дают только при запуске).
 /// Новый процесс ждёт, пока этот отпустит замок профиля, и восстанавливает вкладки.
-fn relaunch() {
-    let spawned = std::env::current_exe()
-        .and_then(|exe| std::process::Command::new(exe).arg(RELAUNCH_FLAG).spawn());
+fn relaunch(profile: Option<&str>) {
+    let spawned = std::env::current_exe().and_then(|exe| {
+        std::process::Command::new(exe)
+            .arg(RELAUNCH_FLAG)
+            .args(profile)
+            .spawn()
+    });
     if let Err(err) = spawned {
         eprintln!("не удалось запустить Silqo заново: {err}");
     }
@@ -267,19 +311,21 @@ fn absolute_file(arg: String) -> String {
 
 /// Пишет фатальную ошибку в stderr и в файл рядом с профилем,
 /// потому что в release-сборке на Windows консоли нет.
-fn report_fatal(err: &anyhow::Error) {
+fn report_fatal(err: &anyhow::Error, args: &[String]) {
     let text = format!("Silqo не смог запуститься: {err:#}");
     eprintln!("{text}");
-    if let Ok(paths) = storage::Paths::resolve() {
+    let selected = selected(args);
+    if let Ok((_, paths)) = &selected {
         use std::io::Write;
         let _ = storage::create_private(&paths.root.join("last-error.log"))
             .and_then(|mut file| file.write_all(text.as_bytes()));
         reports::finish();
-        #[cfg(windows)]
-        if OPENING_WINDOW.load(std::sync::atomic::Ordering::Relaxed)
-            && !system::webview2::shown(err)
-        {
-            system::webview2::tell_start_failed(err, settings::Settings::load(&paths).ui_language);
-        }
+    }
+    #[cfg(windows)]
+    if OPENING_WINDOW.load(std::sync::atomic::Ordering::Relaxed) && !system::webview2::shown(err) {
+        let language = selected
+            .map(|(_, p)| settings::Settings::load(&p).ui_language)
+            .unwrap_or_default();
+        system::webview2::tell_start_failed(err, language);
     }
 }

@@ -13,6 +13,7 @@ mod newtab_tiles;
 pub(crate) mod passwords;
 mod permissions;
 mod pickers;
+mod profiles;
 mod split_view;
 mod tab_actions;
 mod tab_groups;
@@ -51,6 +52,7 @@ use crate::{
         history::History,
         import::{self, Browser},
         pinned::Pinned,
+        profiles::Profiles,
         session::{Place, SavedGroup, SavedSpace, SavedTab, SavedWindow, Session},
     },
     system,
@@ -194,6 +196,7 @@ pub struct App {
     pending_windows: Vec<windows::NewWindow>,
     events: EventLoopProxy<UserEvent>,
     paths: Paths,
+    profiles: Profiles,
     settings: Settings,
     assistant: crate::agent::Client,
     history: History,
@@ -246,6 +249,7 @@ impl App {
     pub fn new(
         event_loop: &EventLoop<UserEvent>,
         paths: Paths,
+        profiles: Profiles,
         open: &[String],
         just_updated: bool,
         updated_from: Option<crate::update::Version>,
@@ -418,6 +422,7 @@ impl App {
             events,
             assistant: crate::agent::Client::load(&paths.root),
             paths,
+            profiles,
             settings,
             history,
             passwords,
@@ -703,6 +708,7 @@ impl App {
                 self.send(&ToUi::System {
                     status: system::status(),
                 });
+                self.profile_ready();
                 self.push_agent_config();
                 if let Some(look) = &self.ai_look {
                     self.send(&ToUi::AiLook(look));
@@ -830,6 +836,10 @@ impl App {
             UiCmd::AiPopOut => self.pop_out_ai(),
             UiCmd::Overlay { open } => self.set_overlay(open),
             UiCmd::OpenSettings => self.open_settings(),
+            UiCmd::ProfileList => self.profile_list(),
+            UiCmd::ProfileCreate { name } => self.profile_create(&name),
+            UiCmd::ProfileOpen { id } => self.profile_open(&id),
+            UiCmd::ProfileRename { name } => self.profile_rename(&name),
             UiCmd::PasswordList {
                 request,
                 container,
@@ -1218,7 +1228,10 @@ impl App {
                 }
             }
             UiCmd::UpdateInstall => {
-                if self.updater.install(&self.events) {
+                if self
+                    .updater
+                    .install(&self.events, &self.profiles, self.settings.ui_language)
+                {
                     self.push_update(false);
                 }
             }
@@ -3493,7 +3506,9 @@ impl App {
                 self.push_update(false);
             }
             UpdateEvent::Downloaded(result) => {
-                let restart = self.updater.on_downloaded(result);
+                let restart =
+                    self.updater
+                        .on_downloaded(result, &self.profiles, self.settings.ui_language);
                 self.push_update(false);
                 if restart {
                     // Новая версия уже запущена и ждёт, пока этот процесс закроется.

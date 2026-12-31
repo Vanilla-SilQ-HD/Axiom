@@ -49,7 +49,15 @@ fn normalize(path: &str) -> String {
 #[cfg_attr(not(windows), allow(dead_code))]
 fn inside(command_line: &str, root: &Path) -> bool {
     let root = normalize(&root.to_string_lossy());
-    user_data_dir(command_line).is_some_and(|dir| dir.starts_with(&format!("{root}\\")))
+    user_data_dir(command_line).is_some_and(|dir| {
+        let Some(relative) = dir.strip_prefix(&format!("{root}\\")) else {
+            return false;
+        };
+        // Не трогаем работающий движок другого профиля в profiles/<id>/webview.
+        let folder = relative.strip_suffix("\\ebwebview").unwrap_or(relative);
+        matches!(folder, "webview" | "webview-ai" | "webview-ui")
+            || (folder.starts_with("ai-") && !folder.contains('\\'))
+    })
 }
 
 /// Закрыть оставшиеся движки профиля `root`. Сколько процессов закрыто.
@@ -210,6 +218,14 @@ mod tests {
         assert!(inside(ours, root));
         let axiom = r#"msedgewebview2.exe --user-data-dir="C:\Users\Ann\AppData\Local\Axiom\data\webview\EBWebView""#;
         assert!(!inside(axiom, root));
+        let work = format!(r"{ROOT}\profiles\0123456789abcdef");
+        let engine = format!(r#"x.exe --user-data-dir="{work}\webview\EBWebView""#);
+        assert!(!inside(&engine, root));
+        assert!(inside(&engine, Path::new(&work)));
+        assert!(inside(
+            &format!(r#"x.exe --user-data-dir="{ROOT}\ai-3\EBWebView""#),
+            root
+        ));
         // Другая программа на WebView2 и соседний профиль с похожим именем — не наши.
         let other = r#"x.exe --user-data-dir="C:\Users\Ann\AppData\Local\Teams\EBWebView""#;
         assert!(!inside(other, root));

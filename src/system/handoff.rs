@@ -35,7 +35,7 @@ struct LastRun {
 }
 
 /// `true` — адреса отданы более новой версии, этому процессу пора выйти.
-pub fn to_newer(paths: &Paths, urls: &[String]) -> bool {
+pub fn to_newer(paths: &Paths, urls: &[String], profile: Option<&str>) -> bool {
     let file = paths.root.join(FILE);
     let Some(last) = read_json::<LastRun>(&file) else {
         return false;
@@ -57,7 +57,12 @@ pub fn to_newer(paths: &Paths, urls: &[String]) -> bool {
             return false;
         }
     };
-    match Command::new(&exe).arg(FLAG).args(urls).spawn() {
+    match Command::new(&exe)
+        .arg(FLAG)
+        .args(profile)
+        .args(urls)
+        .spawn()
+    {
         Ok(_) => true,
         Err(err) => {
             // Лучше открыть ссылку старой версией, чем потерять её.

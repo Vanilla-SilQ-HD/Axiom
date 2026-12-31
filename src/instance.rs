@@ -162,6 +162,14 @@ fn lock(root: &Path) -> Lock {
     }
 }
 
+/// На время замены общего exe другие профили должны оставаться закрытыми.
+pub fn reserve(root: &Path) -> Option<File> {
+    match lock(root) {
+        Lock::Ours(file) => Some(file),
+        Lock::Held | Lock::Unsupported => None,
+    }
+}
+
 /// Почему адреса не переданы.
 #[derive(Debug, PartialEq)]
 enum Failed {
