@@ -9,6 +9,7 @@ pub mod permissions;
 pub mod pinned;
 pub mod profiles;
 pub mod session;
+pub mod tab_library;
 pub mod zoom;
 
 use std::{

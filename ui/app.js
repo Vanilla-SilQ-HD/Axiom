@@ -278,6 +278,7 @@
   // ---------- меню вкладки (ui/tabmenu.js) ----------
   const tm = createTabMenu({
     profile: INCOGNITO ? null : (tab) => profiles.openTab(tab),
+    collect: INCOGNITO ? null : (tab) => library.collect(tab),
     send, ms, esc, setOverlay, NEWTAB, tabs: () => S.tabs, canRestore: () => S.canRestore, volume: () => SYS.platform !== 'linux',
     active: () => S.active,
     // Группы — только открытого пространства: в группу другого вкладку не поставить.
@@ -308,6 +309,7 @@
   }
   // ---------- узкое окно: кнопки справа, которым не хватило места, — в «»» (ui/barfit.js) ----------
   const profiles = createProfiles({ esc, send, setOverlay, incognito: INCOGNITO });
+  const library = createTabLibrary({ send, setOverlay, toast, incognito: INCOGNITO, tabNames: TAB_NAMES });
   const bf = createBarFit({ esc, ms, setOverlay, barDown: () => barDown(), layout: () => A.layout });
   // ---------- ссылки на приложения (ui/applink.js) ----------
   const xap = createAppLink({ esc, send, setOverlay });
@@ -422,7 +424,7 @@
       $('#parts').append(pin, head);
     }
     // Кнопки справа: «Обновить» и ответы — всегда первыми, остальные — в своём порядке.
-    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], set: ['#profileBtn', '#setBtn'] };
+    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], set: ['#libraryBtn', '#profileBtn', '#setBtn'] };
     // «»» — то, что не влезло в узкое окно, — всегда последней.
     actsEl.append(...['#bivBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
     bf.fit();
@@ -2242,6 +2244,7 @@
     if (mod && c === 'KeyF') return 'find';
     if (mod && c === 'KeyD') return 'bookmark';
     if (mod && e.shiftKey && c === 'KeyB') return 'bookmarks_bar';
+    if (mod && e.shiftKey && c === 'KeyA') return 'tab_library';
     if (mod && c === 'KeyJ') return 'downloads';
     if (mod && !e.shiftKey && c === 'KeyH') return 'history';
     if ((mod && e.shiftKey && c === 'KeyR') || (c === 'F5' && (mod || e.shiftKey))) return 'hard_reload';
@@ -2264,7 +2267,7 @@
     return null;
   }
   document.addEventListener('keydown', (e) => {
-    if (extensionPrompt.open || profiles.isOpen()) return;
+    if (extensionPrompt.open || profiles.isOpen() || library.isOpen()) return;
     const a = keyAction(e);
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
@@ -2280,6 +2283,7 @@
     if (e.key === 'Escape' && panels.isOpen() && document.activeElement !== inp) { e.preventDefault(); panels.close(); }
   }, true);
   function hotkey(a) {
+    if (library.isOpen()) return;
     tm.close();
     bm.close();
     if (a !== 'downloads' && dl.isOpen()) dl.close();
@@ -2297,6 +2301,7 @@
       case 'history': if (!overlayReasons.has('onb')) openHistory(); break;
       case 'downloads': if (!overlayReasons.has('onb')) dl.toggle(); break;
       case 'bookmarks_bar': bm.close(); setBookmarksBar(A.bookmarksBar === false); break;
+      case 'tab_library': if (!overlayReasons.has('onb') && !extensionPrompt.open && !profiles.isOpen()) library.open(); break;
       default: send({ cmd: 'hotkey', action: a });
     }
   }
@@ -2517,6 +2522,10 @@
     profile(m) { profiles.current(m.entry, m.look); },
     profiles(m) { profiles.list(m.entries, m.preferences); },
     profile_result(m) { profiles.result(m.error); },
+    library_tabs(m) { library.tabs(m.tabs); },
+    library(m) { library.list(m); },
+    library_favorites(m) { library.favorites(m.sessions); },
+    library_result(m) { library.result(m.error); },
     settings(m) {
       const s = m.settings || {};
       const language = s.ui_language === 'en' ? 'en' : 'ru';

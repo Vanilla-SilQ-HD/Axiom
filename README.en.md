@@ -62,6 +62,22 @@ Each profile has its own tabs, bookmarks, history, settings, passwords and site 
 
 To back up profiles, close Silqo and copy the entire data folder including `profiles.json`, `profile-preferences.json` (if present) and `profiles`. Close other profiles before updating Silqo on Windows.
 
+## Tab library
+
+Press `Ctrl+Shift+A` or select the books icon next to your profile. In a narrow window, look under **More → Tab library**.
+
+- **Tabs.** Search by title, address, workspace or group. Use ↑ and ↓ to select a result and press Enter to switch to its window and workspace.
+- **Sessions.** Select **Save session**, enter a name and choose the current window or all regular windows. Silqo restores groups, pinned tabs, workspaces and split views in new windows. Your current tabs stay open.
+- **Favorites.** Select the star next to a session to launch it from the new tab page. If you hide site tiles in Settings, you can still open sessions from the library.
+- **Collections.** Right-click a website tab and choose **Add to collection**. Create a collection or select an existing one. Each link opens in a new tab.
+- **Duplicates.** Silqo compares full addresses, including queries and fragments. Select the copies to close, review them and confirm. Save any edits on those pages first. At least one copy stays open.
+
+<p align="center">
+  <img src="assets/screenshots/silqo-tab-library-en.png" width="840" alt="Searching tabs across two Silqo windows with workspace and group names">
+</p>
+
+The library is available in regular windows of the current profile. Sessions and collections save HTTP and HTTPS pages with no username or password in the address. A session can hold up to 500 tabs across 32 windows.
+
 ## Everyday use
 
 - Organize tabs into workspaces and groups, view two pages side by side or put inactive tabs to sleep.

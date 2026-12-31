@@ -114,7 +114,10 @@ fn directory(path: &Path) -> bool {
 
 // В отличие от read_json, не откладываем непонятный файл в сторону.
 // Иначе при следующем сохранении можно потерять все профили или правила.
-fn read_checked<T: serde::de::DeserializeOwned>(path: &Path, max: u64) -> Result<Option<T>> {
+pub(super) fn read_checked<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    max: u64,
+) -> Result<Option<T>> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Ok(m) if m.is_file() && plain(&m) && m.len() <= max => {}

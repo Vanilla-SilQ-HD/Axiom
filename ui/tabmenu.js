@@ -144,6 +144,8 @@ function createTabMenu(ax) {
       ...split,
       // Единственная вкладка и так одна в своём окне.
       { a: 'window', ic: 'popout', t: uiText('Переместить в новое окно'), off: all.length < 2 },
+      ...(ax.collect && profileLink(t.url)
+        ? [{ a: 'collect', ic: 'folder', t: uiText('Добавить в коллекцию') }] : []),
       ...(ax.profile && profileLink(t.url)
         ? [{ a: 'profile', ic: 'profile', t: uiText('Открыть в другом профиле') }] : []),
       ...elsewhere,
@@ -470,8 +472,8 @@ function createTabMenu(ax) {
     const id = tabId;
     const gid = groupId;
     const sid = spaceId;
-    const source = a === 'profile' ? tab() : null;
-    if (source) ax.profile(source);
+    const source = a === 'profile' || a === 'collect' ? tab() : null;
+    if (source) ax[a](source);
     close();
     if (source) return;
     if (sid != null && a === 'sm-delete') { ax.send({ cmd: 'delete_space', id: sid }); return; }

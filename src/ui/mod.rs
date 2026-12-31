@@ -117,6 +117,16 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/profile-start.html"),
     },
     Asset {
+        path: "/tab-library.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/tab-library.css"),
+    },
+    Asset {
+        path: "/tab-library.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/tab-library.js"),
+    },
+    Asset {
         path: "/profiles.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/profiles.js"),

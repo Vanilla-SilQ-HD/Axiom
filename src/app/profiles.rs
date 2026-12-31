@@ -3,7 +3,7 @@
 
 use super::{App, Win, windows};
 use crate::{
-    ipc::{ProfileTab, ToUi},
+    ipc::{TabRef, ToUi},
     storage::profiles::{Entry, Error, Look, Target, web_url},
 };
 
@@ -53,7 +53,7 @@ impl App {
         });
     }
 
-    fn profile_urls(&self, source: Option<&ProfileTab>) -> Result<Vec<String>, Error> {
+    fn profile_urls(&self, source: Option<&TabRef>) -> Result<Vec<String>, Error> {
         let Some(source) = source else {
             return Ok(Vec::new());
         };
@@ -64,7 +64,7 @@ impl App {
         Ok(vec![tab.url.clone()])
     }
 
-    pub(super) fn profile_create(&self, name: &str, look: Option<&Look>, tab: Option<&ProfileTab>) {
+    pub(super) fn profile_create(&self, name: &str, look: Option<&Look>, tab: Option<&TabRef>) {
         if !self.win().private {
             let result = self.profile_urls(tab).and_then(|urls| {
                 let id = self
@@ -76,7 +76,7 @@ impl App {
         }
     }
 
-    pub(super) fn profile_open(&self, id: &str, tab: Option<&ProfileTab>) {
+    pub(super) fn profile_open(&self, id: &str, tab: Option<&TabRef>) {
         if !self.win().private {
             let result = self.profiles.lookup(id).and_then(|_| {
                 if id == self.profiles.current {

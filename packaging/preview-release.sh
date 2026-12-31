@@ -29,6 +29,7 @@ unzip -p Silqo-windows-x64.zip silqo.exe | cmp - Silqo-windows-x64.exe
 [[ $(dpkg-deb -f silqo_amd64.deb Version) == "$version~beta.$GITHUB_RUN_NUMBER" ]]
 tar --zstd -xOf silqo-x86_64.pkg.tar.zst .PKGINFO | grep -Fx "pkgver = ${version}beta$GITHUB_RUN_NUMBER-1"
 tar -tzf silqo-linux-x86_64.tar.gz silqo/silqo-browser silqo/silqo-browser.desktop
+tar -xOzf silqo-linux-x86_64.tar.gz silqo/icons/silqo-browser.svg | cmp - ../assets/logo.svg
 tar --zstd -tf silqo-x86_64.pkg.tar.zst usr/bin/silqo-browser usr/share/applications/silqo-browser.desktop
 for field in Breaks Replaces Conflicts; do
   [[ -z $(dpkg-deb -f silqo_amd64.deb "$field") ]]

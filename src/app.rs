@@ -18,6 +18,7 @@ mod profiles;
 mod split_view;
 mod tab_actions;
 mod tab_groups;
+mod tab_library;
 mod task_manager;
 mod translation;
 mod waking;
@@ -94,6 +95,7 @@ pub(crate) struct Win {
     window: Window,
     /// Окно инкогнито (см. `app/windows.rs`).
     private: bool,
+    library_open: bool,
     /// Область контента и панели ИИ от интерфейса (логические px).
     content: Option<Rect>,
     ai_rect: Option<Rect>,
@@ -710,6 +712,8 @@ impl App {
                     status: system::status(),
                 });
                 self.profile_ready();
+                self.win_mut().library_open = false;
+                self.library_ready();
                 self.push_agent_config();
                 if let Some(look) = &self.ai_look {
                     self.send(&ToUi::AiLook(look));
@@ -837,6 +841,7 @@ impl App {
             UiCmd::AiPopOut => self.pop_out_ai(),
             UiCmd::Overlay { open } => self.set_overlay(open),
             UiCmd::OpenSettings => self.open_settings(),
+            UiCmd::Library { action } => self.library_action(action),
             UiCmd::ProfileList => self.profile_list(),
             UiCmd::ProfileCreate { name, look, tab } => {
                 self.profile_create(&name, look.as_ref(), tab.as_ref())
@@ -1343,6 +1348,9 @@ impl App {
     }
 
     fn on_hotkey(&mut self, hotkey: Hotkey) -> Result<()> {
+        if hotkey == Hotkey::TabLibrary && self.win().private {
+            return Ok(());
+        }
         if self.win().fullscreen.leaves_on(hotkey) {
             self.leave_fullscreen();
         }
@@ -1410,6 +1418,103 @@ impl App {
 
     // ---------- вкладки ----------
 
+    /// Вкладки одного окна при запуске или при открытии сохранённой сессии.
+    fn restore_tabs(
+        &mut self,
+        win: WinId,
+        saved: &SavedWindow,
+        tabs: &[SavedTab],
+        saved_groups: &[SavedGroup],
+    ) {
+        self.enter(win);
+        // Пространства окна: номер в файле → пространство здесь, в том же порядке.
+        // Вкладка без своего (или с незнакомым) — в первом.
+        let spaces: Vec<(u64, crate::tabs::SpaceId)> = saved
+            .spaces
+            .iter()
+            .map(|s| {
+                let color =
+                    crate::tabs::group_color(&s.color).unwrap_or(crate::tabs::GROUP_COLORS[1]);
+                let id = self
+                    .tabs
+                    .make_space(win, s.name.clone(), s.icon.clone(), color);
+                (s.id, id)
+            })
+            .collect();
+        // Группы окна: номер в файле → группа здесь; свёрнутые — после всех
+        // вкладок, когда известна активная (её группа не сворачивается).
+        let mut groups: Vec<(u64, GroupId)> = Vec::new();
+        let mut collapsed = Vec::new();
+        // Пары разделённого вида: левая вкладка и доля её половины.
+        let mut ids = Vec::new();
+        for (i, saved_tab) in tabs.iter().enumerate() {
+            let group = saved_tab.group.and_then(|key| {
+                if let Some(&(_, g)) = groups.iter().find(|(k, _)| *k == key) {
+                    return Some(g);
+                }
+                let saved = saved_groups.iter().find(|g| g.id == key)?;
+                let color =
+                    crate::tabs::group_color(&saved.color).unwrap_or(crate::tabs::GROUP_COLORS[0]);
+                let g = self.tabs.make_group(win, None, saved.name.clone(), color);
+                groups.push((key, g));
+                if saved.collapsed {
+                    collapsed.push(g);
+                }
+                Some(g)
+            });
+            let id = self.tabs.add_in_group(
+                win,
+                saved_tab.url.clone(),
+                saved_tab.title.clone(),
+                saved_tab.ai,
+                Some(usize::MAX),
+                group,
+            );
+            if let Some(tab) = self.tabs.get_mut(id) {
+                tab.no_sleep = saved_tab.no_sleep;
+                tab.volume = crate::tabs::volume::clamp(saved_tab.volume);
+                tab.loaded = true;
+                tab.pinned = saved_tab.pinned;
+            }
+            // Без номера (или с незнакомым) — в первом пространстве окна, а не в
+            // том, что открыто сейчас.
+            let space = saved_tab
+                .space
+                .and_then(|key| spaces.iter().find(|(k, _)| *k == key))
+                .or(spaces.first())
+                .map(|&(_, s)| s);
+            if let Some(space) = space {
+                self.tabs.join_space(id, space);
+            }
+            if i == saved.active || self.tabs.active(win).is_none() {
+                self.tabs.set_active(id);
+            }
+            ids.push(id);
+            // Вкладка, открытая в своём пространстве последней.
+            for (saved_space, &(_, space)) in saved.spaces.iter().zip(&spaces) {
+                if saved_space.active == Some(i)
+                    && self.tabs.space_of(id) == Some(space)
+                    && let Some(s) = self.tabs.space_mut(space)
+                {
+                    s.last = Some(id);
+                }
+            }
+        }
+        // Закреплённые — первыми, группы — подряд, даже если файл правили руками.
+        self.tabs.settle(win);
+        // Пара — левая и следующая за ней вкладка окна.
+        for (i, saved_tab) in tabs.iter().enumerate() {
+            if let (Some(ratio), Some(&left), Some(&right)) =
+                (saved_tab.split, ids.get(i), ids.get(i + 1))
+            {
+                self.tabs.split(left, right, ratio);
+            }
+        }
+        for g in collapsed {
+            self.tabs.set_collapsed(g, true);
+        }
+    }
+
     /// Окна и вкладки прошлого запуска. `open` — адреса из командной строки (клик по
     /// ссылке в другой программе): они открываются в окне, которое было впереди.
     fn restore_session(
@@ -1424,93 +1529,7 @@ impl App {
                     0 => FIRST_WIN,
                     _ => self.restore_window(target, saved).unwrap_or(FIRST_WIN),
                 };
-                self.enter(win);
-                // Пространства окна: номер в файле → пространство здесь, в том же порядке.
-                // Вкладка без своего (или с незнакомым) — в первом.
-                let spaces: Vec<(u64, crate::tabs::SpaceId)> = saved
-                    .spaces
-                    .iter()
-                    .map(|s| {
-                        let color = crate::tabs::group_color(&s.color)
-                            .unwrap_or(crate::tabs::GROUP_COLORS[1]);
-                        let id = self
-                            .tabs
-                            .make_space(win, s.name.clone(), s.icon.clone(), color);
-                        (s.id, id)
-                    })
-                    .collect();
-                // Группы окна: номер в файле → группа здесь; свёрнутые — после всех
-                // вкладок, когда известна активная (её группа не сворачивается).
-                let mut groups: Vec<(u64, GroupId)> = Vec::new();
-                let mut collapsed = Vec::new();
-                // Пары разделённого вида: левая вкладка и доля её половины.
-                let mut ids = Vec::new();
-                for (i, saved_tab) in tabs.iter().enumerate() {
-                    let group = saved_tab.group.and_then(|key| {
-                        if let Some(&(_, g)) = groups.iter().find(|(k, _)| *k == key) {
-                            return Some(g);
-                        }
-                        let saved = session.groups.iter().find(|g| g.id == key)?;
-                        let color = crate::tabs::group_color(&saved.color)
-                            .unwrap_or(crate::tabs::GROUP_COLORS[0]);
-                        let g = self.tabs.make_group(win, None, saved.name.clone(), color);
-                        groups.push((key, g));
-                        if saved.collapsed {
-                            collapsed.push(g);
-                        }
-                        Some(g)
-                    });
-                    let id = self.tabs.add_in_group(
-                        win,
-                        saved_tab.url.clone(),
-                        saved_tab.title.clone(),
-                        saved_tab.ai,
-                        Some(usize::MAX),
-                        group,
-                    );
-                    if let Some(tab) = self.tabs.get_mut(id) {
-                        tab.no_sleep = saved_tab.no_sleep;
-                        tab.volume = crate::tabs::volume::clamp(saved_tab.volume);
-                        tab.loaded = true;
-                        tab.pinned = saved_tab.pinned;
-                    }
-                    // Без номера (или с незнакомым) — в первом пространстве окна, а не в
-                    // том, что открыто сейчас.
-                    let space = saved_tab
-                        .space
-                        .and_then(|key| spaces.iter().find(|(k, _)| *k == key))
-                        .or(spaces.first())
-                        .map(|&(_, s)| s);
-                    if let Some(space) = space {
-                        self.tabs.join_space(id, space);
-                    }
-                    if i == saved.active || self.tabs.active(win).is_none() {
-                        self.tabs.set_active(id);
-                    }
-                    ids.push(id);
-                    // Вкладка, открытая в своём пространстве последней.
-                    for (saved_space, &(_, space)) in saved.spaces.iter().zip(&spaces) {
-                        if saved_space.active == Some(i)
-                            && self.tabs.space_of(id) == Some(space)
-                            && let Some(s) = self.tabs.space_mut(space)
-                        {
-                            s.last = Some(id);
-                        }
-                    }
-                }
-                // Закреплённые — первыми, группы — подряд, даже если файл правили руками.
-                self.tabs.settle(win);
-                // Пара — левая и следующая за ней вкладка окна.
-                for (i, saved_tab) in tabs.iter().enumerate() {
-                    if let (Some(ratio), Some(&left), Some(&right)) =
-                        (saved_tab.split, ids.get(i), ids.get(i + 1))
-                    {
-                        self.tabs.split(left, right, ratio);
-                    }
-                }
-                for g in collapsed {
-                    self.tabs.set_collapsed(g, true);
-                }
+                self.restore_tabs(win, saved, tabs, &session.groups);
             }
         }
         // Окно, которое было впереди, создано последним.
@@ -1538,11 +1557,16 @@ impl App {
             self.activate(id);
         }
         self.enter(front);
+        self.wake_kept(None);
+    }
+
+    fn wake_kept(&mut self, only: Option<WinId>) {
         // Кроме тех, что не усыпляются: почта и мессенджеры должны сразу
         // присылать уведомления и звук, а не ждать, пока на них нажмут.
         let kept: Vec<TabId> = self
             .tabs
             .iter()
+            .filter(|t| only.is_none_or(|win| t.win == win))
             .filter(|t| t.is_sleeping() && t.kept_awake(&self.settings.no_sleep_sites))
             .map(|t| t.id)
             .collect();
@@ -1875,6 +1899,16 @@ impl App {
         self.close_tab_then(id, remember, None);
     }
 
+    fn remove_tab(&mut self, id: TabId, remember: bool) {
+        self.permissions_tab_gone(id);
+        self.passwords_tab_gone(id);
+        crate::adblock::forget(id);
+        self.park_if_busy(id);
+        let closed = self.tabs.remove(id, remember);
+        self.ai_tab_closed(closed.as_ref().and_then(|t| t.ai_query.as_deref()));
+        self.session_dirty = true;
+    }
+
     /// `prefer` — какую вкладку открыть вместо закрытой, если она ещё есть.
     fn close_tab_then(&mut self, id: TabId, remember: bool, prefer: Option<TabId>) {
         let (Some(index), Some(win)) = (self.tabs.index_of(id), self.tabs.win_of(id)) else {
@@ -1884,9 +1918,6 @@ impl App {
         let back = self.cur;
         self.enter(win);
         let was_active = self.tabs.is_active(id);
-        self.permissions_tab_gone(id);
-        self.passwords_tab_gone(id);
-        crate::adblock::forget(id);
         // Закрытые настройки, история, диспетчер задач и загрузки возвращают туда,
         // откуда их открыли.
         let own = self
@@ -1900,11 +1931,7 @@ impl App {
         if was_active && own.is_some_and(|t| t.is_settings()) {
             self.leave_settings();
         }
-        self.park_if_busy(id);
-        let closed = self.tabs.remove(id, remember);
-        self.ai_tab_closed(closed.as_ref().and_then(|t| t.ai_query.as_deref()));
-        drop(closed);
-        self.session_dirty = true;
+        self.remove_tab(id, remember);
         if self.tabs.count(win) == 0 {
             // Как в Chrome: последняя вкладка закрывает окно. Последнее окно закрывается
             // тем же путём, что и по кнопке ×: `shutdown` сохранит пустую сессию
@@ -3413,15 +3440,12 @@ impl App {
 
     // ---------- сохранение ----------
 
-    fn save_session(&mut self) {
-        // Открыты только окна инкогнито: в сессии остаётся последнее обычное окно, как
-        // в Chrome, — после выхода из инкогнито вернутся его вкладки.
-        if self.wins.iter().all(|w| w.private) {
-            self.session_dirty = false;
-            return;
-        }
+    fn capture_session(&self, only: Option<WinId>) -> Session {
         let mut session = Session::default();
         for (win, tabs) in self.session_windows() {
+            if only.is_some_and(|id| id != win.id) {
+                continue;
+            }
             let start = session.tabs.len();
             let mut active = 0;
             let spaces: Vec<&crate::tabs::Space> = self.tabs.spaces_in(win.id).collect();
@@ -3479,6 +3503,17 @@ impl App {
                 spaces: saved_spaces,
             });
         }
+        session
+    }
+
+    fn save_session(&mut self) {
+        // Открыты только окна инкогнито: в сессии остаётся последнее обычное окно, как
+        // в Chrome, — после выхода из инкогнито вернутся его вкладки.
+        if self.wins.iter().all(|w| w.private) {
+            self.session_dirty = false;
+            return;
+        }
+        let session = self.capture_session(None);
         match session.save(&self.paths) {
             Ok(()) => self.session_dirty = false,
             Err(err) => eprintln!("сессия не сохранена: {err:#}"),
@@ -3550,6 +3585,9 @@ impl App {
     fn push_state(&self) {
         let mut tiles = None;
         for win in &self.wins {
+            if win.library_open {
+                self.send_library_tabs(win);
+            }
             let tabs = self
                 .tabs
                 .in_window(win.id)

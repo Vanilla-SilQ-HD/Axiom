@@ -47,6 +47,8 @@ pub(super) enum Then {
     Page(&'static str),
     /// Ссылки из других программ.
     External(Vec<String>),
+    /// Одна из частей сохранённой сессии. У каждого окна свои пространства.
+    Library(std::rc::Rc<crate::storage::session::Session>, usize),
 }
 
 impl Win {
@@ -58,6 +60,7 @@ impl Win {
             last_ui_recovery: None,
             window,
             private,
+            library_open: false,
             content: None,
             ai_rect: None,
             overlay: false,
@@ -532,6 +535,15 @@ impl App {
                 Some(Then::Page(crate::tabs::TASKS)) => self.open_tasks(),
                 Some(Then::Page(crate::tabs::DOWNLOADS)) => self.open_downloads(),
                 Some(Then::External(urls)) => self.open_external(&urls),
+                Some(Then::Library(session, index)) => {
+                    if let Some((saved, tabs)) = session.windows().nth(index) {
+                        self.restore_tabs(win, saved, tabs, &session.groups);
+                        if let Some(id) = self.active() {
+                            self.activate(id);
+                        }
+                        self.wake_kept(Some(win));
+                    }
+                }
                 Some(Then::Page(_)) | None => {}
             }
             self.enter(win);

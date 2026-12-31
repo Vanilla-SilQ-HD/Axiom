@@ -90,7 +90,7 @@ fn desktop_file(name: &str, exe: &Path, argument: &str) -> Result<String, Error>
         }
         quoted.push(c);
     }
-    let icon = exe.with_file_name("icons").join("silqo.svg");
+    let icon = exe.with_file_name("icons").join("silqo-browser.svg");
     let icon = if icon.is_file() {
         icon.to_str().ok_or(Error::Shortcut)?.replace('\\', r"\\")
     } else {
@@ -156,6 +156,22 @@ mod tests {
             write(tmp.path(), &exe, &entry, Language::Ru),
             Err(Error::Shortcut)
         );
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn portable_shortcut_uses_the_bundled_icon() -> anyhow::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let exe = tmp.path().join("silqo-browser");
+        let icons = tmp.path().join("icons");
+        let icon = icons.join("silqo-browser.svg");
+        let shortcut = || desktop_file("Silqo", &exe, "--profile=default");
+        assert!(shortcut()?.lines().any(|line| line == "Icon=silqo-browser"));
+        fs::create_dir(&icons)?;
+        fs::write(&icon, include_bytes!("../../assets/logo.svg"))?;
+        let expected = format!("Icon={}", icon.display());
+        assert!(shortcut()?.lines().any(|line| line == expected));
         Ok(())
     }
 

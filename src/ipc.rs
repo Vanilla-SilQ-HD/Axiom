@@ -256,11 +256,79 @@ pub enum ImageAction {
     Cancel,
 }
 
-/// Сверяем адрес со вкладкой ещё раз перед открытием в другом профиле.
+/// Адрес вкладки на момент выбора в интерфейсе. При выполнении сверяем ещё раз.
 #[derive(Debug, Deserialize)]
-pub struct ProfileTab {
+pub struct TabRef {
     pub id: u64,
     pub url: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum LibraryAction {
+    Watch {
+        open: bool,
+    },
+    Focus {
+        id: u64,
+    },
+    Open {
+        id: u64,
+    },
+    CloseDuplicates {
+        keep: TabRef,
+        ids: Vec<u64>,
+        confirmed: bool,
+    },
+    Edit {
+        revision: u64,
+        change: LibraryEdit,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LibraryEdit {
+    SaveSession {
+        name: String,
+        all: bool,
+        favorite: bool,
+    },
+    CreateCollection {
+        name: String,
+        tab: Option<TabRef>,
+    },
+    AddSite {
+        id: u64,
+        tab: TabRef,
+    },
+    Rename {
+        id: u64,
+        name: String,
+    },
+    Favorite {
+        id: u64,
+        value: bool,
+    },
+    Remove {
+        id: u64,
+        confirmed: bool,
+    },
+}
+
+#[derive(Debug, Serialize)]
+pub struct LibraryTab<'a> {
+    pub id: u64,
+    pub window: usize,
+    pub here: bool,
+    pub space: &'a str,
+    pub group: Option<&'a str>,
+    pub title: &'a str,
+    pub url: &'a str,
+    pub active: bool,
+    pub pinned: bool,
+    pub web: bool,
+    pub protected: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -348,11 +416,14 @@ pub enum UiCmd {
     },
     /// Кнопка настроек, Ctrl+,: открыть вкладку настроек (или перейти на неё).
     OpenSettings,
+    Library {
+        action: LibraryAction,
+    },
     ProfileList,
     ProfileCreate {
         name: String,
         look: Option<crate::storage::profiles::Look>,
-        tab: Option<ProfileTab>,
+        tab: Option<TabRef>,
     },
     ProfileRename {
         name: String,
@@ -360,7 +431,7 @@ pub enum UiCmd {
     },
     ProfileOpen {
         id: String,
-        tab: Option<ProfileTab>,
+        tab: Option<TabRef>,
     },
     ProfileTarget {
         target: crate::storage::profiles::Target,
@@ -1022,6 +1093,41 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::Import { browser, items } if !items.valid(*browser) => {
             return Err(IpcError::Invalid("import_items"));
         }
+        UiCmd::Library { action } => match action {
+            LibraryAction::CloseDuplicates {
+                keep,
+                ids,
+                confirmed,
+            } => {
+                if !confirmed || ids.is_empty() || ids.len() > 500 {
+                    return Err(IpcError::Invalid("duplicates"));
+                }
+                short(&keep.url, MAX_INPUT, "tab_url")?;
+            }
+            LibraryAction::Edit { change, .. } => {
+                if matches!(
+                    change,
+                    LibraryEdit::Remove {
+                        confirmed: false,
+                        ..
+                    }
+                ) {
+                    return Err(IpcError::Invalid("remove_library_item"));
+                }
+                if let LibraryEdit::SaveSession { name, .. }
+                | LibraryEdit::CreateCollection { name, .. }
+                | LibraryEdit::Rename { name, .. } = change
+                {
+                    short(name, 256, "library_name")?;
+                }
+                if let LibraryEdit::AddSite { tab, .. }
+                | LibraryEdit::CreateCollection { tab: Some(tab), .. } = change
+                {
+                    short(&tab.url, MAX_INPUT, "tab_url")?;
+                }
+            }
+            _ => {}
+        },
         UiCmd::ProfileCreate { name, look, .. } | UiCmd::ProfileRename { name, look } => {
             short(name, 256, "profile_name")?;
             if look.as_ref().is_some_and(|style| !style.valid()) {
@@ -1555,6 +1661,20 @@ pub enum ToUi<'a> {
     Settings {
         settings: &'a crate::settings::Settings,
     },
+    LibraryTabs {
+        tabs: Vec<LibraryTab<'a>>,
+    },
+    Library {
+        revision: u64,
+        sessions: Vec<crate::storage::tab_library::Card<'a>>,
+        collections: &'a [crate::storage::tab_library::Collection],
+    },
+    LibraryFavorites {
+        sessions: Vec<crate::storage::tab_library::Card<'a>>,
+    },
+    LibraryResult {
+        error: Option<crate::storage::tab_library::Error>,
+    },
     Profile {
         entry: &'a crate::storage::profiles::Entry,
         look: Option<&'a crate::storage::profiles::Look>,
@@ -1880,6 +2000,24 @@ impl ToUi<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tab_library_requires_a_revision_and_bounded_selection() {
+        let edit = r#"{"cmd":"library","action":{"op":"edit","revision":2,"change":{"kind":"save_session","name":"Работа","all":false,"favorite":true}}}"#;
+        assert!(parse(edit).is_ok());
+        assert!(parse(&edit.replace(r#""revision":2,"#, "")).is_err());
+        assert!(parse(&edit.replace("Работа", &"x".repeat(257))).is_err());
+        let close = r#"{"cmd":"library","action":{"op":"close_duplicates","keep":{"id":2,"url":"https://example.org/"},"ids":[3],"confirmed":true}}"#;
+        assert!(parse(close).is_ok());
+        assert!(parse(&close.replace("true", "false")).is_err());
+        let remove = r#"{"cmd":"library","action":{"op":"edit","revision":2,"change":{"kind":"remove","id":1,"confirmed":true}}}"#;
+        assert!(parse(remove).is_ok());
+        assert!(parse(&remove.replace("true", "false")).is_err());
+        assert!(parse(&remove.replace(r#","confirmed":true"#, "")).is_err());
+        assert!(parse(&close.replace("[3]", "[]")).is_err());
+        assert!(parse(&close.replace("[3]", &format!("[{}3]", "3,".repeat(500)))).is_err());
+        assert!(parse(&close.replace("https://example.org/", &"x".repeat(MAX_INPUT + 1))).is_err());
+    }
 
     #[test]
     fn agent_edit_redacts_api_key() {
