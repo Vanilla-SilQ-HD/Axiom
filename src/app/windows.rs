@@ -62,6 +62,8 @@ impl Win {
             private,
             library_open: false,
             notebook_open: false,
+            search_index: None,
+            page_tools: tools::State::default(),
             content: None,
             ai_rect: None,
             overlay: false,
@@ -246,6 +248,7 @@ impl App {
         use crate::tabs::external::Event as Link;
         let tab = match event {
             UserEvent::Ui(win, _) => return self.known(*win),
+            UserEvent::PageTool(event) => return self.known(event.win),
             #[cfg(windows)]
             UserEvent::UiRendererLost(win) => return self.known(*win),
             UserEvent::TabTitle(id, _)

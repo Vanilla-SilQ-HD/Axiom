@@ -45,6 +45,7 @@ impl App {
         if let Ok(lib) = Library::load(&self.paths) {
             self.publish_library(&lib);
         }
+        self.invalidate_search();
         if let Ok(book) = Notebook::load(&self.paths) {
             for w in self.wins.iter().filter(|w| !w.private && w.notebook_open) {
                 send_ui(

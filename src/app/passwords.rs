@@ -1364,8 +1364,12 @@ impl App {
         let from = if source == "csv" {
             let picked = crate::system::dialog::pick(
                 &self.win().window,
-                crate::system::dialog::Pick::OpenCsv,
-                "Файл с паролями (CSV)",
+                crate::system::dialog::Pick::OpenCsv(self.settings.ui_language),
+                if self.settings.ui_language == crate::ui::Language::En {
+                    "Passwords file (CSV)"
+                } else {
+                    "Файл с паролями (CSV)"
+                },
                 crate::downloads::folder().as_deref(),
                 None,
             );
@@ -1405,10 +1409,18 @@ impl App {
     pub(super) fn password_export(&mut self, request: u64, container: Option<String>) {
         let picked = crate::system::dialog::pick(
             &self.win().window,
-            crate::system::dialog::Pick::SaveCsv,
-            "Куда сохранить пароли",
+            crate::system::dialog::Pick::SaveCsv(self.settings.ui_language),
+            if self.settings.ui_language == crate::ui::Language::En {
+                "Save passwords"
+            } else {
+                "Куда сохранить пароли"
+            },
             crate::downloads::folder().as_deref(),
-            Some("Пароли Silqo.csv"),
+            Some(if self.settings.ui_language == crate::ui::Language::En {
+                "Silqo passwords.csv"
+            } else {
+                "Пароли Silqo.csv"
+            }),
         );
         let Some(path) = picked else {
             self.password_cancelled(request);

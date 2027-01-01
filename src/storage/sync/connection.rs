@@ -46,6 +46,8 @@ pub struct Connection {
     pub key: Secret,
     pub automatic: bool,
     pub filter: Filter,
+    #[serde(default)]
+    pub devices: super::devices::Options,
 }
 
 impl std::fmt::Debug for Connection {
@@ -86,7 +88,12 @@ impl Remember {
 
 impl Connection {
     pub fn client(&self, paths: &Paths) -> Result<Client> {
-        if !self.filter.parts().any() && !self.filter.notes && !self.filter.reading {
+        if !self.devices.valid()
+            || (!self.filter.parts().any()
+                && !self.filter.notes
+                && !self.filter.reading
+                && !self.devices.enabled())
+        {
             return Err(Error::Format);
         }
         let key = Secret::from_string(self.key.expose().to_owned());
@@ -124,6 +131,7 @@ impl Connection {
             key: &'a str,
             automatic: bool,
             filter: Filter,
+            devices: &'a super::devices::Options,
         }
         let bytes = Zeroizing::new(
             serde_json::to_vec(&Fields {
@@ -133,6 +141,7 @@ impl Connection {
                 key: self.key.expose(),
                 automatic: self.automatic,
                 filter: self.filter,
+                devices: &self.devices,
             })
             .map_err(|_| Error::Vault)?,
         );
@@ -169,6 +178,7 @@ mod tests {
             key: Secret::default(),
             token: Secret::default(),
             automatic: false,
+            devices: crate::storage::sync::devices::Options::default(),
             filter: Filter {
                 bookmarks: false,
                 collections: false,
@@ -203,6 +213,12 @@ mod tests {
             key: Secret::from(key.as_str()),
             token: Secret::from(token.as_str()),
             automatic: true,
+            devices: crate::storage::sync::devices::Options {
+                startup: true,
+                name: "Portable test".into(),
+                tabs: true,
+                ..Default::default()
+            },
             filter: Filter {
                 notes: false,
                 ..Default::default()
@@ -218,6 +234,9 @@ mod tests {
         let opened = Connection::recall(&p)?;
         assert_eq!(opened.base, base);
         assert!(opened.automatic && !opened.filter.notes);
+        assert!(
+            opened.devices.startup && opened.devices.tabs && opened.devices.name == "Portable test"
+        );
         assert!(opened.key.expose() == key && opened.token.expose() == token);
         for f in [FILE, "sync-device.json"] {
             std::fs::copy(p.root.join(f), other.root.join(f))?;

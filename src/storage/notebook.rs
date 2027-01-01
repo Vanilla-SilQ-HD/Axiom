@@ -135,6 +135,14 @@ impl Notebook {
     /// Включаем последующие правки. У параллельных правок текста сохраняем
     /// обе версии. Номер копии детерминирован, повторный обмен её не удвоит.
     pub fn merge(&mut self, incoming: Vec<Entry>) -> Result<usize> {
+        self.merge_report(incoming, &mut vec![])
+    }
+
+    pub fn merge_report(
+        &mut self,
+        incoming: Vec<Entry>,
+        conflicts: &mut Vec<(String, String)>,
+    ) -> Result<usize> {
         if !Self::valid(&incoming) {
             return Err(Error::Invalid);
         }
@@ -182,6 +190,7 @@ impl Notebook {
                         if self.entries.len() >= MAX_ENTRIES {
                             return Err(Error::Limit);
                         }
+                        conflicts.push((other.id.clone(), copy.id.clone()));
                         self.entries.push(copy);
                         changed += 1;
                     }

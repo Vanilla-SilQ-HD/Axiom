@@ -14,7 +14,7 @@ from content import COPY
 HERE = Path(__file__).resolve().parent
 PROJECT = "https://github.com/Vanilla-SilQ-HD/Silqo"
 WEBSITE = "https://vanilla-silq-hd.github.io/Silqo/"
-SCREENS = ("home", "profiles", "sync", "tasks", "archive")
+SCREENS = ("home", "profiles", "sync", "tasks", "archive", "projects", "reader", "search", "devices")
 FILES = {
     "setup": "Silqo-setup-windows-x64.exe",
     "portable": "Silqo-windows-x64.exe",
@@ -46,6 +46,49 @@ def select_release(items):
     return max(ready, key=lambda x: x[0])
 
 
+def release_notes(body, lang):
+    """Read only the bullet list written by preview_notes.py, with no HTML or Markdown."""
+    heading = "### Что нового" if lang == "ru" else "### What’s new"
+    lines = (body or "").splitlines()
+    if heading not in lines:
+        return []
+    result = []
+    for line in lines[lines.index(heading) + 1:]:
+        if not result and not line.strip():
+            continue
+        if not line.startswith("- ") or len(result) == 30:
+            break
+        text = re.sub(r"\\([\\*_\x60\[\]~])", r"\1", line[2:].strip())
+        if text:
+            result.append(html.escape(html.unescape(text[:900])))
+    return result
+
+
+def changelog(items, current, lang, label):
+    entries = {}
+    for item in items:
+        tag = item.get("tag_name", "")
+        match = TAG.fullmatch(tag)
+        if not match or item["draft"] or not item["prerelease"]:
+            continue
+        number = int(match[2])
+        if not 8 <= number <= current or not any(
+            a["name"] == FILES["notes"] and a["state"] == "uploaded" and a["size"] > 0
+            for a in item["assets"]
+        ):
+            continue
+        notes = release_notes(item.get("body"), lang)
+        if not notes:
+            continue
+        bullets = "".join(f"<li>{note}</li>" for note in notes)
+        expanded = " open" if number == current else ""
+        entries[number] = (
+            f'<details{expanded}><summary>Preview {number}</summary>'
+            f'<ul>{bullets}</ul><a href="{PROJECT}/releases/tag/{tag}">{html.escape(label)} ↗</a></details>'
+        )
+    return "\n".join(entries[n] for n in sorted(entries, reverse=True)[:6])
+
+
 def render(items, out, expected=None):
     number, match, assets = select_release(items)
     tag = match[0]
@@ -61,7 +104,7 @@ def render(items, out, expected=None):
         blob=f"{PROJECT}/blob/{tag}",
     )
     for key, name in FILES.items():
-        # Never copy arbitrary URLs or text from a release description into the site.
+        # Resolve download URLs from the known repository, tag and asset names.
         common[key] = f"{PROJECT}/releases/download/{tag}/{name}"
         common[key + "_size"] = f'{assets[name]["size"] / 2**20:.1f}'
     template = Template((HERE / "index.html").read_text(encoding="utf-8"))
@@ -73,6 +116,7 @@ def render(items, out, expected=None):
                          own_path="" if ru else "en/", ru_current=str(ru).lower(),
                          en_current=str(not ru).lower())
         variables.update({k: html.escape(v, quote=True) for k, v in words.items()})
+        variables["history"] = changelog(items, number, lang, words["releaseLink"])
         markup = template.substitute(variables)
         (destination / "index.html").write_text(markup, encoding="utf-8")
         for stem in SCREENS:

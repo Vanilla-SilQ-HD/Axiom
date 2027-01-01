@@ -8,6 +8,11 @@ on:
         type: boolean
         default: false
 
+# Два запуска с публикацией не должны вычислять один и тот же номер.
+concurrency:
+  group: silqo-release-${{ inputs.publish && 'publish' || github.run_id }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -21,10 +26,15 @@ jobs:
     outputs:
       preview: ${{ steps.version.outputs.preview }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Проверка выбранного канала
+        if: inputs.publish && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Preview можно публиковать только из main"
+          exit 1
       - name: Один номер Preview для всех пакетов и публикации
         id: version
         run: |
@@ -48,9 +58,9 @@ jobs:
       # Подпись SignPath включается переменной репозитория SIGNPATH_ORGANIZATION_ID и
       # секретом SIGNPATH_API_TOKEN (packaging/signpath/README.md). Без них exe
       # выходит без подписи. Запросы на подпись одобряют вручную.
-      SIGNPATH: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+      SIGNPATH: ${{ github.ref == 'refs/heads/main' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --locked -- --skip adblock::tests::checks_take_microseconds
@@ -76,7 +86,7 @@ jobs:
       - name: Выгрузка для SignPath
         id: unsigned
         if: env.SIGNPATH == 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-unsigned
           path: unsigned/Silqo-windows-x64.exe
@@ -125,21 +135,23 @@ jobs:
           }
           Copy-Item dist/Silqo-windows-x64.exe zip/silqo.exe
           Compress-Archive -Path zip/silqo.exe, README.md, README.en.md, LICENSE, PRIVACY.md -DestinationPath dist/Silqo-windows-x64.zip
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: dist/*
 
   installer:
     needs: [windows, deps]
+    outputs:
+      artifact: ${{ steps.setup-upload.outputs.artifact-id }}
     runs-on: ubuntu-24.04
     env:
       SILQO_BETA_BUILD: ${{ needs.deps.outputs.preview }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows
           path: dist
@@ -148,32 +160,87 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nsis p7zip-full
           bash packaging/windows/build-setup.sh dist/Silqo-windows-x64.exe dist
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: setup-upload
         with:
-          name: installer
+          name: installer-unsigned
           path: dist/Silqo-setup-windows-x64.exe
           if-no-files-found: error
 
   install-check:
     needs: installer
     runs-on: windows-latest
-    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 75
+    env:
+      SIGN_SETUP: ${{ github.ref == 'refs/heads/main' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_INSTALLER_CONFIGURATION != '' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows
           path: dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: installer
-          path: dist
+          name: installer-unsigned
+          path: unsigned
+      - name: Проверка метаданных мастера установки
+        id: setup
+        shell: pwsh
+        run: |
+          $file = Get-Item -LiteralPath 'unsigned/Silqo-setup-windows-x64.exe'
+          $info = $file.VersionInfo
+          $browser = (Get-Item -LiteralPath 'dist/Silqo-windows-x64.exe').VersionInfo
+          [xml]$policy = Get-Content -Raw -LiteralPath packaging/signpath/setup.xml
+          $pe = $policy.GetElementsByTagName('pe-file')[0]
+          if ($pe.GetAttribute('product-name') -cne $info.ProductName -or
+              $pe.GetAttribute('company-name') -cne $info.CompanyName -or
+              $pe.GetAttribute('copyright') -cne $info.LegalCopyright -or
+              $pe.GetAttribute('path') -cne $file.Name -or
+              $info.ProductVersion -cne $browser.ProductVersion) {
+            throw 'Проверьте метаданные установщика и параметры подписи.'
+          }
+          "version=$($info.ProductVersion)" >> $env:GITHUB_OUTPUT
+          if ($env:SIGN_SETUP -ne 'true') { Copy-Item -LiteralPath $file.FullName -Destination dist }
+      - name: Подпись установщика через SignPath
+        if: env.SIGN_SETUP == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'silqo' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_CONFIGURATION }}
+          github-artifact-id: ${{ needs.installer.outputs.artifact }}
+          parameters: |
+            version: "${{ steps.setup.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-setup
+      - name: Проверка подписей обоих EXE
+        if: env.SIGN_SETUP == 'true'
+        shell: pwsh
+        run: |
+          $setup = Get-AuthenticodeSignature -LiteralPath 'signed-setup/Silqo-setup-windows-x64.exe'
+          $browser = Get-AuthenticodeSignature -LiteralPath 'dist/Silqo-windows-x64.exe'
+          if ($setup.Status -ne 'Valid' -or -not $setup.TimeStamperCertificate -or
+              $browser.Status -ne 'Valid' -or $browser.SignerCertificate.Subject -cne $setup.SignerCertificate.Subject) {
+            throw 'Подпись установщика не прошла проверку.'
+          }
+          Copy-Item -LiteralPath 'signed-setup/Silqo-setup-windows-x64.exe' -Destination dist
       - name: Тихая установка в чистой системе и проверка версии, ярлыка и регистрации
         env:
           SILQO_RUNNER: ${{ runner.environment }}
         run: ./packaging/windows/check-setup.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: dist/Silqo-setup-windows-x64.exe
+          if-no-files-found: error
 
   debian:
     needs: deps
@@ -182,7 +249,7 @@ jobs:
     # Сборка на старейшей поддерживаемой базе: пакет ставится на Ubuntu 22.04+, Debian 12+ и Kali.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Зависимости
         run: |
           sudo apt-get update
@@ -215,7 +282,7 @@ jobs:
           cp README.md README.en.md LICENSE PRIVACY.md stage/silqo/
           tar -C stage -czf dist/silqo-linux-x86_64.tar.gz silqo
           dpkg-deb --info dist/silqo_amd64.deb
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: debian
           path: dist/*
@@ -229,7 +296,7 @@ jobs:
     steps:
       - name: Зависимости
         run: pacman -Syu --noconfirm --needed git rust webkit2gtk-4.1 gtk3 libsoup3 xdg-utils hicolor-icon-theme gst-plugins-good gst-libav
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: makepkg
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -245,7 +312,7 @@ jobs:
           mkdir -p dist
           cp packaging/arch/silqo-browser-"$VER"-*-x86_64.pkg.tar.zst dist/silqo-x86_64.pkg.tar.zst
           pacman -Qip dist/silqo-x86_64.pkg.tar.zst
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: arch
           path: dist/*
@@ -262,8 +329,8 @@ jobs:
     steps:
       - name: Зависимости
         run: pacman -Syu --noconfirm --needed git namcap
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: debian
           path: dist
@@ -314,23 +381,23 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows
           path: dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: debian
           path: dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: arch
           path: dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: installer
           path: dist
@@ -339,6 +406,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+          SETUP_SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_INSTALLER_CONFIGURATION != '' }}
         run: bash packaging/preview-release.sh
 
   verify:

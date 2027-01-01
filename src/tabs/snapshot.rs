@@ -413,6 +413,21 @@ fn after(delay: Duration, events: &EventLoopProxy<UserEvent>, event: Event) {
 
 #[cfg(windows)]
 fn capture(target: &Target, format: Format, seq: u64, events: &EventLoopProxy<UserEvent>) -> bool {
+    let part = target.part;
+    let events = events.clone();
+    win_capture(&target.core, format, MAX_BYTES, move |bytes| {
+        let ok = bytes.is_some_and(|bytes| store_put(seq, part, format, bytes));
+        let _ = events.send_event(UserEvent::Snapshot(Event::Captured { seq, part, ok }));
+    })
+}
+
+#[cfg(windows)]
+fn win_capture(
+    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    format: Format,
+    max_bytes: u64,
+    reply: impl FnOnce(Option<Vec<u8>>) + 'static,
+) -> bool {
     use webview2_com::{
         CapturePreviewCompletedHandler,
         Microsoft::Web::WebView2::Win32::{
@@ -429,13 +444,11 @@ fn capture(target: &Target, format: Format, seq: u64, events: &EventLoopProxy<Us
         return false;
     };
     let output = stream.clone();
-    let part = target.part;
-    let events = events.clone();
     let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
-        let ok = result.is_ok()
-            && super::webview::read_stream(&output, MAX_BYTES)
-                .is_some_and(|bytes| store_put(seq, part, format, bytes));
-        let _ = events.send_event(UserEvent::Snapshot(Event::Captured { seq, part, ok }));
+        let bytes = result
+            .ok()
+            .and_then(|_| super::webview::read_stream(&output, max_bytes));
+        reply(bytes);
         Ok(())
     }));
     let kind = match format {
@@ -443,7 +456,7 @@ fn capture(target: &Target, format: Format, seq: u64, events: &EventLoopProxy<Us
         Format::Jpeg => COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
     };
     // SAFETY: ядро живого webview, поток интерфейса; поток и обработчик WebView2 держит сам.
-    let started = unsafe { target.core.CapturePreview(kind, &stream, &handler) };
+    let started = unsafe { core.CapturePreview(kind, &stream, &handler) };
     started.is_ok()
 }
 
@@ -454,6 +467,60 @@ fn capture(
     _seq: u64,
     _events: &EventLoopProxy<UserEvent>,
 ) -> bool {
+    false
+}
+
+/// Отдельный снимок только webview. Это не снимок рабочего стола и не
+/// картинка для затемнения под модальным окном.
+#[cfg(windows)]
+pub fn page(view: &WebView, thumb: bool, reply: impl FnOnce(Option<Vec<u8>>) + 'static) -> bool {
+    use wry::WebViewExtWindows;
+    let (format, limit) = if thumb {
+        (Format::Jpeg, 3 << 20)
+    } else {
+        (Format::Png, MAX_BYTES)
+    };
+    win_capture(&view.webview(), format, limit, reply)
+}
+
+#[cfg(target_os = "linux")]
+pub fn page(view: &WebView, thumb: bool, reply: impl FnOnce(Option<Vec<u8>>) + 'static) -> bool {
+    use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
+    use wry::WebViewExtUnix;
+    fn encode(surface: gtk::cairo::Surface, thumb: bool) -> Option<Vec<u8>> {
+        let surface = gtk::cairo::ImageSurface::try_from(surface).ok()?;
+        let (w, h) = (surface.width(), surface.height());
+        if w <= 0 || h <= 0 || i64::from(w) * i64::from(h) > 24_000_000 {
+            return None;
+        }
+        let pix = gtk::gdk::pixbuf_get_from_surface(&surface, 0, 0, w, h)?;
+        let bytes = if thumb {
+            let ratio = 480.0 / f64::from(w.max(h));
+            let small = pix.scale_simple(
+                ((w as f64) * ratio).round().max(1.0) as i32,
+                ((h as f64) * ratio).round().max(1.0) as i32,
+                gtk::gdk_pixbuf::InterpType::Bilinear,
+            )?;
+            small.save_to_bufferv("jpeg", &[("quality", "80")]).ok()?
+        } else {
+            pix.save_to_bufferv("png", &[]).ok()?
+        };
+        (bytes.len() as u64 <= MAX_BYTES).then_some(bytes)
+    }
+    WebViewExt::snapshot(
+        &view.webview(),
+        SnapshotRegion::Visible,
+        SnapshotOptions::empty(),
+        None::<&gtk::gio::Cancellable>,
+        move |result| {
+            reply(result.ok().and_then(|surface| encode(surface, thumb)));
+        },
+    );
+    true
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn page(_: &WebView, _: bool, _: impl FnOnce(Option<Vec<u8>>) + 'static) -> bool {
     false
 }
 

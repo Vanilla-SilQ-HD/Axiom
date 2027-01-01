@@ -10,6 +10,7 @@ mod downloads_page;
 #[cfg(windows)]
 pub(crate) mod extensions;
 mod history_page;
+mod hub;
 mod newtab_tiles;
 mod notebook;
 pub(crate) mod passwords;
@@ -24,6 +25,7 @@ mod tab_actions;
 mod tab_groups;
 mod tab_library;
 mod task_manager;
+pub(crate) mod tools;
 mod translation;
 mod waking;
 mod window_icon;
@@ -101,6 +103,8 @@ pub(crate) struct Win {
     private: bool,
     library_open: bool,
     notebook_open: bool,
+    search_index: Option<hub::LocalIndex>,
+    page_tools: tools::State,
     /// Область контента и панели ИИ от интерфейса (логические px).
     content: Option<Rect>,
     ai_rect: Option<Rect>,
@@ -218,6 +222,7 @@ pub struct App {
     recovery: recovery::Recovery,
     sync: sync::Sync,
     center: center::Center,
+    board: Option<crate::storage::projects::Board>,
     power: system::power::Source,
     importing: bool,
     /// Принудительно тёмные сайты: аргумент запуска WebView2, меняется только перезапуском.
@@ -225,12 +230,16 @@ pub struct App {
     updater: Updater,
     /// Запущены сразу после обновления: скажем об этом, когда интерфейс будет готов.
     just_updated: bool,
+    #[cfg(windows)]
+    finish_install: bool,
     /// `shutdown` уже сохранил состояние.
     closed: bool,
     /// Закрыли последнюю вкладку: окно закрывается так же, как кнопкой ×.
     quit: bool,
     /// Окно закрывается, чтобы Silqo запустился заново (поставили WARP).
     restart: bool,
+    safe: bool,
+    recovery_mode: bool,
     /// Когда открылось окно: движок, умерший сразу после запуска, не перезапускаем по кругу.
     started: Instant,
     /// Цвета темы поменялись, а настройки ещё не записаны.
@@ -257,17 +266,62 @@ pub struct App {
     dl_page: downloads_page::State,
 }
 
+/// Диагностическое окно не должно устанавливать сборку от имени
+/// временного профиля или передавать его содержимое другим профилям.
+fn diagnostic_allowed(cmd: &UiCmd) -> bool {
+    #[cfg(windows)]
+    if matches!(
+        cmd,
+        UiCmd::ExtensionLoad { .. }
+            | UiCmd::ExtensionInstall { .. }
+            | UiCmd::FirefoxAddonInstall { .. }
+            | UiCmd::ExtensionInstallConfirm { .. }
+    ) {
+        return false;
+    }
+    !matches!(
+        cmd,
+        UiCmd::UpdateInstall
+            | UiCmd::Install
+            | UiCmd::OpenDefaultApps
+            | UiCmd::Import { .. }
+            | UiCmd::Sync { .. }
+            | UiCmd::Devices { .. }
+            | UiCmd::ProfileList
+            | UiCmd::ProfileCreate { .. }
+            | UiCmd::ProfileOpen { .. }
+            | UiCmd::ProfileShortcut { .. }
+            | UiCmd::ProfileTarget { .. }
+            | UiCmd::ProfileRename { .. }
+            | UiCmd::ProfileSite { .. }
+    )
+}
+
+pub struct Startup {
+    pub settings: Settings,
+    pub just_updated: bool,
+    pub updated_from: Option<crate::update::Version>,
+    pub relaunched: bool,
+    pub safe: bool,
+    pub recovery: bool,
+}
+
 impl App {
     pub fn new(
         event_loop: &EventLoop<UserEvent>,
         paths: Paths,
         profiles: Profiles,
         open: &[String],
-        just_updated: bool,
-        updated_from: Option<crate::update::Version>,
-        relaunched: bool,
+        startup: Startup,
     ) -> Result<Self> {
-        let mut settings = Settings::load(&paths);
+        let Startup {
+            mut settings,
+            just_updated,
+            updated_from,
+            relaunched,
+            safe,
+            recovery,
+        } = startup;
         ui::hotkeys::configure(&settings);
         downloads::set_folder(&settings.download_dir);
         crate::reports::set_auto(settings.crash_reports);
@@ -282,6 +336,8 @@ impl App {
         crate::reports::on_engine_failure(events.clone());
         let mut updater = Updater::new();
         updater.set_updated_from(updated_from);
+        #[cfg(windows)]
+        let finish_install = just_updated && !safe;
         // Пакет обновили apt или pacman — Silqo узнаёт об этом по записи в профиле.
         let just_updated = just_updated || updated_from.is_some();
         updater.set_beta(settings.beta_channel(crate::update::Version::current().is_beta()));
@@ -435,6 +491,7 @@ impl App {
             events,
             assistant: crate::agent::Client::load(&paths.root),
             recovery: recovery::Recovery::load(&paths),
+            board: crate::storage::projects::Board::load(&paths).ok(),
             sync: sync::Sync::load(&paths),
             center: center::Center::default(),
             power: system::power::Source::default(),
@@ -451,9 +508,13 @@ impl App {
             force_dark,
             updater,
             just_updated,
+            #[cfg(windows)]
+            finish_install,
             closed: false,
             quit: false,
             restart: false,
+            safe,
+            recovery_mode: recovery,
             started: Instant::now(),
             settings_dirty: false,
             translate: crate::translate::Translator::default(),
@@ -518,6 +579,7 @@ impl App {
                 }
             }
             UserEvent::PageFocused(id) => self.on_page_focused(id),
+            UserEvent::PageTool(event) => self.on_page_result(event),
             UserEvent::TabLoad { id, started, url } => self.on_load(id, started, url),
             #[cfg(windows)]
             UserEvent::TabNavigating(id) => self.on_navigating(id),
@@ -719,7 +781,27 @@ impl App {
         if !self.settings.password_manager && passwords::needs_manager(&cmd) {
             return Ok(Flow::Continue);
         }
+        if self.safe && !diagnostic_allowed(&cmd) {
+            let text = if self.settings.ui_language == crate::ui::Language::En {
+                "Return to your regular profile to do this."
+            } else {
+                "Вернитесь в обычный профиль для этого действия."
+            };
+            self.send(&ToUi::Toast { text });
+            return Ok(Flow::Continue);
+        }
         match cmd {
+            UiCmd::Diagnostic => {
+                if self.safe {
+                    self.restart = true;
+                    self.quit = true;
+                } else if !self.win().private {
+                    std::process::Command::new(std::env::current_exe()?)
+                        .arg(crate::launch::SAFE)
+                        .args(Profiles::argument(&self.profiles.current))
+                        .spawn()?;
+                }
+            }
             UiCmd::Ready => {
                 #[cfg(windows)]
                 let was_shown = self.win().shown;
@@ -734,11 +816,25 @@ impl App {
                     budget: self.power.budget(&self.settings),
                 });
                 self.profile_ready();
+                self.send(&ToUi::StartupMode {
+                    safe: self.safe,
+                    recovery: self.recovery_mode,
+                    interrupted: !self.safe
+                        && !self.win().private
+                        && self.cur == FIRST_WIN
+                        && crate::reports::crashed_before(),
+                });
                 self.recovery.forget_backup(self.cur);
                 self.center.dismiss(self.cur);
                 self.win_mut().library_open = false;
                 self.win_mut().notebook_open = false;
+                self.win_mut().search_index = None;
+                self.win_mut().page_tools = tools::State::default();
+                self.work_ready();
                 self.library_ready();
+                if !self.safe {
+                    self.start_sync();
+                }
                 self.push_agent_config();
                 if let Some(look) = &self.ai_look {
                     self.send(&ToUi::AiLook(look));
@@ -771,11 +867,32 @@ impl App {
                 self.push_window_state();
                 self.push_translate_all();
                 self.show_window();
+                #[cfg(windows)]
+                if self.cur == FIRST_WIN && !was_shown {
+                    crate::update::interface_ready();
+                    if std::mem::take(&mut self.finish_install) {
+                        let from = system::started(&self.paths, &self.profiles);
+                        self.updater.set_updated_from(from);
+                        self.push_update(false);
+                    }
+                    if std::env::var_os("SILQO_UPDATE_RESTORED").is_some() {
+                        let text = if self.settings.ui_language == crate::ui::Language::En {
+                            "The update could not start. Silqo restored your previous version."
+                        } else {
+                            "Не удалось запустить обновление. Silqo вернул предыдущую версию."
+                        };
+                        self.send(&ToUi::Toast { text });
+                    }
+                }
                 if std::mem::take(&mut self.just_updated) {
-                    let text = format!(
-                        "Silqo обновлён до версии {}",
-                        crate::update::current_string()
-                    );
+                    let text = if self.settings.ui_language == crate::ui::Language::En {
+                        format!("Silqo updated to {}", crate::update::current_string())
+                    } else {
+                        format!(
+                            "Silqo обновлён до версии {}",
+                            crate::update::current_string()
+                        )
+                    };
                     self.send(&ToUi::Toast { text: &text });
                 }
                 // Тяжёлый режим отрисовки сброшен после вылетов подряд (Linux).
@@ -866,9 +983,12 @@ impl App {
             UiCmd::AiPopOut => self.pop_out_ai(),
             UiCmd::Overlay { open } => self.set_overlay(open),
             UiCmd::OpenSettings => self.open_settings(),
+            UiCmd::PageTool { action } => self.page_tool(action),
+            UiCmd::Work { action } => self.work_action(action),
             UiCmd::Library { action } => self.library_action(action),
             UiCmd::Center { action } => self.center_action(action),
             UiCmd::Sync { action } => self.sync_action(action),
+            UiCmd::Devices { action } => self.devices_action(action),
             UiCmd::Notebook { request, action } => self.notebook_action(request, action),
             UiCmd::ProfileList => self.profile_list(),
             UiCmd::ProfileCreate {
@@ -1472,6 +1592,17 @@ impl App {
                 let id = self
                     .tabs
                     .make_space(win, s.name.clone(), s.icon.clone(), color);
+                if let Some(p) = s
+                    .project
+                    .as_ref()
+                    .and_then(|id| self.board.as_ref()?.get(id))
+                    && let Some(space) = self.tabs.space_mut(id)
+                {
+                    space.project = Some(p.id.clone());
+                    space.name = p.name.clone();
+                    space.icon = p.icon.clone();
+                    space.color = crate::tabs::group_color(&p.color).unwrap_or("blue");
+                }
                 (s.id, id)
             })
             .collect();
@@ -1490,6 +1621,9 @@ impl App {
                 let color =
                     crate::tabs::group_color(&saved.color).unwrap_or(crate::tabs::GROUP_COLORS[0]);
                 let g = self.tabs.make_group(win, None, saved.name.clone(), color);
+                if let Some(group) = self.tabs.group_mut(g) {
+                    group.automatic = saved.automatic;
+                }
                 groups.push((key, g));
                 if saved.collapsed {
                     collapsed.push(g);
@@ -1630,6 +1764,9 @@ impl App {
         // спрячет `apply_layout`.
         let side = self.tabs.partner(id);
         let prev = self.active().filter(|&p| p != id);
+        if let Some(prev) = prev {
+            self.capture_thumbnail(prev);
+        }
         if let Some(prev) = prev
             && let Some(tab) = self.tabs.get_mut(prev)
         {
@@ -2155,6 +2292,7 @@ impl App {
         // Ушли со страницы: её запросы и «только сейчас» кончились.
         if started {
             self.permissions_tab_gone(id);
+            self.page_navigated(id);
         }
         let Some(tab) = self.tabs.get_mut(id).filter(|t| t.webview.is_some()) else {
             return;
@@ -2202,6 +2340,9 @@ impl App {
         } else {
             // Загрузилась просыпающаяся страница: не ждём следующей проверки.
             self.on_waking(id, crate::tabs::waking::Event::Check);
+        }
+        if !started && !source && !blank {
+            self.arrange_page(id);
         }
         self.push_state();
         if !source {
@@ -2839,6 +2980,10 @@ impl App {
     }
 
     /// После выхода запустить Silqo заново (поставили WARP).
+    pub fn take_update_watch(&mut self) -> Option<crate::update::Watch> {
+        self.updater.watch.take()
+    }
+
     pub fn wants_restart(&self) -> bool {
         self.restart
     }
@@ -3231,7 +3376,8 @@ impl App {
         if self.power.refresh(self.settings.energy_saver) {
             self.push_power();
         }
-        self.updater.tick(self.settings.check_updates, &self.events);
+        self.updater
+            .tick(!self.safe && self.settings.check_updates, &self.events);
         if self.adblock.tick() {
             self.push_adblock();
         }
@@ -3543,6 +3689,7 @@ impl App {
                 .iter()
                 .filter(|_| custom)
                 .map(|s| SavedSpace {
+                    project: s.project.clone(),
                     id: s.id,
                     name: s.name.clone(),
                     icon: s.icon.clone(),
@@ -3557,6 +3704,7 @@ impl App {
                     name: g.name.clone(),
                     color: g.color.to_string(),
                     collapsed: g.collapsed,
+                    automatic: g.automatic,
                 }));
             // Версии с одним окном откроют все вкладки и эту активной — окна, что было впереди.
             session.active = start + active;
@@ -3711,6 +3859,7 @@ impl App {
                 .tabs
                 .spaces_in(win.id)
                 .map(|s| ipc::SpaceView {
+                    project: s.project.as_deref(),
                     id: s.id,
                     name: &s.name,
                     icon: &s.icon,

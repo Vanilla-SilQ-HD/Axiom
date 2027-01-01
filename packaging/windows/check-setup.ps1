@@ -27,6 +27,11 @@ if ($info.DisplayVersion -ne $version.ProductVersion -or $info.InstallLocation -
     throw 'Missing Silqo application registration.'
 }
 if (-not (Test-Path -LiteralPath $link)) { throw 'Missing Start menu shortcut.' }
+if ($info.HelpLink -ne 'https://github.com/Vanilla-SilQ-HD/Silqo/issues' -or
+    $info.URLUpdateInfo -ne 'https://github.com/Vanilla-SilQ-HD/Silqo/releases' -or
+    $info.EstimatedSize -le 0 -or $info.Language -notin @(1033,1049)) {
+    throw 'Missing Silqo support links, language or estimated size.'
+}
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
 if ($shortcut.TargetPath -ne $exe) { throw 'The Start menu shortcut has the wrong target.' }
 if (-not (Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\RegisteredApplications' -Name 'Silqo')) {

@@ -1,0 +1,100 @@
+/* Единая палитра команд и управление проектами */
+#hub {
+  width:min(694px,calc(100% - 24px)); max-width:none; max-height:calc(100% - 28px);
+  padding:0; border:1px solid var(--line); border-radius:calc(var(--r)*1.6);
+  color:var(--t1); background:var(--s1); box-shadow:var(--shadow);
+  --g:clamp(12px,2.4vw,22px); --hr:calc(var(--r)*.85);
+  --hl:color-mix(in srgb,var(--acc) 16%,var(--s1));
+  overflow:hidden; overflow-wrap:anywhere; text-align:left;
+}
+#hub[open]{display:flex;flex-direction:column;animation:fade var(--d1) var(--e) both}
+#hub::backdrop{background:rgb(0 0 0 / .44)}
+#hub :focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+#hub button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 12px;border-radius:var(--hr);font-weight:550;min-width:0;line-height:1.28;white-space:normal}
+#hub button:disabled{opacity:.55}
+#hub button:not(:disabled):hover{background-color:var(--s3)}
+#hub button[aria-pressed=true]:not(:disabled){background:var(--hl);color:color-mix(in srgb,var(--acc) 52%,var(--t1))}
+#hub .hub-glyph{display:inline-flex;align-items:center;justify-content:center;flex:none}
+#hub .hub-glyph svg{width:17px;height:17px}
+#hub .hub-row,#hub .hub-nav,#hub .hub-filters{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#hub .hub-row{justify-content:space-between}
+#hub>.hub-row{flex:none;padding:14px var(--g);border-bottom:1px solid var(--line);background:var(--s1);flex-wrap:nowrap}
+#hub .hub-nav{gap:4px;flex:1}
+#hub .hub-nav-btn{padding:7px 11px;color:var(--t2)}
+#hub .hub-close{flex:none;width:32px;min-height:32px;padding:0;color:var(--t2)}
+#hub .hub-body{display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:var(--g);gap:13px;min-height:0}
+#hub .hub-body>*{flex-shrink:0}
+#hub .hub-body:has(.hub-search){height:min(505px,calc(100vh - 106px));overflow:auto}
+#hub .hub-message:not(:empty){padding:12px var(--g);flex:none;border-top:1px solid var(--line);line-height:1.4;color:var(--acc)}
+#hub .hub-message.bad{color:var(--t1);box-shadow:inset 4px 0 #e99953}
+#hub .hub-search{padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);flex-wrap:nowrap}
+#hub .hub-search:focus-within{border-color:var(--acc)}
+#hub .hub-search .hub-glyph{color:var(--acc)}
+#hub .hub-search .hub-glyph svg{width:19px;height:19px}
+#hub kbd{font-family:inherit;color:var(--t2);font-size:.87em;flex:none;font-weight:450;white-space:nowrap}
+#hub .hub-filters{gap:4px}
+#hub .hub-filters:empty{display:none}
+#hub .hub-filter{color:var(--t2);border-radius:20px;min-height:28px;padding:4px 9px;font-size:.92em}
+#hub .hub-body>.hub-list{flex:1;overflow:auto;min-height:95px;scrollbar-width:thin;overscroll-behavior:contain}
+#hub .hub-hit,#hub .hub-project{width:100%;display:flex;justify-content:flex-start;gap:12px;padding:10px 12px;text-align:left;border-radius:var(--r)}
+#hub .hub-hit[aria-selected=true]{background:var(--hl)}
+#hub .hub-hit[aria-selected=true]>.hub-glyph{color:var(--acc)}
+#hub .hub-hit-label{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+#hub .hub-hit-label>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35}
+#hub .hub-hit-label b{font-weight:550}
+#hub .hub-hit-label small{color:var(--t2);font-weight:400;font-size:.94em}
+#hub .hub-dim{color:var(--t2);line-height:1.5;margin:0}
+#hub .hub-project{background:var(--bg);border:1px solid var(--line);padding:13px}
+#hub .hub-project b{font-size:1.1em}
+#hub .hub-project .hub-glyph,#hub .hub-hit .hub-glyph{color:var(--t2)}
+#hub .hub-symbol{--p:#9970fc;display:grid;place-items:center;flex:none;width:40px;height:40px;line-height:1;font-size:1.28em;font-weight:650;border-radius:var(--r);color:color-mix(in srgb,var(--p) 70%,var(--t1));background:color-mix(in srgb,var(--p) 17%,transparent);overflow:hidden}
+#hub .hub-symbol[data-color=blue]{--p:#438dff}
+#hub .hub-symbol[data-color=red]{--p:#f06972}
+#hub .hub-symbol[data-color=yellow]{--p:#e5ad36}
+#hub .hub-symbol[data-color=green]{--p:#34b883}
+#hub .hub-symbol[data-color=pink]{--p:#e474bf}
+#hub .hub-symbol[data-color=cyan]{--p:#2ab6d3}
+#hub .hub-symbol[data-color=orange]{--p:#ef9342}
+#hub .hub-symbol[data-color=grey]{--p:#9192a8}
+#hub h2{color:var(--t1);font-size:1.21em;margin:0;line-height:1.4}
+#hub .hub-btn{border:1px solid var(--line);background:var(--s2);font-weight:500;min-height:35px}
+#hub .hub-btn.hub-primary:not(:disabled){background:var(--acc);color:var(--acc-fg);border-color:transparent}
+#hub .hub-btn.hub-primary:not(:disabled):hover{filter:brightness(.93)}
+#hub .hub-field{color:var(--t1);background:var(--bg);border:1px solid var(--line);font:inherit;width:100%;padding:9px 11px;min-height:38px;border-radius:var(--hr);outline:none;min-width:0}
+#hub .hub-row .hub-field{flex:1 1 152px}
+#hub .hub-row .hub-icon-field{flex:0 1 115px}
+#hub textarea.hub-field{min-height:clamp(90px,31vh,280px);resize:vertical;line-height:1.5}
+#hub .hub-search input.hub-field{border:0;outline:0;background:transparent;height:44px;font-size:1.09em;padding:0 1px;flex:1}
+#hub .hub-rule,#hub .hub-form,#hub .hub-rules{display:flex;flex-direction:column;gap:13px;min-width:0}
+#hub .hub-rule{border:1px solid var(--line);border-radius:var(--r);padding:12px;gap:8px}
+#hub .hub-rules:empty{display:none}
+#hub .hub-toggle{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:24px}
+#hub .hub-toggle input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--acc)}
+#hub .hub-saved summary{color:var(--acc);font-weight:550;cursor:pointer}
+#hub .hub-footer{background:var(--s1);position:sticky;bottom:calc(-1*var(--g));padding:12px 0;border-top:1px solid var(--line)}
+@media(max-width:600px){
+  #hub .hub-footer{position:static}
+  #hub .hub-footer .hub-btn{flex:1 0 auto;max-width:100%}
+  #hub>.hub-row{padding-block:8px;align-items:flex-start}
+  #hub .hub-nav-btn{padding:6px 9px}
+  #hub .hub-body{gap:10px}
+  #hub .hub-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+  #hub .hub-filter{flex:none}
+  #hub .hub-body:has(.hub-search){height:auto;min-height:0}
+  #hub .hub-body>.hub-list{flex:1 0 180px}
+  #hub .hub-hit{padding:9px 8px;gap:7px}
+}
+@media(max-height:400px){#hub>.hub-row{padding-block:5px}#hub .hub-body{padding-block:10px;gap:7px}}
+
+#safeStart{max-width:min(460px,calc(100% - 22px));max-height:calc(100% - 24px);overflow:auto;padding:21px;border-radius:calc(1.5*var(--r));background:var(--s1);color:var(--t1);border:1px solid var(--line);box-shadow:var(--shadow)}
+#safeStart::backdrop{background:rgb(0 0 0 / .55)}
+#safeStart .hub-row,#safeStart button{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#safeStart h2{font-size:1.28em;color:var(--t1);margin:0}
+#safeStart p{margin:13px 0 17px;color:var(--t2);line-height:1.5}
+#safeStart button{min-height:36px;font-weight:550;justify-content:center;flex:1 0 auto;max-width:100%;border-radius:var(--r);background:var(--s2);padding:8px}
+#safeStart button.hub-primary{background:var(--acc);color:var(--acc-fg)}
+#safeStart button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#safeStart .hub-glyph,.safe-session #profileBtn .hub-glyph{display:flex}
+#safeStart svg,.safe-session #profileBtn svg{width:18px;height:18px}
+.safe-session #profileBtn{color:var(--acc-fg);background:var(--acc)}
+.safe-session :is(#toolsSync,#deskSync,#extensionsBtn,#chromeExtensionInstall,[data-act=sync],[data-act=install],[data-act=import]){display:none!important}

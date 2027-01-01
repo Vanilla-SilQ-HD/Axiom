@@ -1,11 +1,19 @@
-name: Ошибка
+name: Ошибка в Silqo
 description: Что-то сломалось или работает не так, как должно
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Спасибо, что пишете! Нашли уязвимость — не пишите сюда, это открытая страница: как сообщить, сказано в [SECURITY.md](https://github.com/Vanilla-SilQ-HD/Silqo/blob/main/SECURITY.md#нашли-уязвимость).
+        Все обращения видны публично. Уберите из текста и снимков адреса приватных страниц, ключи, пароли и токены. О возможной уязвимости сообщите [в частном порядке](https://github.com/Vanilla-SilQ-HD/Silqo/blob/main/SECURITY.md#нашли-уязвимость).
+  - type: input
+    id: preview
+    attributes:
+      label: Версия Silqo
+      description: Видна в разделе «Настройки → Система».
+      placeholder: Например, Preview 25
+    validations:
+      required: true
   - type: textarea
     id: what
     attributes:
@@ -22,13 +30,6 @@ body:
         1. Открыть …
         2. Нажать …
         3. …
-  - type: input
-    id: version
-    attributes:
-      label: Версия Silqo
-      description: В «Настройки → Данные → Диагностика», например 1.0.0-beta.20
-    validations:
-      required: true
   - type: dropdown
     id: os
     attributes:
@@ -39,11 +40,11 @@ body:
         - Ubuntu, Debian, Kali
         - Arch, Manjaro, EndeavourOS
         - Другой Linux
-        - macOS
+        - Другая система
     validations:
       required: true
   - type: textarea
     id: more
     attributes:
-      label: Ещё что-нибудь
-      description: Журнал, сайт, на котором ломается, прокси или VPN, что угодно ещё, что может помочь. Адреса с личными данными лучше не вставлять.
+      label: Дополнительные сведения
+      description: Есть ли проблема в безопасном режиме? Укажите формат установки и среду рабочего стола Linux, если это важно. Не прикладывайте папку профиля.

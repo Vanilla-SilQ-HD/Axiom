@@ -12,7 +12,7 @@ pub(super) struct Personal {
     appearance: Map<String, Value>,
 }
 
-fn palette(key: &str, value: &Value) -> bool {
+pub(in crate::storage) fn palette(key: &str, value: &Value) -> bool {
     let s = value.as_str().unwrap_or_default();
     let number = |max| value.as_f64().is_some_and(|n| (0.0..=max).contains(&n));
     match key {
@@ -59,7 +59,7 @@ fn theme(value: &Value) -> bool {
     })
 }
 
-fn portable(key: &str, value: &Value) -> bool {
+pub(in crate::storage) fn portable(key: &str, value: &Value) -> bool {
     match key {
         "myThemes" => value
             .as_array()

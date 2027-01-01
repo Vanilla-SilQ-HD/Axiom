@@ -12,14 +12,18 @@ pub enum Pick {
     /// Папку.
     Folder(crate::ui::Language),
     /// Существующий файл CSV.
-    OpenCsv,
+    OpenCsv(crate::ui::Language),
     /// Куда сохранить файл CSV.
-    SaveCsv,
+    SaveCsv(crate::ui::Language),
+    Image(crate::ui::Language),
     OpenBackup(crate::ui::Language),
     SaveBackup(crate::ui::Language),
 }
 
 impl Pick {
+    fn png(self) -> bool {
+        matches!(self, Self::Image(_))
+    }
     fn backup(self) -> bool {
         matches!(self, Self::OpenBackup(_) | Self::SaveBackup(_))
     }
@@ -27,6 +31,9 @@ impl Pick {
         matches!(
             self,
             Self::Folder(crate::ui::Language::En)
+                | Self::Image(crate::ui::Language::En)
+                | Self::OpenCsv(crate::ui::Language::En)
+                | Self::SaveCsv(crate::ui::Language::En)
                 | Self::OpenBackup(crate::ui::Language::En)
                 | Self::SaveBackup(crate::ui::Language::En)
         )
@@ -62,7 +69,7 @@ pub fn pick(
     // строки живут до конца вызовов, PWSTR результата освобождаем CoTaskMemFree.
     unsafe {
         let dialog: IFileDialog = match what {
-            Pick::SaveCsv | Pick::SaveBackup(_) => {
+            Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
                 CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?
             }
             _ => CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?,
@@ -70,20 +77,26 @@ pub fn pick(
         let mut options = dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST;
         match what {
             Pick::Folder(_) => options |= FOS_PICKFOLDERS,
-            Pick::SaveCsv | Pick::SaveBackup(_) => options |= FOS_OVERWRITEPROMPT,
-            Pick::OpenCsv | Pick::OpenBackup(_) => {}
+            Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
+                options |= FOS_OVERWRITEPROMPT
+            }
+            Pick::OpenCsv(_) | Pick::OpenBackup(_) => {}
         }
         dialog.SetOptions(options).ok()?;
         let _ = dialog.SetTitle(&HSTRING::from(title));
         if !matches!(what, Pick::Folder(_)) {
             let filters = [
                 COMDLG_FILTERSPEC {
-                    pszName: if what.backup() {
+                    pszName: if what.png() {
+                        w!("Silqo (*.png)")
+                    } else if what.backup() {
                         w!("Silqo (*.json)")
                     } else {
-                        w!("Файлы CSV")
+                        w!("CSV (*.csv)")
                     },
-                    pszSpec: if what.backup() {
+                    pszSpec: if what.png() {
+                        w!("*.png")
+                    } else if what.backup() {
                         w!("*.json")
                     } else {
                         w!("*.csv")
@@ -99,7 +112,13 @@ pub fn pick(
                 },
             ];
             let _ = dialog.SetFileTypes(&filters);
-            let _ = dialog.SetDefaultExtension(if what.backup() { w!("json") } else { w!("csv") });
+            let _ = dialog.SetDefaultExtension(if what.png() {
+                w!("png")
+            } else if what.backup() {
+                w!("json")
+            } else {
+                w!("csv")
+            });
         }
         if let Some(name) = name {
             let _ = dialog.SetFileName(&HSTRING::from(name));
@@ -136,8 +155,8 @@ pub fn pick(
 
     let action = match what {
         Pick::Folder(_) => gtk::FileChooserAction::SelectFolder,
-        Pick::OpenCsv | Pick::OpenBackup(_) => gtk::FileChooserAction::Open,
-        Pick::SaveCsv | Pick::SaveBackup(_) => gtk::FileChooserAction::Save,
+        Pick::OpenCsv(_) | Pick::OpenBackup(_) => gtk::FileChooserAction::Open,
+        Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => gtk::FileChooserAction::Save,
     };
     let accept = match what {
         Pick::Folder(_) => {
@@ -147,14 +166,14 @@ pub fn pick(
                 "Выбрать"
             }
         }
-        Pick::OpenCsv | Pick::OpenBackup(_) => {
+        Pick::OpenCsv(_) | Pick::OpenBackup(_) => {
             if what.english() {
                 "Open"
             } else {
                 "Открыть"
             }
         }
-        Pick::SaveCsv | Pick::SaveBackup(_) => {
+        Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
             if what.english() {
                 "Save"
             } else {
@@ -183,13 +202,27 @@ pub fn pick(
     dialog.set_do_overwrite_confirmation(true);
     if !matches!(what, Pick::Folder(_)) {
         let files = gtk::FileFilter::new();
-        files.set_name(Some(if what.backup() {
+        files.set_name(Some(if what.png() {
+            "Silqo (*.png)"
+        } else if what.backup() {
             "Silqo (*.json)"
         } else {
-            "Файлы CSV"
+            "CSV (*.csv)"
         }));
-        files.add_pattern(if what.backup() { "*.json" } else { "*.csv" });
-        files.add_pattern(if what.backup() { "*.JSON" } else { "*.CSV" });
+        files.add_pattern(if what.png() {
+            "*.png"
+        } else if what.backup() {
+            "*.json"
+        } else {
+            "*.csv"
+        });
+        files.add_pattern(if what.png() {
+            "*.PNG"
+        } else if what.backup() {
+            "*.JSON"
+        } else {
+            "*.CSV"
+        });
         dialog.add_filter(files);
         let all = gtk::FileFilter::new();
         all.set_name(Some(if what.english() {

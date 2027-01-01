@@ -14,7 +14,7 @@ use crate::{
         now_secs,
         recovery::{self, Archive, Policy},
         session::Session,
-        tab_library::{Error, Library, snapshot},
+        tab_library::{Card, Error, Library, snapshot},
     },
     system::dialog::{Pick, pick},
     ui::Language,
@@ -39,6 +39,7 @@ pub(super) struct Recovery {
     windows: Vec<ClosedWindow>,
     policy: Policy,
     history_at: Instant,
+    pub(super) favorites: Vec<Card>,
     auto: Option<u64>,
     auto_at: Instant,
     failed: bool,
@@ -49,12 +50,14 @@ pub(super) struct Recovery {
 impl Recovery {
     pub(super) fn load(paths: &Paths) -> Self {
         let archive = Archive::load(paths);
+        let library = Library::load(paths).ok();
         Self {
             windows: Vec::new(),
             failed: archive.is_err(),
             policy: archive.map(|a| a.policy).unwrap_or_default(),
             history_at: Instant::now(),
-            auto: Library::load(paths).ok().and_then(|l| l.auto_session),
+            favorites: library.as_ref().map(Library::favorites).unwrap_or_default(),
+            auto: library.and_then(|l| l.auto_session),
             auto_at: Instant::now(),
             pending: None,
             sequence: 0,

@@ -239,6 +239,23 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn diagnostic(language: crate::ui::Language) -> Self {
+        Self {
+            ui_language: language,
+            onboarded: true,
+            restore_tabs: false,
+            usage_stats: false,
+            crash_reports: false,
+            check_updates: false,
+            password_manager: false,
+            search_suggest: false,
+            adblock_updates: false,
+            proxy_on: false,
+            ui_cpu: true,
+            gpu: crate::system::gpu::Gpu::NoCompositing,
+            ..Default::default()
+        }
+    }
     pub fn load(paths: &storage::Paths) -> Self {
         storage::read_json::<Settings>(&paths.root.join(FILE))
             .map(Settings::sanitized)

@@ -54,6 +54,8 @@ pub struct SavedTab {
 /// Рабочее пространство окна в сессии.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedSpace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// Номер, по которому пространство находят его вкладки (только внутри файла).
     pub id: u64,
     #[serde(default)]
@@ -81,6 +83,8 @@ pub struct SavedGroup {
     pub color: String,
     #[serde(default, skip_serializing_if = "is_false")]
     pub collapsed: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub automatic: bool,
 }
 
 fn full_volume() -> u8 {
@@ -482,6 +486,7 @@ mod tests {
                 name: "Смотрелки".into(),
                 color: "pink".into(),
                 collapsed: true,
+                automatic: true,
             }],
         };
         let json = serde_json::to_string(&saved).unwrap_or_default();
@@ -520,6 +525,7 @@ mod tests {
     fn spaces_round_trip_and_old_versions_open_all_tabs() {
         let spaces = vec![
             SavedSpace {
+                project: None,
                 id: 1,
                 name: "Основное".into(),
                 icon: String::new(),
@@ -527,6 +533,7 @@ mod tests {
                 active: Some(1),
             },
             SavedSpace {
+                project: None,
                 id: 4,
                 name: "Работа".into(),
                 icon: "💼".into(),

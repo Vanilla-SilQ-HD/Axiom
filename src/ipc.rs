@@ -321,6 +321,67 @@ pub enum CenterAction {
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ToolAction {
+    Reader { tab: TabRef },
+    Capture { tab: TabRef },
+    Qr { tab: TabRef },
+    List {},
+    Save {},
+    Forget { saved: u64, url: String },
+    Open { saved: u64 },
+    Dismiss {},
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WorkAction {
+    Show {},
+    Find {
+        request: u32,
+        query: String,
+    },
+    Dismiss {},
+    Switch {
+        id: String,
+    },
+    Move {
+        id: String,
+        tab: TabRef,
+    },
+    Reopen {
+        id: String,
+    },
+    Arrange {},
+    Change {
+        revision: u64,
+        edit: crate::storage::projects::Edit,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum DeviceAction {
+    Show {},
+    Send { to: String, tab: TabRef },
+    Choose { token: String, choice: Decision },
+    Read { id: String },
+    StopStartup {},
+    Withdraw {},
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Decision {
+    Keep,
+    Apply,
+    Copy,
+    First,
+    Second,
+    Both,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SyncAction {
     Status {},
     Pick {},
@@ -334,6 +395,8 @@ pub enum SyncAction {
         remember: bool,
         #[serde(default)]
         filter: crate::storage::sync::Filter,
+        #[serde(default)]
+        devices: crate::storage::sync::devices::Options,
     },
     Recall {},
     Forget {},
@@ -492,6 +555,7 @@ pub struct LibraryTab<'a> {
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum UiCmd {
     Ready,
+    Diagnostic,
     Layout {
         content: Rect,
         ai: Option<Rect>,
@@ -573,11 +637,20 @@ pub enum UiCmd {
     },
     /// Кнопка настроек, Ctrl+,: открыть вкладку настроек (или перейти на неё).
     OpenSettings,
+    PageTool {
+        action: ToolAction,
+    },
+    Work {
+        action: WorkAction,
+    },
     Library {
         action: LibraryAction,
     },
     Center {
         action: CenterAction,
+    },
+    Devices {
+        action: DeviceAction,
     },
     Sync {
         action: SyncAction,
@@ -1268,6 +1341,9 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::Import { browser, items } if !items.valid(*browser) => {
             return Err(IpcError::Invalid("import_items"));
         }
+        UiCmd::Work {
+            action: WorkAction::Find { query, .. },
+        } => short(query, 512, "work_query")?,
         UiCmd::Library { action } => match action {
             LibraryAction::FindWindows { query } => short(query, 1024, "recent_query")?,
             LibraryAction::Restore { indices, .. }
@@ -1769,9 +1845,19 @@ pub struct SplitView {
     pub ratio: f64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct WorkMatch {
+    pub kind: &'static str,
+    pub id: String,
+    pub title: String,
+    pub hint: String,
+    pub url: String,
+}
+
 /// Рабочее пространство окна: кнопка в переключателе.
 #[derive(Debug, Serialize)]
 pub struct SpaceView<'a> {
+    pub project: Option<&'a str>,
     pub id: u64,
     pub name: &'a str,
     /// Эмодзи; пустой — интерфейс рисует первую букву названия.
@@ -1899,8 +1985,56 @@ pub enum ToUi<'a> {
         pinned: Option<&'a str>,
         article: Option<&'a str>,
     },
+    PreviewImage {
+        id: u64,
+        url: &'a str,
+        jpeg: String,
+    },
+    QrCode {
+        url: &'a str,
+        rows: Vec<String>,
+    },
+    ReaderText {
+        article: &'a crate::storage::offline::Article,
+        offline: bool,
+    },
+    OfflineList {
+        items: Vec<crate::storage::offline::Caption>,
+    },
+    ToolResult {
+        status: &'static str,
+    },
+    WorkReady {
+        revision: u64,
+        previews: bool,
+        gestures: bool,
+        pins: &'a [crate::storage::projects::Link],
+    },
+    WorkState {
+        board: &'a crate::storage::projects::Board,
+        created: Option<String>,
+        changed: bool,
+    },
+    WorkError {
+        error: crate::storage::tab_library::Error,
+    },
+    WorkArranged {
+        count: usize,
+    },
+    WorkMatches {
+        request: u32,
+        results: Vec<WorkMatch>,
+    },
+    DeviceState {
+        view: serde_json::Value,
+    },
+    DeviceResult {
+        error: Option<crate::storage::sync::Error>,
+    },
     SyncStatus {
         mode: Option<SyncMode>,
+        startup: bool,
+        devices: &'a crate::storage::sync::devices::Options,
         saved: bool,
         filter: crate::storage::sync::Filter,
         folder: String,
@@ -1944,12 +2078,12 @@ pub enum ToUi<'a> {
     },
     Library {
         revision: u64,
-        sessions: Vec<crate::storage::tab_library::Card<'a>>,
+        sessions: Vec<crate::storage::tab_library::Card>,
         auto_session: Option<u64>,
         collections: &'a [crate::storage::tab_library::Collection],
     },
     LibraryFavorites {
-        sessions: Vec<crate::storage::tab_library::Card<'a>>,
+        sessions: &'a [crate::storage::tab_library::Card],
     },
     LibraryResult {
         error: Option<crate::storage::tab_library::Error>,
@@ -2005,6 +2139,11 @@ pub enum ToUi<'a> {
     },
     Window {
         maximized: bool,
+    },
+    StartupMode {
+        safe: bool,
+        recovery: bool,
+        interrupted: bool,
     },
     System {
         status: crate::system::Status,

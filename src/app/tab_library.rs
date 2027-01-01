@@ -54,21 +54,18 @@ fn check_duplicates(
 
 impl App {
     pub(super) fn library_ready(&self) {
-        if !self.win().private
-            && let Ok(library) = Library::load(&self.paths)
-        {
-            Self::send_favorites(self.win(), &library);
+        if !self.win().private {
+            self.send_favorites(self.win());
         }
     }
 
-    fn send_favorites(win: &Win, library: &Library) {
-        let sessions = library
-            .sessions
-            .iter()
-            .filter(|s| s.favorite)
-            .map(|s| s.card())
-            .collect();
-        send_ui(&win.ui, &ToUi::LibraryFavorites { sessions });
+    fn send_favorites(&self, win: &Win) {
+        send_ui(
+            &win.ui,
+            &ToUi::LibraryFavorites {
+                sessions: &self.recovery.favorites,
+            },
+        );
     }
 
     pub(super) fn send_library(win: &Win, library: &Library) {
@@ -234,11 +231,12 @@ impl App {
 
     pub(super) fn publish_library(&mut self, library: &Library) {
         self.recovery.track(library.auto_session);
+        self.recovery.favorites = library.favorites();
         for win in self.wins.iter().filter(|w| !w.private) {
             if win.library_open {
                 Self::send_library(win, library);
             }
-            Self::send_favorites(win, library);
+            self.send_favorites(win);
         }
     }
 

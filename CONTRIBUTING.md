@@ -18,6 +18,15 @@ Silqo развивается в [Vanilla-SilQ-HD/Silqo](https://github.com/Vanil
 
 - Код только для Linux на Windows не проверить: запустите CI на своей ветке (`gh workflow run ci.yml --ref <ветка>`) до слияния.
 
+## Выборочный перенос из Axiom
+
+Убедитесь, что `git remote get-url upstream` показывает `https://github.com/mylifeitsbest/axiom.git`. Для клона без этого remote добавьте его через `git remote add upstream https://github.com/mylifeitsbest/axiom.git`.
+
+1. Обновите ссылку командой `git fetch --no-tags upstream main:refs/remotes/upstream/main`.
+2. Запустите `python -B packaging/review_upstream.py`. Скрипт показывает локальный список новых патчей, исключая слияния и эквивалентные изменения.
+3. Для выбранного коммита выполните `git show SHA` и `python -B packaging/review_upstream.py --check SHA`. Последняя команда сверяет патч с индексом без записи. Проверьте вручную назначение сетевых запросов, совместимость с профилями и тексты RU/EN.
+4. Переносите одобренные изменения в отдельной ветке. Команда `git cherry-pick -x SHA` сохраняет автора и исходный хеш. Если адаптируете вручную, укажите автора и ссылку на коммит Axiom. Прогоните проверки Silqo перед слиянием.
+
 ## Выпуски
 
 Проверки запускаются при обновлении `main` и в pull request. Для публикации владелец вручную запускает [Release](https://github.com/Vanilla-SilQ-HD/Silqo/actions/workflows/release.yml) на `main`. Новый Preview выходит после проверок Windows и Linux, включая установку пакетов на чистых машинах GitHub. После публикации [Verify Preview](.github/workflows/beta.yml) сверяет файлы с SHA-256, затем [Silqo website](.github/workflows/repos.yml) обновляет GitHub Pages из каталога `packaging/site`. Обе проверки можно повторить вручную для готового выпуска без нового номера.

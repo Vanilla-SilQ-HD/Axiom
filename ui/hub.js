@@ -1,0 +1,515 @@
+'use strict';
+
+function createHub(ax) {
+  const t = (ru, en) => uiLanguage === 'en' ? en : ru;
+  const $ = id => document.getElementById(id);
+  const send = (op, args = {}) => ax.send({ cmd: 'work', action: { op, ...args } });
+  const state = ax.state;
+  const dialog = $('hub'), launch = $('hubBtn');
+  const label = t('Поиск и команды', 'Search and commands');
+  const nav = node('nav', 'hub-nav'), body = node('div', 'hub-body'), message = node('div', 'hub-message');
+  const dismiss = button(t('Закрыть', 'Close'), close, 'x', 'hub-close');
+  dismiss.title = dismiss.textContent;
+  dismiss.setAttribute('aria-label', dismiss.title);
+  dismiss.lastChild.remove();
+  dialog.append(row(nav, dismiss), body, message);
+  dialog.setAttribute('aria-label', label);
+  message.setAttribute('role', 'status');
+  launch.setAttribute('aria-label', label);
+  launch.onclick = () => ax.hotkey('palette');
+  const colors = ['purple','blue','cyan','green','yellow','orange','red','pink','grey'];
+  const colorNames = t(['Фиолетовый','Синий','Голубой','Зелёный','Жёлтый','Оранжевый','Красный','Розовый','Серый'],
+    ['Purple','Blue','Cyan','Green','Yellow','Orange','Red','Pink','Grey']);
+  const pages = { search: t('Поиск', 'Search'), projects: t('Проекты', 'Projects'), rules: t('Правила', 'Rules') };
+  const names = {tab:t('Вкладки','Tabs'),bookmark:t('Закладки','Bookmarks'),note:t('Заметки','Notes'),
+    reading:t('Чтение','Reading list'),history:t('История','History'),project:t('Проекты','Projects'),cmd:t('Команды','Commands')};
+  let page = 'search', board, selected, editing, pending, discard, timer, request = 0, wanted = null;
+  let input, matches = [], filter = '', cursor = 0, choices = [], buttons = [];
+  let prefs = { previews:false, gestures:false, pins:[] };
+  const extra = new Map();
+  let safe=false;
+
+  function node(tag, cls, value) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (value != null) el.textContent = value;
+    return el;
+  }
+  function row(...children) {
+    const line = node('div', 'hub-row');
+    line.append(...children);
+    return line;
+  }
+  function glyph(name) {
+    const el = node('span', 'hub-glyph');
+    el.innerHTML = icon(name);
+    el.setAttribute('aria-hidden', 'true');
+    return el;
+  }
+  function button(text, fn, ic, cls) {
+    const el = node('button', cls || 'hub-btn');
+    el.type = 'button';
+    if (ic) el.append(glyph(ic));
+    el.append(text);
+    el.onclick = fn;
+    return el;
+  }
+  function info(text = '', bad = false) {
+    message.classList.toggle('bad', bad);
+    message.textContent = text;
+    discard = false;
+  }
+  function heading(text) { return node('h2','',text); }
+  function desc(text) { return node('p','hub-dim',text); }
+  function field(hint, value = '', max = 64, tag = 'input') {
+    const el = node(tag, 'hub-field');
+    el.setAttribute('aria-label', hint);
+    el.placeholder = hint;
+    el.maxLength = max;
+    el.value = value;
+    return el;
+  }
+  function select(hint, options, val) {
+    const el = node('select','hub-field');
+    el.setAttribute('aria-label',hint);
+    el.append(...options.map(([k,v])=>new Option(v,k)));
+    el.value=val;
+    return el;
+  }
+  function mark(text, checked) {
+    const label = node('label','hub-toggle'), el = node('input');
+    el.type='checkbox'; el.checked=checked;
+    label.append(el, text);
+    return label;
+  }
+  function change(edit, after) {
+    if (pending) return;
+    const revision = page==='tools' ? prefs.revision : board?.revision;
+    if (!Number.isSafeInteger(revision)) return error('storage');
+    pending = after || (() => render());
+    body.inert = true;
+    send('change',{revision,edit});
+  }
+  function canLeave() {
+    if (pending) return false;
+    if (!editing || discard) return true;
+    info(t('Есть несохранённые изменения. Повторите действие, чтобы выйти без сохранения.',
+      'You have unsaved edits. Repeat the action to leave without saving.'),true);
+    discard = true;
+    return false;
+  }
+  function close() {
+    if (!dialog.open || !canLeave()) return;
+    clearTimeout(timer);
+    ++request;
+    extra.get(page)?.leave?.();
+    dialog.close();
+    ax.setOverlay('hub',false);
+    if (!ax.private) send('dismiss');
+    body.replaceChildren();
+    info();
+    editing = board = selected = pending = input = wanted = null;
+    choices=[]; matches=[]; buttons=[];
+  }
+  function run(fn) { close(); if (!dialog.open) fn(); }
+  function open(next='search', context) {
+    if (dialog.open || document.querySelector('dialog[open]')) return;
+    if ((ax.private && next!=='search') || (safe && next==='devices')) return;
+    wanted=context || null;
+    selected=state.spaces.find(s=>s.id===state.space)?.project || null;
+    ax.setOverlay('hub',true);
+    dialog.showModal();
+    navigate(next);
+
+  }
+  function navigate(next) {
+    if (!canLeave()) return;
+    editing=false;
+    info();
+    clearTimeout(timer);
+    ++request;
+    if(next!==page)extra.get(page)?.leave?.();
+    if(page==='devices' && next!==page)board=null;
+    page=next;
+    nav.replaceChildren();
+    for (const [k,v] of Object.entries(pages)) {
+      if ((ax.private && k!=='search')|| (safe && k==='devices')) continue;
+      const b=button(v,()=>{ if (page===k && k==='projects' && !editing) selected=null; navigate(k); },null,'hub-nav-btn');
+      b.setAttribute('aria-pressed',String(k===page));
+      nav.append(b);
+    }
+    render();
+    if (!ax.private && !board && (page==='projects'||page==='rules')) send('show');
+  }
+  function render() {
+    body.replaceChildren(); body.scrollTop=0; body.inert=false;
+    editing=false;
+    if (page==='search') return search();
+    if (extra.has(page)) return extra.get(page).render(wanted);
+    if (!board) return body.append(desc(t('Загрузка…','Loading…')));
+    if (page==='projects') return projects();
+    if (page==='rules') return rules();
+  }
+  function commands() {
+    const actions = [
+      ['plus','Новая вкладка','New tab','new_tab','Ctrl+T'],
+      ['windows','Новое окно','New window','new_window','Ctrl+N'],
+      ['incognito','Приватное окно','Private window','new_incognito_window','Ctrl+Shift+N'],
+      ['undo','Вернуть закрытую вкладку','Reopen closed tab','restore_tab','Ctrl+Shift+T'],
+      ['search','Найти на странице','Find on page','find','Ctrl+F'],
+      ['sliders','Настройки','Settings','settings','Ctrl+,'],
+      ['layout','Вертикальные вкладки','Vertical tabs','vertical_tabs',personal.label('Y')],
+      ['moon','Режим концентрации','Focus mode','focus_mode',personal.label('F')],
+      ['max','Полный экран','Full screen','fullscreen','F11'],
+      ['reload','Обновить страницу','Reload page','reload','Ctrl+R']
+    ];
+    if (!ax.private) actions.unshift(
+      ['work','Проекты и закладки','Projects and saved links',()=>navigate('projects')],
+      ['grp','Группировка вкладок и жесты','Tab grouping and gestures',()=>navigate('rules')],
+      ['library','Библиотека вкладок','Tab library','tab_library',personal.label('A')],
+      ['layers','Заметки и чтение','Notes and reading list','desk',personal.label('E')],
+      ['cpu','Диспетчер задач','Task manager','task_manager','Shift+Esc'],
+      ...safe?[]:[['swap','Синхронизация Silqo','Silqo Sync',()=>run(ax.sync)]],
+      ['clock','История','History','history','Ctrl+H'],
+      ['download','Загрузки','Downloads','downloads','Ctrl+J'],
+      ['star','Закладка для текущей страницы','Toggle bookmark','bookmark','Ctrl+D'],
+      safe?['shield','Вернуться в обычный профиль','Return to normal profile',()=>run(()=>ax.send({cmd:'diagnostic'}))]:
+        ['shield','Открыть безопасный режим','Open safe mode',()=>run(()=>ax.send({cmd:'diagnostic'}))],
+      ...Array.from(extra.entries()).flatMap(([k,x])=>k==='devices'&&safe?[]:x.commands?.() || []));
+    return actions.map(([ic,ru,en,a,hint])=>({ic,kind:'cmd',title:t(ru,en),hint,words:ru+' '+en,go:typeof a==='function'?a:()=>run(()=>ax.hotkey(a))}));
+  }
+  function search() {
+    matches=[]; filter=''; cursor=0;
+    input=field(ax.private? t('Найти команду','Find a command') : t('Вкладки, закладки, заметки, история и команды','Tabs, bookmarks, notes, history and commands'),'',126);
+    input.id='hubQuery';
+    input.autocomplete='off';
+    input.setAttribute('role','combobox');
+    input.setAttribute('aria-controls','hubMatches');
+    input.setAttribute('aria-expanded','true');
+    const bar=row(glyph('search'),input,node('kbd','','Esc'));
+    bar.classList.add('hub-search');
+    const filters=node('div','hub-filters');
+    if (!ax.private) {
+      for (const [k,title] of [['',t('Всё','All')],...Object.entries(names)]) {
+        const b=button(title,()=>{
+          filter=k;cursor=0;
+          for(const btn of filters.children)btn.setAttribute('aria-pressed',String(btn===b));
+          suggestions(); input.focus();
+        },null,'hub-filter');
+        b.setAttribute('aria-pressed',String(!k));
+        filters.append(b);
+      }
+    }
+    const list=node('div','hub-list');
+    list.id='hubMatches';list.setAttribute('role','listbox');list.setAttribute('aria-label',label);
+    body.append(bar,filters,list);
+    input.oninput=()=>{
+      ++request;
+      clearTimeout(timer);
+      matches=[]; cursor=0;
+      const query=input.value.trim();
+      if (!ax.private && query && !query.startsWith('>')) {
+        const n=request;
+        timer=setTimeout(()=>send('find',{request:n,query}),140);
+      }
+      suggestions();
+    };
+    input.onkeydown=e=>{
+      if(e.isComposing)return;
+      if(e.key==='Enter'){e.preventDefault();choices[cursor]?.go();return;}
+      if(!['ArrowUp','ArrowDown'].includes(e.key)||!choices.length)return;
+      e.preventDefault();
+      selectRow((cursor+(e.key==='ArrowDown'?1:-1)+choices.length)%choices.length,true);
+    };
+    suggestions();
+    input.focus();
+  }
+  function selectRow(i,scroll) {
+    buttons[cursor]?.setAttribute('aria-selected','false');
+    cursor=i;
+    const b=buttons[cursor];
+    if(!b){input.removeAttribute('aria-activedescendant');return;}
+    input.setAttribute('aria-activedescendant',b.id);
+    b.setAttribute('aria-selected','true');
+    if(scroll)b.scrollIntoView({block:'nearest'});
+  }
+  function suggestions() {
+    const list=$('hubMatches');
+    if (!input || !list) return;
+    const raw=input.value.trim().toLowerCase(), commandsOnly=raw.startsWith('>');
+    const parts=raw.replace(/^>/,'').trim().split(/\s+/);
+    const contains=v=>parts.every(word=>v.toLowerCase().includes(word));
+    let items=commands().filter(c=>contains(c.words));
+    if(!commandsOnly && raw)items=[...matches.map(r=>({
+      ...r,ic:({tab:'globe',bookmark:'star',history:'clock',note:'compose',reading:'library',project:'work'})[r.kind],
+      go:()=>{
+        if(r.kind==='project'){selected=r.id;navigate('projects');return;}
+        run(()=>{
+          if(r.kind==='tab')ax.send({cmd:'library',action:{op:'focus',id:Number(r.id)}});
+          else if(r.kind==='note')ax.note(r.id);
+          else if(r.url)ax.send({cmd:'new_tab',input:r.url});
+        });
+      }
+    })),...items];
+    choices=filter?items.filter(r=>r.kind===filter):items;
+    buttons=choices.map((it,i)=>{
+      const b=node('button','hub-hit'), label=node('span','hub-hit-label');
+      b.type='button'; b.tabIndex=-1;b.id='hubOpt'+i;
+      b.setAttribute('role','option');b.setAttribute('aria-selected','false');
+      label.append(node('b','',it.title||it.hint||it.url||names[it.kind]));
+      if(it.kind!=='cmd' && it.kind!=='project' && (it.url||it.hint))
+        label.append(node('small','',[it.hint,it.url].filter(Boolean).join('  ·  ')));
+      b.append(glyph(it.ic),label,node('kbd','',it.kind==='cmd'?(it.hint||'↵'):names[it.kind]));
+      b.onmousedown=e=>e.preventDefault();
+      b.onpointermove=()=>selectRow(i,false);
+      b.onclick=it.go;
+      return b;
+    });
+    list.replaceChildren(...buttons);
+    if(!buttons.length)list.append(desc(raw?t('Ничего не найдено','No results'):t('Введите часть названия или адреса','Type part of a name or URL')));
+    selectRow(Math.min(cursor,Math.max(0,buttons.length-1)),true);
+  }
+  function switchTo(id) {
+    if (!ax.spacesOn()) {info(t('Включите рабочие пространства в разделе «Раскладка».','Enable workspaces in Layout first.'),true);return;}
+    run(()=>send('switch',{id}));
+  }
+  function projectList(p) {
+    const b=node('button','hub-project'), description=node('span','hub-hit-label');
+    description.append(node('b','',p.name),node('small','',t('Вкладки в копии','Saved tabs')+' · '+(p.saved?.tabs.length||0)+'     '+t('Заметки','Notes')+' · '+p.notes.length));
+    const symbol=node('span','hub-symbol',p.icon||p.name.slice(0,1).toUpperCase());
+    symbol.dataset.color=p.color;
+    b.append(symbol,description,glyph('arrowR'));
+    b.onclick=()=>{selected=p.id;render();};
+    return b;
+  }
+  function webLink() {
+    const tab=ax.activeTab();
+    if (!tab || tab.ai || !/^https?:\/\//.test(tab.url)) return null;
+    try {
+      const url=new URL(tab.url);
+      if (url.username||url.password)return null;
+      return {title:tab.title||url.hostname,url:tab.url};
+    } catch {return null;}
+  }
+  function watchEdits(scope) {
+    scope.addEventListener('input',()=>{editing=true;discard=false;});
+  }
+  function projectEdit(p) {
+    const name=field(t('Название проекта','Project name'),p?.name);
+    const symbol=field(t('Значок','Icon'),p?.icon,8);
+    symbol.classList.add('hub-icon-field');
+    const color=select(t('Цвет','Color'),colors.map((k,i)=>[k,colorNames[i]]),p?.color||'purple');
+    const preview=node('span','hub-symbol',p?.icon||'S');
+    color.onchange=()=>{preview.dataset.color=color.value;};
+    symbol.oninput=()=>{preview.textContent=symbol.value || 'S';};
+    color.onchange();
+    const form=node('form','hub-form');
+    const save=button(p?t('Сохранить','Save'):t('Создать проект','Create project'),null,'check','hub-btn hub-primary');
+    save.type='submit';
+    form.append(heading(p?t('Оформление проекта','Project appearance'):t('Новый проект','New project')),
+      desc(t('Проект открывается в своём рабочем пространстве. Чтобы разделить аккаунты сайтов, используйте контейнеры.',
+        'Each project opens in its own workspace. Use containers to keep site accounts separate.')),
+      row(preview,name),row(symbol,color),row(save,button(t('Назад','Back'),()=>navigate('projects'))));
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if (!name.value.trim()) { name.focus(); return; }
+      change({kind:p?'style':'create',...(p?{id:p.id}:{}),name:name.value.trim(),icon:symbol.value.trim(),color:color.value},
+        m=>{selected=m.created||p?.id;render();});
+    };
+    watchEdits(form);
+    body.replaceChildren(form);
+    name.focus();
+  }
+  function noteEdit(p,index) {
+    const n=p.notes[index];
+    const title=field(t('Заголовок','Note title'),n?.title);
+    const text=field(t('Текст заметки','Note text'),n?.text,16384,'textarea');
+    const save=()=>{
+      if (!title.value.trim()) {title.focus();return;}
+      change({kind:'note',id:p.id,index,title:title.value.trim(),text:text.value});
+    };
+    const form=node('div','hub-form');
+    form.append(heading(p.name),title,text,row(button(t('Сохранить','Save'),save,'check','hub-btn hub-primary'),
+      button(t('Назад','Back'),()=>navigate('projects'))));
+    form.onkeydown=e=>{if(e.ctrlKey&&e.code==='KeyS'){e.preventDefault();save();}};
+    body.replaceChildren(form);
+    watchEdits(form);
+    title.focus();
+  }
+  function projects() {
+    const p=board.projects.find(p=>p.id===selected);
+    if(!p) {
+      body.append(row(heading(pages.projects),button(t('Новый проект','New project'),()=>projectEdit(),'plus','hub-btn hub-primary')),
+        desc(t('В каждом проекте можно хранить свои вкладки, заметки и закладки. Привяжите сайты к проектам на вкладке «Правила».',
+          'Give each project its own tabs, notes and bookmarks. Use Rules to route sites into projects.')));
+      for(const entry of board.projects)body.append(projectList(entry));
+      if(!board.projects.length)body.append(desc(t('Начните с проекта для работы, учёбы или отдыха.','Start with a project for work, study or leisure.')));
+      return;
+    }
+    const back=button(t('Все проекты','All projects'),()=>{selected=null;render();},'arrowL');
+    const style=button(t('Оформление','Appearance'),()=>projectEdit(p),'palette');
+    const head=projectList(p);
+    head.onclick=()=>switchTo(p.id);
+    body.append(row(back,style),head);
+    const space=state.spaces.find(s=>s.project===p.id);
+    const go=button(t('Перейти в проект','Go to project'),()=>switchTo(p.id),'work','hub-btn hub-primary');
+    const actions=row(go);
+    if (space) {
+      const capture=button(t('Сохранить вкладки','Save tabs'),()=>{
+        if (p.saved && !capture.dataset.confirm) {
+          capture.dataset.confirm='yes';
+          capture.textContent=t('Заменить копию','Replace saved tabs');
+          info(t('Будет обновлена копия вкладок этого проекта.','This updates the saved tabs for this project.'));
+          return;
+        }
+        change({kind:'capture',id:p.id});
+      },'tack');
+      actions.append(capture);
+    }
+    if(p.saved) actions.append(button(t('Открыть копию','Open saved tabs'),()=>run(()=>send('reopen',{id:p.id})),'windows'));
+    body.append(actions);
+    if (state.space!==space?.id) {
+      const a=ax.activeTab();
+      if(a && webLink() && !a.pinned && !a.group && !a.split && ax.spacesOn()){
+        body.append(button(t('Перенести текущую вкладку в проект','Move current tab to project'),()=>run(()=>send('move',{id:p.id,tab:{id:a.id,url:a.url}})),'arrowR'));
+      }
+    }
+    body.append(desc(t('Сохраняются веб-страницы этого пространства, пары, закрепления и группы. Копия откроется в отдельном окне.',
+      'Save the web pages, splits, pins and groups in this workspace. The saved version opens in another window.')));
+    if(p.saved) {
+      const inspect=node('details','hub-saved');
+      inspect.append(node('summary','',t('Страницы','Pages')+' · '+p.saved.tabs.length));
+      for(const tab of p.saved.tabs)inspect.append(linkRow(tab));
+      body.append(inspect);
+    }
+    body.append(row(heading(names.note),button(t('Новая заметка','New note'),()=>noteEdit(p,null),'plus')));
+    for (const [i,n] of p.notes.entries()) {
+      const b=button(n.title,()=>noteEdit(p,i),'compose','hub-hit');
+      b.title=n.text.slice(0,300);
+      body.append(b);
+    }
+    const links=row(heading(names.bookmark));
+    const link=webLink();
+    if(link && !p.links.some(l=>l.url===link.url))
+      links.append(button(t('Добавить страницу','Add current page'),()=>change({kind:'bookmark',id:p.id,link}),'star'));
+    body.append(links);
+    for(const entry of p.links)body.append(linkRow(entry));
+  }
+  function linkRow(item) {
+    const b=button(item.title||item.url,()=>run(()=>ax.send({cmd:'new_tab',input:item.url})),'globe','hub-hit');
+    b.title=item.url;
+    return b;
+  }
+  function rules() {
+    const card=node('div','hub-form');
+    const bySite=mark(t('Группировать вкладки одного сайта','Group tabs from the same site'),board.by_site);
+    const previews=mark(t('Предпросмотр при наведении на вкладку','Show previews on tab hover'),board.previews);
+    const gestures=mark(t('Включить жесты мышью','Enable mouse gestures'),board.gestures);
+    const list=node('div','hub-rules');
+    const addRule=(r={})=>{
+      const host=field(t('Домен или URL','Domain or URL'),r.host,1024);
+      const group=field(t('Название группы','Group name'),r.group);
+      const project=select(t('Проект','Project'),[['',t('Оставить в текущем','Keep in current workspace')],...board.projects.map(p=>[p.id,p.name])],r.project||'');
+      const subdomains=mark(t('Включая поддомены','Include subdomains'),r.subdomains||false);
+      const el=node('div','hub-rule');
+      el.append(row(host,button(t('Убрать правило','Remove rule'),()=>{el.remove();editing=true;discard=false;},'minus')),row(group,project),subdomains);
+      el.read=()=>({host:host.value.trim(),group:group.value.trim(),project:project.value,subdomains:subdomains.firstChild.checked});
+      list.append(el);
+      return host;
+    };
+    board.rules.forEach(addRule);
+    const save=button(t('Сохранить','Save'),()=>{
+      const rules=Array.from(list.children,el=>el.read());
+      if(rules.some(r=>!r.host||(!r.group&&!r.project))) {
+        info(t('Укажите сайт и группу или проект для каждого правила.','Each rule needs a site and a group or project.'),true);return;
+      }
+      change({kind:'rules',rules,by_site:bySite.firstChild.checked,previews:previews.firstChild.checked,gestures:gestures.firstChild.checked},
+        ()=>{render();info(t('Настройки сохранены.','Settings saved.'));});
+    },'check','hub-btn hub-primary');
+    card.append(heading(t('Вкладки и навигация','Tabs and navigation')),previews,gestures,
+      desc(t('Проведите мышью по странице с зажатым колёсиком или с Alt и левой кнопкой. Влево и вправо — назад и вперёд. Вверх и вниз — к началу и концу страницы.',
+        'Drag with the middle mouse button, or with Alt and the left button. Go left or right for back and forward, up or down for the top and bottom.')),
+      bySite,heading(t('Правила для сайтов','Site rules')),
+      desc(t('Для каждого сайта укажите группу, проект или оба варианта. Сработает самое точное правило. Закрепления, пары и ручные группы останутся на месте.',
+        'Choose a group, a project or both for a site. The most specific rule wins. Pins, split views and manual groups stay in place.')),
+      list,button(t('Добавить правило','Add rule'),()=>{editing=true;discard=false;addRule().focus();},'plus'));
+    const actions=row(save,button(t('Применить к открытым вкладкам','Apply to open tabs'),()=>{
+      if(editing)return info(t('Сначала сохраните правила.','Save your rules first.'),true);
+      send('arrange');
+    },'grp'));
+    actions.classList.add('hub-footer');
+    card.append(actions);
+    watchEdits(card);
+    body.append(card);
+  }
+  function bind(key,title,section) { pages[key]=title; extra.set(key,section); }
+  dialog.oncancel=e=>{e.preventDefault();close();};
+  dialog.addEventListener('keydown',e=>{if(e.code==='KeyP'&&e.ctrlKey&&e.shiftKey){e.preventDefault();close();}});
+  function error(code) {
+    const errors={empty:t('Нет доступных веб-страниц.','No eligible web pages.'),exists:t('Такая запись уже есть.','This entry already exists.'),
+      changed:t('Данные изменились. Откройте раздел заново.','Data changed. Reopen this section.'),name:t('Проверьте название или адрес.','Check the name or address.'),
+      limit:t('Проверьте длину полей и число записей.','Check field lengths and item counts.')};
+    pending=null;body.inert=false;
+    const hint=errors[code]||t('Не удалось прочитать или сохранить данные.','Could not read or save data.');
+    if(dialog.open)info(hint,true);else ax.toast(hint);
+  }
+  return {open,close,bind,safe:on=>{safe=on;},current:()=>dialog.open?page:null,isOpen:()=>dialog.open, prefs:()=>prefs, context:{node,button,row,heading,info,desc,field,mark,select,glyph,body,webLink,change,run,render,navigate,linkRow},
+    ready(m){prefs=m;},
+    update(m) {
+      if (!dialog.open || page==='devices' || (page==='tools' && !pending)) return;
+      board=m.board;
+      body.inert=false;
+      info();
+      if (pending && m.changed) {
+        const fn=pending; pending=null; editing=false;fn(m);
+      } else if (page==='search') suggestions();
+      else if(!editing)render();
+    },
+    found(m){if(dialog.open && page==='search' && m.request===request){matches=m.results;suggestions();}},
+    arranged(m){info(t('Обновлено вкладок','Tabs updated')+' · '+m.count);},error,
+  };
+}
+
+function createDiagnostic({hub,send,setOverlay,toast,incognito}){
+  const t=(ru,en)=>uiLanguage==='en'?en:ru;
+  const {node,button,row,heading,desc,glyph}=hub.context;
+  const dialog=node('dialog');
+  dialog.id='safeStart';
+  document.body.append(dialog);
+  function close(){
+    if(!dialog.open)return;
+    dialog.close();
+    setOverlay('safe-start',false);
+  }
+  dialog.oncancel=e=>{e.preventDefault();close();};
+  function show(recovery){
+    if(dialog.open||document.querySelector('dialog[open]'))return;
+    dialog.replaceChildren();
+    const label=t('Безопасный режим','Safe mode');
+    dialog.setAttribute('aria-label',label);
+    const text=desc(t('В этом окне открыт временный профиль без ваших расширений, прокси и синхронизации. Основная сессия осталась в обычном профиле. Данные этого окна не переносятся.',
+      'This window uses a temporary profile without your extensions, proxy or sync connection. Your regular session stays in its own profile. Changes here do not carry over.'));
+    const test=button(t('Продолжить проверку','Continue testing'),close,'check');
+    const back=button(t('В обычный профиль','Return to regular profile'),()=>send({cmd:'diagnostic'}),'arrowR','hub-btn hub-primary');
+    const h=row(glyph('shield'),heading(label));dialog.append(h);
+    if(recovery)dialog.append(desc(t('Два запуска подряд были прерваны. Silqo открыл это окно для диагностики.',
+      'Silqo opened this window after two interrupted starts.')));
+    dialog.append(text,row(test,back));
+    setOverlay('safe-start',true);
+    dialog.showModal();
+  }
+  function status({safe,recovery,interrupted}){
+    if(interrupted)toast(t('Прошлый запуск был прерван. Безопасный режим доступен в палитре команд.',
+      'Last session was interrupted. Safe mode is available in the command palette.'));
+    if(!safe)return;
+    hub.safe(true);
+    document.body.classList.add('safe-session');
+    const profile=document.getElementById('profileBtn');
+    profile.title=t('Безопасный режим · обычный профиль','Safe mode · regular profile');
+    profile.setAttribute('aria-label',profile.title);
+    profile.replaceChildren(glyph('shield'));
+    profile.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();show(recovery);},true);
+    if(!incognito)show(recovery);
+  }
+  return {status,isOpen:()=>dialog.open};
+}

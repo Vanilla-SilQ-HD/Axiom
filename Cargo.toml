@@ -41,8 +41,10 @@ zeroize = { version = "1", features = ["derive"] }
 csv = "1"
 tempfile = "3.27.0"
 
-[target.'cfg(windows)'.dependencies]
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
+qrcodegen = "1.8.0"
+
+[target.'cfg(windows)'.dependencies]
 prost = { version = "0.14.6", default-features = false, features = ["derive", "std"] }
 ring = { version = "0.17.14", default-features = false, features = ["alloc"] }
 spki = { version = "0.8.1", default-features = false }

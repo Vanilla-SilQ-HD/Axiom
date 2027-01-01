@@ -37,6 +37,10 @@ impl App {
             return;
         }
         self.tabs.set_group(id, None);
+        if let Some(tab) = self.tabs.get_mut(id) {
+            tab.group_exempt = true;
+            tab.routed_site = crate::storage::projects::host(&tab.url);
+        }
         self.session_dirty = true;
         self.push_state();
     }
@@ -47,6 +51,7 @@ impl App {
         let Some(group) = self.tabs.group_mut(id) else {
             return;
         };
+        group.automatic = false;
         if let Some(name) = name {
             group.name = group_name(name);
         }
@@ -105,6 +110,10 @@ impl App {
     pub(super) fn ungroup(&mut self, id: GroupId) {
         if self.tabs.group(id).is_none() {
             return;
+        }
+        for tab in self.tabs.iter_mut().filter(|t| t.group == Some(id)) {
+            tab.group_exempt = true;
+            tab.routed_site = crate::storage::projects::host(&tab.url);
         }
         self.tabs.ungroup(id);
         self.session_dirty = true;

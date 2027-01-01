@@ -8,6 +8,31 @@ use crate::storage::{
     profiles::{ASK, DEFAULT, Preferences, Profiles, valid_id},
 };
 
+pub const SAFE: &str = "--safe-mode";
+pub const NORMAL: &str = "--resume-normal";
+
+/// Новый каталог на каждый диагностический запуск. Из исходного профиля
+/// берём только язык. В том числе cookies и хранилища движка остаются отдельно.
+pub fn diagnostic(
+    language: crate::ui::Language,
+) -> Result<(
+    tempfile::TempDir,
+    Profiles,
+    Paths,
+    crate::settings::Settings,
+)> {
+    let temp = tempfile::Builder::new().prefix("silqo-safe-").tempdir()?;
+    crate::storage::private_dir(temp.path())?;
+    let (profiles, paths) = Profiles::select(
+        Paths {
+            root: temp.path().to_owned(),
+        },
+        DEFAULT,
+    )?;
+    let settings = crate::settings::Settings::diagnostic(language);
+    Ok((temp, profiles, paths, settings))
+}
+
 /// В том числе для основного профиля. Пустая команда снова показала бы
 /// выбор при запуске или применила бы к переданной вкладке чужое правило.
 pub fn spawn(id: &str, urls: &[String]) -> std::io::Result<Child> {
@@ -81,6 +106,28 @@ pub fn select(args: &[String], urls: &[String]) -> Result<Option<(Profiles, Path
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn diagnostic_directory_never_reuses_data() -> anyhow::Result<()> {
+        use crate::ui::Language;
+        let (_a, _, first, prefs) = super::diagnostic(Language::En)?;
+        let (_b, _, second, _) = super::diagnostic(Language::Ru)?;
+        assert_ne!(first.root, second.root);
+        assert!(first.root.is_dir() && !first.webview_data().exists());
+        assert_eq!(prefs.ui_language, Language::En);
+        assert!(
+            prefs.onboarded
+                && !prefs.check_updates
+                && !prefs.password_manager
+                && !prefs.proxy_on
+                && !prefs.restore_tabs
+        );
+        assert_eq!(
+            crate::profile_id(&[super::SAFE.into(), "--profile=default".into()])?,
+            super::DEFAULT
+        );
+        Ok(())
+    }
+
     use super::*;
 
     #[test]

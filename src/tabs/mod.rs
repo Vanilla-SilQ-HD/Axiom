@@ -86,6 +86,7 @@ pub fn space_icon(icon: &str) -> Option<String> {
 /// У окна всегда есть хотя бы одно пространство; пустое пространство не пропадает.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Space {
+    pub project: Option<String>,
     pub id: SpaceId,
     pub win: WinId,
     pub name: String,
@@ -99,7 +100,10 @@ pub struct Space {
 impl Space {
     /// Пространство таким, каким окно получает его само: его незачем писать в сессию.
     pub fn is_default(&self) -> bool {
-        self.name == DEFAULT_SPACE_NAME && self.icon.is_empty() && self.color == DEFAULT_SPACE_COLOR
+        self.project.is_none()
+            && self.name == DEFAULT_SPACE_NAME
+            && self.icon.is_empty()
+            && self.color == DEFAULT_SPACE_COLOR
     }
 }
 
@@ -108,6 +112,7 @@ impl Space {
 /// группах не бывает; группа живёт в одном окне и пропадает с последней вкладкой.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
+    pub automatic: bool,
     pub id: GroupId,
     pub win: WinId,
     pub name: String,
@@ -143,6 +148,9 @@ pub const DOWNLOADS: &str = "silqo://downloads";
 pub const DOWNLOADS_TITLE: &str = "Загрузки";
 
 pub struct Tab {
+    pub routed_site: Option<String>,
+    /// Вкладку вручную убрали из группы на этом сайте.
+    pub group_exempt: bool,
     pub id: TabId,
     /// Окно, в полосе которого вкладка.
     pub win: WinId,
@@ -536,6 +544,8 @@ impl TabStore {
             opener: None,
             from_page: false,
             ai_query: None,
+            routed_site: None,
+            group_exempt: false,
             loaded: false,
             waking: None,
             muted: false,
@@ -835,6 +845,7 @@ impl TabStore {
         };
         self.next_group = self.next_group.max(id);
         self.groups.push(Group {
+            automatic: false,
             id,
             win,
             name: group_name(&name),
@@ -1384,6 +1395,7 @@ impl TabStore {
         self.next_space += 1;
         let id = self.next_space;
         self.spaces.push(Space {
+            project: None,
             id,
             win,
             name: group_name(&name),

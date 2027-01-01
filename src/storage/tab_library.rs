@@ -80,9 +80,9 @@ pub struct Version {
 }
 
 #[derive(Debug, Serialize)]
-pub struct Card<'a> {
+pub struct Card {
     id: u64,
-    name: &'a str,
+    name: String,
     created: u64,
     favorite: bool,
     tabs: usize,
@@ -91,10 +91,10 @@ pub struct Card<'a> {
 }
 
 impl NamedSession {
-    pub fn card(&self) -> Card<'_> {
+    pub fn card(&self) -> Card {
         Card {
             id: self.id,
-            name: &self.name,
+            name: self.name.clone(),
             created: self.created,
             favorite: self.favorite,
             tabs: self.session.tabs.len(),
@@ -225,6 +225,14 @@ pub(super) fn same_layout(a: &Session, b: &Session) -> bool {
 }
 
 impl Library {
+    pub fn favorites(&self) -> Vec<Card> {
+        self.sessions
+            .iter()
+            .filter(|s| s.favorite)
+            .map(|s| s.card())
+            .collect()
+    }
+
     fn valid(&self) -> bool {
         let mut ids = HashSet::new();
         let mut unique = |id| id > 0 && id <= self.revision && ids.insert(id);
@@ -608,15 +616,18 @@ mod tests {
         assert_eq!(Library::load(&other)?.revision, 0);
         let mut reopened = Library::load(&paths)?;
         assert_eq!(reopened.begin(2), Err(Error::Changed));
-        let card = reopened.sessions[0].card();
+        let favorites = reopened.favorites();
+        assert_eq!(favorites.len(), 1);
+        let card = &favorites[0];
         assert_eq!(
-            (card.name, card.windows, card.tabs, card.favorite),
+            (card.name.as_str(), card.windows, card.tabs, card.favorite),
             ("Работа", 2, 4, true)
         );
-        assert!(!serde_json::to_string(&card)?.contains(".test"));
+        assert!(!serde_json::to_string(card)?.contains(".test"));
         assert_eq!(reopened.collections[0].links[0].id, 3);
         reopened.begin(3)?;
         reopened.favorite(1, false)?;
+        assert!(reopened.favorites().is_empty());
         reopened.rename(1, "Документы")?;
         reopened.rename(2, "Лето")?;
         reopened.remove(3)?;

@@ -14,7 +14,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt, clippy
@@ -30,7 +30,7 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Сервер статистики
         working-directory: server
         run: python3 -B -m unittest test_stats
@@ -60,7 +60,7 @@ jobs:
     # Известные уязвимости, заброшенные и отозванные крейты, источники не из crates.io (deny.toml).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
         with:
           command: check advisories bans sources
@@ -70,13 +70,15 @@ jobs:
     # Скрипты установки: синтаксис и пути к системным устройствам (их однажды сломала автозамена).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Проверка описаний, состава выпуска и сайта Preview
         run: python3 -B -m unittest discover -s packaging -p 'test_*.py'
       - run: |
           bash -n packaging/preview-release.sh
           bash -n packaging/windows/build-setup.sh
           node --check packaging/site/tour.js
+          node --test packaging/test_ui.cjs
+          for script in src/tabs/gestures.js src/tabs/reader.js; do node --check "$script"; done
           for script in ui/*.js; do node --check "$script"; done
           sh -n packaging/aur/bump.sh
           sh -n install.sh

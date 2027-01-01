@@ -164,11 +164,24 @@ const englishUi = uiLanguage === 'en' ? new Map([
   ["Восстановлено из корзины", "Restored from trash"],
   ["Не удалось переместить в корзину", "Could not move to trash"],
   ["Нет доступа к сохранённому подключению. Проверьте системную связку ключей или введите ключ вручную.", "Cannot access the saved connection. Check your system keyring or enter your key manually."],
+  ["Подключаться при запуске Silqo", "Connect when Silqo starts"],
+  ["Устройства и вкладки · Sync 2.0", "Devices and tabs · Sync 2.0"],
+  ["Для этих функций нужен Silqo Preview 25 или новее. Если у вас свой сервер, обновите его.", "These features need Silqo Preview 25 or later. Update your server if you host your own."],
+  ["Отправка и приём отдельных вкладок", "Send and receive individual tabs"],
+  ["Открытые вкладки обычных окон (до 100)", "Open tabs from regular windows (up to 100)"],
+  ["Раскладка, быстрые клавиши и экономия ресурсов", "Layout, shortcuts and power preferences"],
+  ["Оформление и сохранённые темы", "Appearance and saved themes"],
+  ["Проекты с заметками, закладками и сохранёнными вкладками", "Projects with notes, bookmarks and saved tabs"],
+  ["Название устройства", "Device name"],
+  ["Адреса могут содержать личные данные. Используйте один ключ только на своих устройствах. Выбор получателя определяет, где покажется ссылка. Общий ключ открывает все файлы группы.", "URLs may contain personal data. Use a shared key only on your own devices. The recipient determines where a link appears. The shared key opens all files in this group."],
+  ["Перед применением проектов, тем и настроек вы увидите изменения.", "Review projects, themes and settings before applying changes."],
+  ["Устройства, изменения и журнал", "Devices, changes and history"],
+  ["Обновите сервер Silqo Sync для функций Preview 25 или отключите дополнительные категории.", "Update your Silqo Sync server for Preview 25 or turn off the extra categories."],
   ["Подключить сохранённое", "Use saved connection"],
   ["Забыть подключение", "Forget connection"],
   ["Создайте ключ один раз и сохраните его отдельно. Введите тот же ключ на других устройствах. Восстановить его через сервер нельзя.", "Generate a key once and keep it somewhere safe. Use it on each device. The server cannot recover it."],
   ["Запомнить подключение под защитой ОС", "Save connection using system encryption"],
-  ["После запуска нажмите «Подключить сохранённое». Доступ получит любой, кто может войти в вашу учётную запись ОС.", "After restarting, choose “Use saved connection”. Anyone who can sign in to your OS account can use it."],
+  ["Сохранённое подключение доступно всем, кто может войти в вашу учётную запись ОС.", "Anyone who can sign in to your OS account can use this saved connection."],
   ["Что синхронизировать", "Choose what to sync"],
   ["Выбор действует в обе стороны. Решение можно изменить при новом подключении.", "This applies in both directions. You can change your selection when you reconnect."],
   ["Это устройство", "This device"],
@@ -1477,7 +1490,7 @@ const englishUi = uiLanguage === 'en' ? new Map([
   ['Страница в списке чтения', 'Page added to reading list'],
   ['Синхронизация Silqo', 'Silqo Sync'],
   ['Объедините сохранённые данные через общую папку или собственный сервер.', 'Merge saved data through a shared folder or your own server.'],
-  ['Объединяет закладки, коллекции, сохранённые вручную сессии, заметки и список чтения. Удаления не передаются. Пароли, cookies, настройки и история остаются на устройстве.', 'Merge bookmarks, collections, manually saved sessions, notes and your reading list. Deletions do not sync. Passwords, cookies, settings and history stay on this device.'],
+  ["Выберите категории для обмена. Пароли, cookies, история посещений и локальные копии статей остаются на устройстве.", "Choose what to sync. Passwords, cookies, browsing history and offline articles stay on this device."],
   ['Способ синхронизации', 'Sync method'],
   ['Общая папка', 'Shared folder'],
   ['Выберите общую папку, например в Syncthing или OneDrive, либо готовый каталог Silqo Sync внутри неё.', 'Choose the same shared folder on each device, for example in Syncthing or OneDrive, or its existing Silqo Sync subfolder.'],
@@ -1527,10 +1540,109 @@ const englishUi = uiLanguage === 'en' ? new Map([
   ['Ключ в буфере обмена. Сохраните его в надёжном месте.', 'Key copied. Save it somewhere safe.'],
   ['Нажмите Ctrl+C, чтобы скопировать ключ.', 'Press Ctrl+C to copy the key.'],
   ['Выйти без сохранения', 'Leave without saving'],
+  ["Это не похоже на адрес сайта", "This does not look like a website address"],
+  ["Сессия", "Session"],
+  ["Коллекция", "Collection"],
+  ["Silqo перезапустится, чтобы подключить прокси", "Silqo will restart to connect to the proxy"],
+  ["WARP включён: вкладки идут через Cloudflare", "WARP is on. Tabs use Cloudflare."],
+  ["WARP отключился — страницы не откроются, пока он не подключится снова или пока его не выключат", "WARP disconnected. Pages will load when WARP reconnects or you turn it off."],
+  ["Не найдена папка «Загрузки»", "Downloads folder not found"],
+  ["Нет закрытых вкладок", "No recently closed tabs"],
+  ["Откройте сайт, чтобы развернуть его на весь экран", "Open a website to enter full screen"],
+  ["Прокси для ИИ больше нет: щит на панели пускает все вкладки через WARP от Cloudflare", "The AI proxy has been retired. Use the shield button to route all tabs through Cloudflare WARP."],
+  ["Прокси заработает после перезапуска Silqo", "Restart Silqo to use the proxy"],
+  ["Эту загрузку уже не остановить — файл докачается", "This download can no longer be cancelled"],
+  ["Список сайтов без блокировки полон", "The list of allowed websites is full"],
+  ["В окне инкогнито нет AI Mode", "AI Mode is unavailable in private windows"],
+  ["Закладка удалена", "Bookmark removed"],
+  ["Этот файл заново не скачать: у загрузки нет адреса", "This file has no URL to download it again"],
+  ["Дождитесь завершения операции с расширениями", "Wait for Silqo to finish updating extensions"],
+  ["Не удалось определить версию WebView2", "Could not detect the WebView2 version"],
+  ["Расширение установлено", "Extension installed"],
+  ["Закреплены все плитки: открепите одну, чтобы добавить сайт", "Unpin a tile before adding another website"],
+  ["Настройка паролей применена только до перезапуска. Проверьте доступ к профилю", "Password settings will reset on restart. Check access to your profile."],
+  ["Не удалось вставить пароль на этой странице", "Could not fill in a password on this page"],
+  ["Сайт изменился: автозаполнение отменено", "The site changed. Autofill was cancelled."],
+  ["Рядом с этой вкладкой новую не открыть", "Could not open a new tab alongside this one"],
+  ["Эти вкладки нельзя открыть рядом", "These tabs cannot share a split view"],
+  ["Исходный код страницы пока открывается только в Windows", "View page source is currently available only on Windows"],
+  ["Страница слишком большая: переведена не целиком", "This page is too large to translate in full"],
+  ["Страница уже на этом языке", "This page is already in that language"],
+  ["Не удалось открыть новое окно", "Could not open a new window"],
+  ["Спасибо! Отчёт отправлен разработчику", "Thank you. Your report was sent."],
+  ["Нет связи с сервером — отчёт уйдёт позже сам", "No server connection. Silqo will send your report later."],
+  ["Не удалось отправить отчёт", "Could not send your report"],
+  ["Прокси выключен: вкладки идут напрямую", "Proxy off. Tabs connect directly."],
+  ["Вкладка не будет засыпать", "This tab will stay awake"],
+  ["Вкладка снова может засыпать", "This tab can sleep again"],
+  ["Этот адрес не подходит для списка сайтов", "This URL cannot be added to the list of websites"],
+  ["нет связи с GitHub", "Could not connect to GitHub"],
+  ["файл не найден на GitHub", "File not found on GitHub"],
+  ["curl завершился с ошибкой", "The download failed in curl"],
+  ["Неполный стабильный выпуск Silqo", "The stable Silqo release is incomplete"],
+  ["не удалось прочитать список выпусков Silqo", "Could not read the Silqo release list"],
+  ["не удалось запустить curl", "Could not start curl"],
+  ["GitHub не назвал последнюю версию Silqo", "GitHub did not return the latest Silqo version"],
+  ["не найден путь к silqo.exe", "Could not locate silqo.exe"],
+  ["не найдена папка Silqo", "Silqo folder not found"],
+  ["контрольные суммы", "Checksums"],
+  ["SHA256SUMS.txt и контрольная сумма GitHub не совпали", "SHA256SUMS.txt does not match the GitHub checksum"],
+  ["слишком большой файл обновления", "The update file is too large"],
+  ["скачайте подходящий пакет Silqo со страницы выпуска", "Download the correct Silqo package from the release page"],
+  ["скачанный файл пропал", "Downloaded file not found"],
+  ["скачанный файл — не программа Windows", "The downloaded file is not a Windows application"],
+  ["контрольная сумма не совпала, файл повреждён при скачивании", "Checksum mismatch. Silqo could not verify the download."],
+  ["не удалось освободить место для новой версии", "Could not move the previous version aside"],
+  ["не удалось поставить новую версию", "Could not install the new version"],
+  ["не удалось открыть новую версию", "Could not open the new version"],
+  ["не удалось запустить новую версию", "Could not start the new version"],
+  ["Не удалось получить номер обновления", "Could not start update verification"],
+  ["в адресе обновления нет сервера", "The update URL has no host"],
+  ["обновления доступны только по HTTPS", "Updates require HTTPS"],
+  ["неизвестный порт", "Unknown port"],
+  ["слишком большой ответ сервера", "The server response is too large"],
+  ["не найдена папка LOCALAPPDATA", "LOCALAPPDATA folder not found"],
+  ["не удалось создать папку установки", "Could not create the installation folder"],
+  ["не удалось скопировать silqo.exe — закройте установленную копию и повторите", "Could not copy silqo.exe. Close the installed copy and try again."],
+  ["не найдена папка меню «Пуск»", "Could not find the Start menu folder"],
+  ["не удалось создать папку меню «Пуск»", "Could not create the Start menu folder"],
+  ["не удалось создать ярлык в меню «Пуск»", "Could not create a Start menu shortcut"],
+  ["не удалось открыть параметры Windows", "Could not open Windows Settings"],
+  ["не найден xdg-settings — установите пакет xdg-utils", "Install xdg-utils to use xdg-settings"],
+  ["xdg-settings не смог сменить браузер по умолчанию", "xdg-settings could not change the default browser"],
+  ["Прокси не применён", "Could not apply proxy settings"],
+  ["Не удалось перевести", "Could not translate the page"],
+  ["Файл может быть опасен", "This file may be unsafe"],
+  ["Скачано", "Downloaded"],
 ]) : null;
 
 function uiText(source) {
   return englishUi?.get(source) ?? source;
+}
+
+// Сообщения приложения, в том числе цепочка причин от anyhow.
+// Имена файлов, URL и названия вкладок оставляем как есть.
+function uiNotice(source) {
+  if (!englishUi || typeof source !== 'string') return source;
+  if (englishUi.has(source)) return uiText(source);
+  const match = source.match(/^([^:\n]+): (.*)$/s);
+  if (match && englishUi.has(match[1])) {
+    const [, label, detail] = match;
+    const value = ['Скачано', 'Файл может быть опасен', 'Не удалось скачать'].includes(label)
+      ? detail : detail.split(': ').map(uiText).join(': ');
+    return uiText(label) + ': ' + value;
+  }
+  return source
+    .replace(/^Скачивается (.+)$/s, 'Downloading $1')
+    .replace(/^Прокси включён: вкладки идут через (.+)$/, 'Proxy on. Tabs use $1.')
+    .replace(/^Вкладки (.+) не будут засыпать$/, 'Tabs for $1 will stay awake')
+    .replace(/^Вкладки (.+) снова могут засыпать$/, 'Tabs for $1 can sleep again')
+    .replace(/^Во вкладке «(.+)» недописанный текст — она не уснёт, чтобы он не пропал$/s, '“$1” will stay awake to protect your unsaved text')
+    .replace(/^В списке уже (\d+) сайтов: уберите лишние в настройках$/, 'You have reached the limit of $1 websites. Manage them in Settings.')
+    .replace(/^нет доступа к папке (.+) — скачайте новую версию вручную$/, 'Cannot access $1. Download the update manually.')
+    .replace(/^в SHA256SUMS.txt нет строки для (.+)$/, 'SHA256SUMS.txt has no entry for $1')
+    .replace(/^сервер не перенаправил запрос \(HTTP (\d+)\)$/, 'The server did not redirect the request (HTTP $1)')
+    .replace(/^сервер вернул HTTP (\d+)$/, 'The server returned HTTP $1');
 }
 
 function uiPlural(n, one, few, many) {

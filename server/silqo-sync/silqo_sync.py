@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private Silqo Sync v1 storage. Python 3.10+, standard library only.
+"""Private Silqo Sync v1 + v2 storage. Python 3.10+, standard library only.
 
 One user per instance. Listen on loopback behind an HTTPS reverse proxy.
 The pairing key belongs to Silqo. This service only knows a bearer token.
@@ -53,13 +53,14 @@ def init(root):
 
 
 class Store:
-    def __init__(self, root):
+    def __init__(self, root, suffix=".silqo"):
         self.root = root
+        self.suffix = suffix
         self.lock = threading.Lock()
 
     def files(self):
         result = {}
-        for file in self.root.glob("*.silqo"):
+        for file in self.root.glob("*" + self.suffix):
             if not DEVICE.fullmatch(file.stem) or file.is_symlink() or not file.is_file():
                 raise ValueError("Invalid snapshot")
             result[file.stem] = file.stat().st_size
@@ -70,7 +71,7 @@ class Store:
         return result
 
     def get(self, name):
-        path = self.root / (name + ".silqo")
+        path = self.root / (name + self.suffix)
         if path.is_symlink():
             raise ValueError("Invalid snapshot")
         if not path.exists():
@@ -103,12 +104,12 @@ class Store:
                 f.write(data)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(f.name, self.root / (name + ".silqo"))
+            os.replace(f.name, self.root / (name + self.suffix))
             return 204
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "SilqoSync/1"
+    server_version = "SilqoSync/2"
     sys_version = ""
     timeout = 20
 
@@ -136,13 +137,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401)
         if self.headers.get_all("Transfer-Encoding") or self.headers.get_all("Content-Encoding"):
             return self.reply(400)
-        store = self.server.store
-        if self.command == "GET" and self.path == "/v1":
+        version = 2 if self.path == "/v2" or self.path.startswith("/v2/") else 1
+        prefix = f"/v{version}"
+        store = self.server.devices if version == 2 else self.server.store
+        if self.command == "GET" and self.path == prefix:
             with store.lock:
                 files = sorted(store.files())
-            index = json.dumps({"version": 1, "devices": files}).encode("ascii")
+            index = json.dumps({"version": version, "devices": files}).encode("ascii")
             return self.reply(200, index, "application/json")
-        name = self.path.removeprefix("/v1/")
+        name = self.path.removeprefix(prefix + "/")
         if self.path == name or not DEVICE.fullmatch(name):
             return self.reply(404)
         if any(len(self.headers.get_all(key, [])) > 1 for key in ("If-None-Match", "If-Match")):
@@ -190,6 +193,7 @@ def create_server(root, port):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.auth = ("Bearer " + token).encode("ascii")
     server.store = Store(root)
+    server.devices = Store(root, ".sqdev")
     server.slots = threading.BoundedSemaphore(4)
     return server
 

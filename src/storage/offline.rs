@@ -1,0 +1,194 @@
+//! Текстовые копии остаются в профиле. У сохранённого документа нет HTML,
+//! обработчиков, внешних ресурсов или доступа к вкладке.
+use super::{
+    Paths, now_secs,
+    profiles::read_checked,
+    tab_library::{Error, eligible},
+    write_bytes,
+};
+use serde::{Deserialize, Serialize};
+const FILE: &str = "offline.json";
+const MAX_FILE: u64 = 12 << 20;
+type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Caption {
+    pub title: String,
+    pub url: String,
+    pub saved: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Article {
+    pub caption: Caption,
+    text: Content,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
+#[serde(deny_unknown_fields)]
+struct Content {
+    blocks: Vec<(Element, String)>,
+    clipped: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
+#[serde(rename_all = "lowercase")]
+enum Element {
+    P,
+    H1,
+    H2,
+    H3,
+    Li,
+    Blockquote,
+    Pre,
+}
+
+impl Content {
+    fn valid(&self) -> bool {
+        let mut bytes = 0;
+        (1..=1400).contains(&self.blocks.len())
+            && self.blocks.iter().all(|(_, text)| {
+                bytes += text.len();
+                bytes <= 768 * 1024
+                    && text.len() <= 65_536
+                    && !text.trim().is_empty()
+                    && !text.chars().any(|c| c.is_control() && !c.is_whitespace())
+            })
+    }
+}
+
+impl Article {
+    pub fn from_page(title: &str, url: &str, data: &str) -> Result<Self> {
+        if data.len() > 1 << 20 || !eligible(url) {
+            return Err(Error::Limit);
+        }
+        let text: Content = serde_json::from_str(data).map_err(|_| Error::Empty)?;
+        if !text.valid() {
+            return Err(Error::Empty);
+        }
+        let title = title
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(350)
+            .collect::<String>();
+        Ok(Self {
+            caption: Caption {
+                title,
+                url: url.to_owned(),
+                saved: now_secs(),
+            },
+            text,
+        })
+    }
+
+    pub fn save(&self, paths: &Paths) -> Result<()> {
+        let mut articles = load(paths)?;
+        if articles
+            .iter()
+            .any(|a| a.caption.url == self.caption.url && a.text == self.text)
+        {
+            return Ok(());
+        }
+        if articles.len() >= 256 {
+            return Err(Error::Limit);
+        }
+        let mut copy = self.clone();
+        let latest = articles.first().map_or(0, |a| a.caption.saved);
+        copy.caption.saved = now_secs().max(latest + 1);
+        articles.insert(0, copy);
+        persist(paths, &articles)
+    }
+}
+fn load(paths: &Paths) -> Result<Vec<Article>> {
+    let data = read_checked::<Vec<Article>>(&paths.root.join(FILE), MAX_FILE)
+        .map_err(|_| Error::Storage)?
+        .unwrap_or_default();
+    if data.len() > 256
+        || !data.iter().all(|a| {
+            eligible(&a.caption.url)
+                && a.caption.title.len() <= 2048
+                && a.caption.saved < (1 << 53)
+                && a.text.valid()
+        })
+        || data
+            .windows(2)
+            .any(|p| p[0].caption.saved <= p[1].caption.saved)
+    {
+        return Err(Error::Storage);
+    }
+    Ok(data)
+}
+fn persist(paths: &Paths, data: &[Article]) -> Result<()> {
+    let bytes = serde_json::to_vec(data).map_err(|_| Error::Storage)?;
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(Error::Limit);
+    }
+    write_bytes(&paths.root.join(FILE), &bytes).map_err(|_| Error::Storage)
+}
+pub fn list(paths: &Paths) -> Result<Vec<Caption>> {
+    Ok(load(paths)?.into_iter().map(|a| a.caption).collect())
+}
+pub fn open(paths: &Paths, saved: u64) -> Result<Article> {
+    load(paths)?
+        .into_iter()
+        .find(|a| a.caption.saved == saved)
+        .ok_or(Error::Changed)
+}
+pub fn forget(paths: &Paths, saved: u64, url: &str) -> Result<()> {
+    let mut articles = load(paths)?;
+    let index = articles
+        .iter()
+        .position(|a| a.caption.saved == saved && a.caption.url == url)
+        .ok_or(Error::Changed)?;
+    articles.remove(index);
+    persist(paths, &articles)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const URL: &str = "https://example.test/a";
+    const SAMPLE: &str = r#"{"blocks":[["h1","Введение"],["p","<code> is text"]],"clipped":false}"#;
+    #[test]
+    fn text_rejects_unknown_elements_bad_urls_and_controls() {
+        for bad in [
+            SAMPLE.replace("h1", "script"),
+            SAMPLE.replace("h1", "img"),
+            SAMPLE.replace("<code>", r"\u0000"),
+            SAMPLE.replace("Введение", &"x".repeat(70_000)),
+        ] {
+            assert!(Article::from_page("", URL, &bad).is_err());
+        }
+        assert!(Article::from_page("Title", "file:///local", SAMPLE).is_err());
+        assert!(Article::from_page("Title", "https://user:pass@example.com/", SAMPLE).is_err());
+    }
+    #[test]
+    fn offline_is_versioned_idempotent_and_checks_the_file_before_writing() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let p = Paths {
+            root: dir.path().to_owned(),
+        };
+        let a = Article::from_page("First", URL, SAMPLE)?;
+        a.save(&p)?;
+        a.save(&p)?;
+        let first = list(&p)?;
+        assert_eq!(first.len(), 1);
+        let id = first[0].saved;
+        Article::from_page("Second", URL, &SAMPLE.replace("text", "new text"))?.save(&p)?;
+        assert_eq!(list(&p)?.len(), 2);
+        assert_eq!(open(&p, id)?.text, a.text);
+        assert!(forget(&p, id, "https://other.example/").is_err());
+        forget(&p, id, URL)?;
+        assert_eq!(list(&p)?[0].title, "Second");
+        let path = p.root.join(FILE);
+        std::fs::write(&path, "{")?;
+        assert!(a.save(&p).is_err());
+        assert_eq!(std::fs::read_to_string(path)?, "{");
+        Ok(())
+    }
+}

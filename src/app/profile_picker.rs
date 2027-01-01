@@ -29,7 +29,7 @@ pub(crate) fn show(profiles: Profiles, base: &Paths, prefs: Preferences) -> Resu
     #[cfg(target_os = "linux")]
     crate::system::gpu::apply(settings.gpu, crate::reports::heavy_crashes(&base.root));
     #[cfg(windows)]
-    crate::system::webview2::ensure()?;
+    crate::system::webview2::ensure(settings.ui_language)?;
 
     let event_loop = EventLoopBuilder::<String>::with_user_event().build();
     let proxy = event_loop.create_proxy();

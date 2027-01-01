@@ -90,6 +90,20 @@ impl App {
         let Some(space) = self.tabs.space_mut(id) else {
             return;
         };
+        if let Some(id) = &space.project {
+            let Some(board) = &self.board else { return };
+            let edit = crate::storage::projects::Edit::Style {
+                id: id.clone(),
+                name: name.map(group_name).unwrap_or_else(|| space.name.clone()),
+                icon: icon.unwrap_or_else(|| space.icon.clone()),
+                color: color.unwrap_or(space.color).to_owned(),
+            };
+            self.work_action(crate::ipc::WorkAction::Change {
+                revision: board.revision,
+                edit,
+            });
+            return;
+        }
         if let Some(name) = name {
             space.name = group_name(name);
         }

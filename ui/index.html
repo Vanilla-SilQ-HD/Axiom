@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="tab-library.css">
 <link rel="stylesheet" href="desk.css">
 <link rel="stylesheet" href="center.css">
+<link rel="stylesheet" href="page-tools.css">
+<link rel="stylesheet" href="hub.css">
 <link rel="stylesheet" href="personal.css">
 <link rel="stylesheet" href="sync.css">
 <style id="userCss"></style>
@@ -238,6 +240,7 @@
     <button class="ib" id="toolsTasks" hidden data-i="cpu" title="Диспетчер задач" aria-label="Диспетчер задач"></button>
     <button class="ib" id="toolsHistory" hidden data-i="clock" title="История" aria-label="История"></button>
     <button class="ib" id="toolsSync" hidden data-i="swap" title="Синхронизация Silqo" aria-label="Синхронизация Silqo"></button>
+    <button class="ib" id="hubBtn" aria-haspopup="dialog" aria-controls="hub" data-i="command"></button>
     <button class="ib" id="deskBtn" title="Боковая панель (Ctrl+Shift+E)" aria-label="Боковая панель" aria-controls="desk" aria-expanded="false" data-i="layers"></button>
     <button class="ib" id="libraryBtn" title="Библиотека вкладок (Ctrl+Shift+A)" aria-label="Библиотека вкладок" aria-haspopup="dialog" aria-controls="libraryDialog" data-i="library"></button>
     <button class="ib" id="profileBtn" title="Профили Silqo" aria-label="Профили Silqo" aria-haspopup="dialog" aria-controls="profileDialog" data-i="profile"></button>
@@ -253,6 +256,7 @@
   <div class="grow" id="growA" data-drag></div>
 </div>
 
+<dialog id="hub"></dialog>
 <dialog id="syncDialog" aria-labelledby="syncTitle">
   <header class="lib-head">
     <span class="lib-mark" data-i="swap"></span>
@@ -260,7 +264,7 @@
     <button class="ib" id="syncClose" data-i="x" aria-label="Закрыть" title="Закрыть"></button>
   </header>
   <div id="syncScroll">
-    <p id="syncIntro">Объединяет закладки, коллекции, сохранённые вручную сессии, заметки и список чтения. Удаления не передаются. Пароли, cookies, настройки и история остаются на устройстве.</p>
+    <p id="syncIntro">Выберите категории для обмена. Пароли, cookies, история посещений и локальные копии статей остаются на устройстве.</p>
     <div id="syncSaved" hidden>
       <button id="syncRecall" class="btn primary">Подключить сохранённое</button>
       <button id="syncForget" class="btn">Забыть подключение</button>
@@ -301,7 +305,8 @@
       <label id="syncRemember" hidden><input type="checkbox" id="syncKept"><span>Я сохранил ключ отдельно</span></label>
       <label class="sync-check"><input type="checkbox" id="syncAuto"><span>Повторять каждые 5 минут до выхода из Silqo</span></label>
       <label class="sync-check"><input type="checkbox" id="syncStore"><span>Запомнить подключение под защитой ОС</span></label>
-      <p class="syncHint" id="syncStoreHint" hidden>После запуска нажмите «Подключить сохранённое». Доступ получит любой, кто может войти в вашу учётную запись ОС.</p>
+      <p class="syncHint" id="syncStoreHint" hidden>Сохранённое подключение доступно всем, кто может войти в вашу учётную запись ОС.</p>
+      <label class="sync-check" id="syncBootChoice" hidden><input type="checkbox" id="syncBoot"><span>Подключаться при запуске Silqo</span></label>
       <details id="syncPickParts"><summary>Что синхронизировать</summary>
         <p>Выбор действует в обе стороны. Решение можно изменить при новом подключении.</p>
         <div id="syncParts">
@@ -312,6 +317,19 @@
           <label><input type="checkbox" checked data-share="reading"><span>Список чтения</span></label>
         </div>
       </details>
+      <details id="syncAdvanced">
+        <summary>Устройства и вкладки · Sync 2.0</summary>
+        <p>Для этих функций нужен Silqo Preview 25 или новее. Если у вас свой сервер, обновите его.</p>
+        <label class="sync-check"><input type="checkbox" data-device="receive"><span>Отправка и приём отдельных вкладок</span></label>
+        <label class="sync-check"><input type="checkbox" data-device="tabs"><span>Открытые вкладки обычных окон (до 100)</span></label>
+        <label class="sync-check"><input type="checkbox" data-device="settings"><span>Раскладка, быстрые клавиши и экономия ресурсов</span></label>
+        <label class="sync-check"><input type="checkbox" data-device="themes"><span>Оформление и сохранённые темы</span></label>
+        <label class="sync-check"><input type="checkbox" data-device="projects"><span>Проекты с заметками, закладками и сохранёнными вкладками</span></label>
+        <label for="syncLabel">Название устройства</label>
+        <input id="syncLabel" type="text" autocomplete="off" maxlength="40">
+        <p>Адреса могут содержать личные данные. Используйте один ключ только на своих устройствах. Выбор получателя определяет, где покажется ссылка. Общий ключ открывает все файлы группы.</p>
+        <p>Перед применением проектов, тем и настроек вы увидите изменения.</p>
+      </details>
     </div>
     <section id="syncLive" hidden>
       <h3 id="syncConnected"></h3>
@@ -321,6 +339,7 @@
       <p id="syncInterval"></p>
       <p id="syncKinds"></p>
       <ul id="syncDevices"></ul>
+      <button class="btn" id="syncReview">Устройства, изменения и журнал</button>
     </section>
     <p id="syncMessage" role="status" hidden></p>
   </div>
@@ -466,6 +485,9 @@
 <script src="center.js"></script>
 <script src="personal.js"></script>
 <script src="sync.js"></script>
+<script src="hub.js"></script>
+<script src="page-tools.js"></script>
+<script src="devices.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

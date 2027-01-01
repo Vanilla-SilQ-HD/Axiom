@@ -20,6 +20,18 @@ use crate::{events::UserEvent, storage::profiles::Profiles, ui::Language};
 
 mod notes;
 #[cfg(windows)]
+mod recovery;
+#[cfg(windows)]
+pub use recovery::{Watch, interface_ready};
+#[cfg(not(windows))]
+pub enum Watch {}
+#[cfg(not(windows))]
+impl Watch {
+    pub fn wait(self) -> Result<()> {
+        match self {}
+    }
+}
+#[cfg(windows)]
 mod winhttp;
 pub use notes::{Range as NotesRange, Section as NotesSection, Which as NotesWhich};
 
@@ -127,6 +139,7 @@ impl std::fmt::Display for Version {
 /// в конце тега есть ещё и короткий SHA. Сохраняем его до скачивания файлов.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
+    binary_sha: Option<String>,
     version: Version,
     tag: String,
 }
@@ -137,6 +150,7 @@ impl Release {
         (!version.is_beta() && tag == format!("v{version}")).then(|| Self {
             version,
             tag: tag.to_owned(),
+            binary_sha: None,
         })
     }
 
@@ -160,6 +174,7 @@ impl Release {
         Some(Self {
             version: Version::new(version.0, version.1, version.2, Some(n.into())),
             tag: tag.to_owned(),
+            binary_sha: None,
         })
     }
 }
@@ -235,6 +250,7 @@ pub struct Downloaded {
     /// SHA256 из `SHA256SUMS.txt`: перед запуском сверяем ещё раз.
     #[cfg_attr(not(windows), allow(dead_code))]
     sha256: String,
+    previous: String,
 }
 
 /// Что видит интерфейс: кнопка «Обновить», её панель и строка в настройках.
@@ -268,6 +284,7 @@ pub struct View {
 }
 
 pub struct Updater {
+    pub watch: Option<Watch>,
     phase: Phase,
     latest: Option<Release>,
     received: u64,
@@ -287,6 +304,7 @@ pub struct Updater {
 impl Updater {
     pub fn new() -> Self {
         Self {
+            watch: None,
             phase: Phase::Idle,
             latest: None,
             received: 0,
@@ -492,12 +510,14 @@ impl Updater {
             install_and_launch(
                 &new.part,
                 &new.sha256,
+                &new.previous,
                 Profiles::argument(&profiles.current),
             )
             .map_err(|e| format!("{e:#}"))
         });
         match installed {
-            Ok(()) => {
+            Ok(watch) => {
+                self.watch = Some(watch);
                 self.phase = Phase::Restarting;
                 true
             }
@@ -634,7 +654,11 @@ fn fetch_latest(beta: bool) -> Result<Option<Release>> {
 
 fn validate_stable(text: &str, expected: &Release) -> Result<Option<Release>> {
     let candidate = select_release(&format!("[{text}]"))?;
-    if candidate.as_ref() != Some(expected) || expected.version.is_beta() {
+    if candidate
+        .as_ref()
+        .is_none_or(|r| r.tag != expected.tag || r.version != expected.version)
+        || expected.version.is_beta()
+    {
         bail!("Неполный стабильный выпуск Silqo");
     }
     Ok(candidate)
@@ -652,6 +676,7 @@ fn select_release(text: &str) -> Result<Option<Release>> {
     struct Asset {
         name: String,
         state: String,
+        digest: Option<String>,
         size: u64,
     }
 
@@ -661,9 +686,10 @@ fn select_release(text: &str) -> Result<Option<Release>> {
         .into_iter()
         .filter_map(|item| {
             let uploaded = |name| {
-                item.assets
-                    .iter()
-                    .any(|a| a.name == name && a.state == "uploaded" && a.size > 0)
+                item.assets.iter().filter(|a| a.name == name).count() == 1
+                    && item.assets.iter().any(|a| {
+                        a.name == name && a.state == "uploaded" && a.size > 0 && a.size <= 512 << 20
+                    })
             };
             let binary = if cfg!(windows) {
                 ASSET
@@ -673,7 +699,7 @@ fn select_release(text: &str) -> Result<Option<Release>> {
             if item.draft || !uploaded(binary) || !uploaded(SUMS) {
                 return None;
             }
-            if item.prerelease {
+            let mut release = if item.prerelease {
                 // До перехода на Silqo в Preview не было NOTES.txt. Эти сборки
                 // обновлялись из исходного Axiom и не должны возвращаться в канал.
                 if !uploaded(notes::BETA_NOTES) {
@@ -682,7 +708,21 @@ fn select_release(text: &str) -> Result<Option<Release>> {
                 Release::preview(&item.tag_name)
             } else {
                 Release::stable(&item.tag_name)
+            }?;
+            if let Some(digest) = item
+                .assets
+                .iter()
+                .find(|a| a.name == binary)?
+                .digest
+                .as_deref()
+            {
+                let hex = digest.strip_prefix("sha256:")?;
+                if !valid_digest(hex) {
+                    return None;
+                }
+                release.binary_sha = Some(hex.to_ascii_lowercase());
             }
+            Some(release)
         })
         .max_by_key(|r| r.version))
 }
@@ -779,6 +819,13 @@ fn download(release: &Release, events: &EventLoopProxy<UserEvent>) -> Result<Dow
     let expected =
         checksum_for(&sums, ASSET).ok_or_else(|| anyhow!("в {SUMS} нет строки для {ASSET}"))?;
 
+    if release
+        .binary_sha
+        .as_ref()
+        .is_some_and(|sha| sha != &expected)
+    {
+        bail!("SHA256SUMS.txt и контрольная сумма GitHub не совпали");
+    }
     // Сразу видно, можно ли писать в папку (например, Silqo лежит в Program Files).
     fs::File::create(&part).with_context(|| {
         format!(
@@ -809,6 +856,9 @@ fn download(release: &Release, events: &EventLoopProxy<UserEvent>) -> Result<Dow
             if count == 0 {
                 break;
             }
+            if received + count as u64 > 512 << 20 {
+                bail!("слишком большой файл обновления");
+            }
             file.write_all(&buffer[..count])?;
             received += count as u64;
             if last_report.elapsed() >= Duration::from_millis(250) {
@@ -823,7 +873,9 @@ fn download(release: &Release, events: &EventLoopProxy<UserEvent>) -> Result<Dow
         let _ = fs::remove_file(&part);
         return Err(err);
     }
+    let previous = exe_digest(&mut fs::File::open(&exe)?)?;
     Ok(Downloaded {
+        previous,
         part,
         sha256: expected,
     })
@@ -834,6 +886,7 @@ fn download(release: &Release, events: &EventLoopProxy<UserEvent>) -> Result<Dow
 fn download_curl(url: &str, part: &Path, events: &EventLoopProxy<UserEvent>) -> Result<()> {
     let mut child = curl()
         .args(["--fail", "--location", "--retry", "2", "--max-time", "900"])
+        .args(["--max-filesize", "536870912"])
         .arg("--output")
         .arg(part)
         .arg(url)
@@ -868,12 +921,21 @@ fn download(_release: &Release, _events: &EventLoopProxy<UserEvent>) -> Result<D
 /// Строка `sha256  имя` из вывода `sha256sum`.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn checksum_for(sums: &str, name: &str) -> Option<String> {
-    sums.lines().find_map(|line| {
+    let mut matched = sums.lines().filter_map(|line| {
         let (hash, file) = line.trim().split_once(char::is_whitespace)?;
-        let file = file.trim_start().trim_start_matches('*');
-        (file == name && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
-            .then(|| hash.to_ascii_lowercase())
-    })
+        (file
+            .trim_start()
+            .strip_prefix('*')
+            .unwrap_or(file.trim_start())
+            == name)
+            .then_some(hash)
+    });
+    let hash = matched.next()?;
+    (matched.next().is_none() && valid_digest(hash)).then(|| hash.to_ascii_lowercase())
+}
+
+fn valid_digest(hash: &str) -> bool {
+    hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 #[cfg(windows)]
@@ -884,7 +946,7 @@ fn verify(path: &Path, expected: &str) -> Result<()> {
 
 /// Сумма файла совпадает с `SHA256SUMS.txt`, и это программа Windows.
 #[cfg(windows)]
-fn check(file: &mut std::fs::File, expected: &str) -> Result<()> {
+fn exe_digest(file: &mut std::fs::File) -> Result<String> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
 
@@ -908,11 +970,16 @@ fn check(file: &mut std::fs::File, expected: &str) -> Result<()> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    if actual != expected {
-        bail!("контрольная сумма не совпала, файл повреждён при скачивании");
-    }
     if &head != b"MZ" {
         bail!("скачанный файл — не программа Windows");
+    }
+    Ok(actual)
+}
+
+#[cfg(windows)]
+fn check(file: &mut std::fs::File, expected: &str) -> Result<()> {
+    if exe_digest(file)? != expected {
+        bail!("контрольная сумма не совпала, файл повреждён при скачивании");
     }
     Ok(())
 }
@@ -943,7 +1010,13 @@ pub(crate) fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Ставит новый exe на место текущего и запускает его. При ошибке всё возвращается как было.
 #[cfg(windows)]
-fn install_and_launch(part: &Path, sha256: &str, profile: Option<String>) -> Result<()> {
+fn install_and_launch(
+    part: &Path,
+    sha256: &str,
+    previous: &str,
+    profile: Option<String>,
+) -> Result<Watch> {
+    let gates = recovery::Gates::create()?;
     use std::fs;
 
     let exe = std::env::current_exe().context("не найден путь к silqo.exe")?;
@@ -977,13 +1050,12 @@ fn install_and_launch(part: &Path, sha256: &str, profile: Option<String>) -> Res
             return Err(err);
         }
     };
-    let spawned = Command::new(&exe).arg(UPDATED_FLAG).args(profile).spawn();
+    let spawned = gates.launch(exe.clone(), profile, previous, sha256);
     drop(file);
-    if let Err(err) = spawned {
+    if spawned.is_err() {
         undo();
-        return Err(err).context("не удалось запустить новую версию");
     }
-    Ok(())
+    spawned
 }
 
 /// Открывает файл на чтение, разрешая другим только читать его. Антивирус
@@ -1010,7 +1082,12 @@ fn open_locked(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 #[cfg(not(windows))]
-fn install_and_launch(_part: &Path, _sha256: &str, _profile: Option<String>) -> Result<()> {
+fn install_and_launch(
+    _part: &Path,
+    _sha256: &str,
+    _previous: &str,
+    _profile: Option<String>,
+) -> Result<Watch> {
     bail!("скачайте подходящий пакет Silqo со страницы выпуска")
 }
 
@@ -1025,6 +1102,9 @@ fn running(exe: &Path) -> bool {
 /// не заработает, к старой можно вернуться. Вызывается до захвата единственного экземпляра.
 #[cfg(windows)]
 pub fn finish() {
+    if recovery::await_profile() {
+        return;
+    }
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
@@ -1289,6 +1369,7 @@ mod tests {
             Ok(Some(Release {
                 version: current,
                 tag: String::new(),
+                binary_sha: None,
             })),
             false,
         );
@@ -1392,6 +1473,23 @@ mod tests {
         assert_eq!(checksum_for(&format!("{hash} *{ASSET}"), ASSET), Some(hash));
         assert_eq!(checksum_for("zzz  Silqo-windows-x64.exe", ASSET), None);
         assert_eq!(checksum_for("", ASSET), None);
+        assert!(checksum_for(&format!("{sums}{sums}"), ASSET).is_none());
+    }
+
+    #[test]
+    fn github_digest_is_bound_to_the_corresponding_file() -> Result<()> {
+        let mut release = published("preview-9.9.9-10-abcdef0", true);
+        let i = if cfg!(windows) { 0 } else { 1 };
+        let sha = "d".repeat(64);
+        release["assets"][i]["digest"] = format!("sha256:{sha}").into();
+        let select = |data: &serde_json::Value| select_release(&format!("[{data}]"));
+        assert_eq!(select(&release)?.and_then(|r| r.binary_sha), Some(sha));
+        release["assets"][i]["digest"] = "sha256:short".into();
+        assert!(select(&release)?.is_none());
+        release["assets"][i]["digest"] = serde_json::Value::Null;
+        release["assets"][i]["size"] = 536870913.into();
+        assert!(select(&release)?.is_none());
+        Ok(())
     }
 
     #[test]

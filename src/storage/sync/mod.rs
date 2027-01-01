@@ -3,7 +3,9 @@
 //! по выбору пользователя подключение можно сохранить под защитой ОС.
 
 mod connection;
+pub mod devices;
 mod folder;
+pub mod journal;
 pub use connection::{Connection, Filter, Remember};
 mod server;
 
@@ -42,6 +44,8 @@ const NONCE: usize = 12;
 #[derive(Debug, Copy, Clone, Serialize, thiserror::Error, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Error {
+    #[error("обновите сервер Silqo Sync для обмена между устройствами")]
+    Upgrade,
     #[error("не удалось прочитать или записать данные профиля")]
     Storage,
     #[error("системное хранилище ключей недоступно")]
@@ -89,7 +93,7 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
@@ -139,10 +143,12 @@ pub struct Report {
     pub uploaded: bool,
     pub entries: usize,
     pub added: Counts,
+    #[serde(skip)]
+    pub conflicts: Vec<(String, String)>,
 }
 
 #[derive(Clone, Default)]
-pub struct Seen(BTreeMap<String, String>);
+pub struct Seen(BTreeMap<String, String>, pub devices::Peers);
 
 pub struct Received {
     data: Vec<Snapshot>,
@@ -181,7 +187,9 @@ impl Received {
                 .map_err(|_| Error::Limit)?;
             lib = plan.library;
             merged = plan.bookmarks;
-            self.report.entries += book.merge(data.entries).map_err(|_| Error::Limit)?;
+            self.report.entries += book
+                .merge_report(data.entries, &mut self.report.conflicts)
+                .map_err(|_| Error::Limit)?;
             let n = plan.preview.added;
             added.bookmarks += n.bookmarks;
             added.sessions += n.sessions;
@@ -271,13 +279,13 @@ impl Client {
         }
     }
 
-    fn seal(&self, clear: &[u8]) -> Result<Vec<u8>> {
+    fn seal(&self, channel: u8, clear: &[u8]) -> Result<Vec<u8>> {
         let cipher = Aes256Gcm::new_from_slice(self.key.as_ref()).map_err(|_| Error::Key)?;
         let mut nonce = [0u8; NONCE];
         getrandom::fill(&mut nonce).map_err(|_| Error::Storage)?;
         let mut out = MAGIC.to_vec();
         out.extend_from_slice(&nonce);
-        let aad = format!("silqo-sync-v1/{}", self.id);
+        let aad = format!("silqo-sync-v{channel}/{}", self.id);
         let sealed = cipher
             .encrypt(
                 Nonce::from_slice(&nonce),
@@ -291,7 +299,7 @@ impl Client {
         Ok(out)
     }
 
-    fn open(&self, id: &str, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    fn open(&self, channel: u8, id: &str, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
         if bytes.len() > MAX_FILE {
             return Err(Error::Limit);
         }
@@ -301,7 +309,7 @@ impl Client {
             .ok_or(Error::Format)?;
         let (nonce, encrypted) = payload.split_at(NONCE);
         let cipher = Aes256Gcm::new_from_slice(self.key.as_ref()).map_err(|_| Error::Key)?;
-        let aad = format!("silqo-sync-v1/{id}");
+        let aad = format!("silqo-sync-v{channel}/{id}");
         let clear = cipher
             .decrypt(
                 Nonce::from_slice(nonce),
@@ -326,7 +334,7 @@ impl Client {
         }
         let mut peers = match &self.target {
             Target::Folder(root) => folder::list(root)?,
-            Target::Server(server) => server.list()?,
+            Target::Server(server) => server.list(1)?,
         };
         if peers.len() > MAX_DEVICES {
             return Err(Error::Limit);
@@ -353,7 +361,7 @@ impl Client {
             let old = last.0.get(&id);
             let bytes = match &self.target {
                 Target::Folder(root) => Some(folder::get(root, &id)?),
-                Target::Server(server) => server.get(&id, old.filter(|_| id != self.id))?,
+                Target::Server(server) => server.get(1, &id, old.filter(|_| id != self.id))?,
             };
             let Some(bytes) = bytes else {
                 seen.0.insert(id, old.cloned().ok_or(Error::Format)?);
@@ -368,7 +376,7 @@ impl Client {
             if id != self.id && old == Some(&hash) {
                 continue;
             }
-            let plain = self.open(&id, &bytes)?;
+            let plain = self.open(1, &id, &bytes)?;
             if id == self.id {
                 upload = *plain != *clear;
                 own_size = bytes.len();
@@ -382,14 +390,14 @@ impl Client {
         }
         self.running()?;
         if upload {
-            let encrypted = self.seal(&clear)?;
+            let encrypted = self.seal(1, &clear)?;
             if total - own_size + encrypted.len() > MAX_BATCH {
                 return Err(Error::Limit);
             }
             let prior = seen.0.get(&self.id);
             match &self.target {
                 Target::Folder(root) => folder::put(root, &self.id, &encrypted, prior)?,
-                Target::Server(server) => server.put(&self.id, &encrypted, prior)?,
+                Target::Server(server) => server.put(1, &self.id, &encrypted, prior)?,
             }
             seen.0.insert(self.id.clone(), digest(&encrypted));
             report.uploaded = true;
@@ -420,6 +428,146 @@ mod tests {
         let root = parent.join(name);
         fs::create_dir(&root)?;
         Ok(Paths { root })
+    }
+
+    fn devices_roundtrip(
+        a: &Paths,
+        b: &Paths,
+        first: &Client,
+        second: &Client,
+    ) -> anyhow::Result<()> {
+        use crate::storage::projects::{Board, Edit, Link};
+        use devices::{Delivery, Options, Peers, Shared, Transfer};
+        let opts = Options {
+            name: "Studio".into(),
+            tabs: true,
+            themes: true,
+            settings: true,
+            receive: true,
+            projects: true,
+            startup: false,
+        };
+        let prefs: Settings = serde_json::from_value(json!({"memory_saver":true,"appearance":{
+            "accent":"#733cde","layout":"side","myThemes":[{"name":"Sunset","values":{"mode":"dark"}}],
+            "customCss":"private-css","bgImage":"private-image","proxy":"private-proxy"
+        },"proxy_custom":"private-server","download_dir":"private-folder"}))?;
+        let mut board = Board::default();
+        let _ = board.change(
+            a,
+            0,
+            Edit::Create {
+                name: "Study project".into(),
+                icon: "Q".into(),
+                color: "blue".into(),
+            },
+            None,
+        )?;
+        let link = Link {
+            title: "Device tab".into(),
+            url: "https://silqo.test/read".into(),
+        };
+        let send = |previous: Peers, message: Option<Delivery>| -> Result<Peers> {
+            let mut data = Shared::current(&opts, &prefs, Some(&board), std::iter::empty())?;
+            data.tabs.push(link.clone());
+            assert!(!serde_json::to_string(&data).is_ok_and(|s| s.contains("private-")));
+            first.devices(Transfer {
+                data,
+                options: opts.clone(),
+                previous,
+                message,
+            })
+        };
+        let pull = |previous: Peers| -> Result<Peers> {
+            let data = Shared::current(
+                &opts,
+                &Settings::default(),
+                Some(&Board::default()),
+                std::iter::empty(),
+            )?;
+            second.devices(Transfer {
+                data,
+                options: opts.clone(),
+                previous,
+                message: None,
+            })
+        };
+        assert!(send(Peers::new(), None)?.is_empty());
+        let list = pull(Peers::new())?;
+        let peer = &list[first.id()].shared;
+        assert_eq!(peer.name, "Studio");
+        assert_eq!(peer.tabs[0], link);
+        assert!(peer.messages.is_empty());
+        let mut target = Settings::default();
+        peer.settings
+            .as_ref()
+            .ok_or(Error::Changed)?
+            .apply(&mut target);
+        peer.theme
+            .as_ref()
+            .ok_or(Error::Changed)?
+            .apply(&mut target);
+        assert!(target.memory_saver);
+        assert_eq!(target.appearance["layout"], "side");
+        assert_eq!(target.appearance["myThemes"][0]["name"], "Sunset");
+        assert_eq!(target.proxy_custom, Settings::default().proxy_custom);
+        let mut local = Board::default();
+        local.accept(b, &peer.projects[0], false)?;
+        assert_eq!(local.projects, board.projects);
+        let mut updated = peer.projects[0].clone();
+        updated.name = "New version".into();
+        local.accept(b, &updated, false)?;
+        assert_eq!(local.projects.len(), 2);
+        assert_eq!(local.projects[1].name, "Study project (2)");
+        assert_eq!(local.projects[0].name, "New version");
+        assert_ne!(local.projects[0].id, local.projects[1].id);
+        assert!(
+            send(
+                Peers::new(),
+                Some(Delivery::new("f".repeat(32), link.clone())?)
+            )
+            .is_err()
+        );
+        let m = Delivery::new(second.id.clone(), link.clone())?;
+        let mid = m.id.clone();
+        let seen = send(Peers::new(), Some(m))?;
+        let other = pull(list)?;
+        assert_eq!(other[first.id()].shared.messages[0].id, mid);
+        let _ = send(seen, None)?;
+        let again = pull(other)?;
+        assert_eq!(again[first.id()].shared.messages.len(), 1);
+        let mut sample = Shared::default();
+        sample
+            .messages
+            .push(Delivery::new(first.id.clone(), link.clone())?);
+        sample.restrict(&opts, second.id());
+        assert!(sample.messages.is_empty());
+        let mut old = Delivery::new(second.id.clone(), link.clone())?;
+        old.sent = 1;
+        sample.messages.push(old);
+        sample.restrict(&opts, second.id());
+        assert!(sample.messages.is_empty());
+        let selected = second.devices(Transfer {
+            data: Shared::default(),
+            options: Options::default(),
+            previous: Peers::new(),
+            message: None,
+        })?;
+        let remote = &selected[first.id()].shared;
+        assert!(
+            remote.tabs.is_empty()
+                && remote.messages.is_empty()
+                && remote.projects.is_empty()
+                && remote.settings.is_none()
+                && remote.theme.is_none()
+        );
+        assert!(
+            send(
+                Peers::new(),
+                Some(Delivery::new(second.id.clone(), link.clone())?)
+            )
+            .is_err()
+        );
+        Ok(())
     }
 
     fn two_profiles(
@@ -592,6 +740,7 @@ mod tests {
         fs::create_dir(&direct)?;
         let second = Client::folder(&b, direct.clone(), KEY.into())?;
         two_profiles(&a, &b, &first, &second)?;
+        devices_roundtrip(&a, &b, &first, &second)?;
         assert!(!direct.join("Silqo Sync").exists());
         assert_eq!(folder::list(&direct.canonicalize()?)?.len(), 2);
         let reopened = Client::folder(&a, shared.clone(), KEY.into())?;
@@ -610,7 +759,7 @@ mod tests {
             Err(Error::Key)
         ));
         assert_eq!(fs::read(&file)?, bytes);
-        assert!(matches!(first.open(&second.id, &bytes), Err(Error::Key)));
+        assert!(matches!(first.open(1, &second.id, &bytes), Err(Error::Key)));
         let mut damaged = bytes.clone();
         let last = damaged.len() - 1;
         damaged[last] ^= 1;
@@ -670,6 +819,7 @@ mod tests {
         let first = Client::server(&a, base.clone(), token.as_str().into(), KEY.into())?;
         let second = Client::server(&b, base.clone(), token.as_str().into(), KEY.into())?;
         two_profiles(&a, &b, &first, &second)?;
+        devices_roundtrip(&a, &b, &first, &second)?;
         let local = || Snapshot::current(&a, &Bookmarks::default(), &Settings::default());
         let denied = Client::server(&a, base.clone(), OTHER.into(), KEY.into())?;
         assert!(matches!(

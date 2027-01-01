@@ -68,21 +68,29 @@ impl Server {
         Ok(Self { base, token, local })
     }
 
-    pub(super) fn list(&self) -> Result<Vec<String>> {
-        let (code, body) = self.request("", None, None, 8192)?;
+    pub(super) fn list(&self, version: u8) -> Result<Vec<String>> {
+        let (code, body) = self.request(version, "", None, None, 8192)?;
+        if version == 2 && code == 404 {
+            return Err(Error::Upgrade);
+        }
         if code != 200 {
             return Err(Error::Format);
         }
         let index: Index = serde_json::from_slice(&body).map_err(|_| Error::Format)?;
-        if index.version != 1 {
+        if index.version != version {
             return Err(Error::Format);
         }
         Ok(index.devices)
     }
 
-    pub(super) fn get(&self, id: &str, old: Option<&String>) -> Result<Option<Vec<u8>>> {
+    pub(super) fn get(
+        &self,
+        version: u8,
+        id: &str,
+        old: Option<&String>,
+    ) -> Result<Option<Vec<u8>>> {
         let header = old.map(|t| format!("If-None-Match: \"{t}\""));
-        let (code, body) = self.request(&format!("/{id}"), header, None, MAX_FILE)?;
+        let (code, body) = self.request(version, &format!("/{id}"), header, None, MAX_FILE)?;
         match code {
             200 => Ok(Some(body)),
             304 if old.is_some() => Ok(None),
@@ -91,12 +99,19 @@ impl Server {
         }
     }
 
-    pub(super) fn put(&self, id: &str, bytes: &[u8], prior: Option<&String>) -> Result<()> {
+    pub(super) fn put(
+        &self,
+        version: u8,
+        id: &str,
+        bytes: &[u8],
+        prior: Option<&String>,
+    ) -> Result<()> {
         let header = prior.map_or_else(
             || "If-None-Match: *".to_owned(),
             |t| format!("If-Match: \"{t}\""),
         );
-        let (code, _) = self.request(&format!("/{id}"), Some(header), Some(bytes), 8192)?;
+        let (code, _) =
+            self.request(version, &format!("/{id}"), Some(header), Some(bytes), 8192)?;
         if code != 204 {
             return Err(Error::Format);
         }
@@ -105,6 +120,7 @@ impl Server {
 
     fn request(
         &self,
+        version: u8,
         suffix: &str,
         header: Option<String>,
         upload: Option<&[u8]>,
@@ -155,7 +171,7 @@ impl Server {
                 "-",
                 "--url",
             ])
-            .arg(format!("{}/v1{suffix}", self.base))
+            .arg(format!("{}/v{version}{suffix}", self.base))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

@@ -78,6 +78,7 @@ pub enum Hotkey {
     ToggleAi,
     Find,
     TabLibrary,
+    Palette,
     VerticalTabs,
     Desk,
     FocusMode,
@@ -129,6 +130,7 @@ impl Hotkey {
             "toggle_ai" => Self::ToggleAi,
             "find" => Self::Find,
             "tab_library" => Self::TabLibrary,
+            "palette" => Self::Palette,
             "vertical_tabs" => Self::VerticalTabs,
             "desk" => Self::Desk,
             "focus_mode" => Self::FocusMode,
@@ -178,6 +180,7 @@ impl Hotkey {
             Self::ToggleAi => "toggle_ai".into(),
             Self::Find => "find".into(),
             Self::TabLibrary => "tab_library".into(),
+            Self::Palette => "palette".into(),
             Self::VerticalTabs => "vertical_tabs".into(),
             Self::Desk => "desk".into(),
             Self::FocusMode => "focus_mode".into(),
@@ -208,6 +211,7 @@ impl Hotkey {
                 | Self::ToggleAi
                 | Self::Find
                 | Self::TabLibrary
+                | Self::Palette
                 | Self::VerticalTabs
                 | Self::Desk
                 | Self::FocusMode
@@ -286,6 +290,7 @@ impl Hotkey {
             (VK_F12, false, false, false) => Self::DevTools,
             (v, true, true, false) if v == key(b'I') => Self::DevTools,
             (v, true, false, false) if v == key(b'U') => Self::ViewSource,
+            (v, true, true, false) if v == key(b'P') => Self::Palette,
             (v, true, false, false) if v == key(b'P') => Self::Print,
             (v, true, false, false) if v == key(b'M') => Self::Mute,
             // Ctrl++ набирают и с Shift: на многих раскладках «+» — это Shift+«=».
@@ -663,6 +668,18 @@ mod tests {
             Some(Hotkey::TabLibrary)
         );
         assert!(Hotkey::TabLibrary.is_ui());
+        assert_eq!(
+            Hotkey::from_vk(u32::from(b'P'), true, true, false),
+            Some(Hotkey::Palette)
+        );
+        assert_eq!(
+            Hotkey::parse(&Hotkey::Palette.name()),
+            Some(Hotkey::Palette)
+        );
+        assert_eq!(
+            Hotkey::from_vk(u32::from(b'P'), true, false, false),
+            Some(Hotkey::Print)
+        );
         for (letter, action) in [
             (b'Y', Hotkey::VerticalTabs),
             (b'E', Hotkey::Desk),

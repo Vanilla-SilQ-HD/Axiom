@@ -80,6 +80,7 @@ function createDesk(ax) {
   let afterSave = null;
   let floating = false;
   let watching = false;
+  let requestedNote = null;
   let unavailable = false;
   let source = '';
   let lastStart;
@@ -217,6 +218,7 @@ function createDesk(ax) {
     if (panel.hidden) return;
     leaveEditor(() => {
       panel.hidden = true;
+      requestedNote=null;
       button.setAttribute('aria-expanded', 'false');
       position();
       watch(false);
@@ -342,6 +344,11 @@ function createDesk(ax) {
     if (!watching || ax.private) return;
     unavailable = false;
     entries = items;
+    if (requestedNote) {
+      const match = entries.find(n=>n.id===requestedNote && n.body!==null);
+      requestedNote=null;
+      if (match) editor(match);
+    }
     if (draft?.id && !pending && !entries.some((e) => e.id === draft.id && e.version === draft.version)) {
       if (draft.dirty) conflict();
       else {
@@ -448,6 +455,16 @@ function createDesk(ax) {
     if (!panel.hidden) leaveEditor(() => switchTo(next));
   }
   return { toggle, close, queue, refresh, onChange, onList, reveal, isOpen: () => !panel.hidden,
+    openNote(id) {
+      if(ax.private) return;
+      if(panel.hidden)open();
+      if(!panel.hidden)leaveEditor(()=>{
+        switchTo('notes');
+        const match=entries.find(n=>n.id===id && n.body!==null);
+        if(match)editor(match);
+        else {requestedNote=id;send({op:'watch',open:true});}
+      });
+    },
     bookmarks(items) {
       bookmarks = items;
       if (view === 'bookmarks') render();

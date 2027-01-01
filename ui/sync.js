@@ -1,6 +1,6 @@
 // В состояние настроек, тему и резервные копии ключ и токен не попадают.
-// Каждое подключение начинается в обычном окне по нажатию пользователя.
-function createSync({ send, setOverlay, copyText, incognito }) {
+// Подключение при запуске включается отдельно для сохранённого подключения.
+function createSync({ send, setOverlay, copyText, incognito, review }) {
   const $ = (id) => document.getElementById(id);
   const dialog = $('syncDialog');
   const key = $('syncKey');
@@ -11,6 +11,7 @@ function createSync({ send, setOverlay, copyText, incognito }) {
   const folder = $('syncFolder');
   const info = $('syncMessage');
   const errors = {
+    upgrade:uiText("Обновите сервер Silqo Sync для функций Preview 25 или отключите дополнительные категории."),
     storage: uiText('Не удалось прочитать или сохранить данные профиля. Проверьте свободное место и повторите обмен.'),
     folder: uiText('Выберите доступную папку вне профиля Silqo.'),
     address: uiText('Используйте HTTPS. HTTP доступен только на этом компьютере.'),
@@ -25,6 +26,7 @@ function createSync({ send, setOverlay, copyText, incognito }) {
   };
   const action = (op, args = {}) => send({ cmd: 'sync', action: { op, ...args } });
   const parts = Array.from(dialog.querySelectorAll('[data-share]'));
+  const advanced = Array.from(dialog.querySelectorAll('[data-device]'));
   let mode = 'folder';
   let connected = false;
   let busy = false;
@@ -58,13 +60,22 @@ function createSync({ send, setOverlay, copyText, incognito }) {
     if (value === 'folder') token.value = '';
     message();
   }
+  function clearOptions() {
+    $('syncAuto').checked = false;
+    $('syncBoot').checked=false;
+    $('syncBootChoice').hidden=true;
+    $('syncAdvanced').open=false;
+    $('syncLabel').value='';
+    for(const input of advanced)input.checked=false;
+    $('syncStoreHint').hidden = true;
+    $('syncStore').checked = false;
+    $('syncPickParts').open = false;
+  }
   function open() {
     if (incognito || document.querySelector('dialog[open]')) return;
     wipe();
-    $('syncAuto').checked = false;
-    $('syncSaved').hidden = $('syncStoreHint').hidden = true;
-    $('syncStore').checked = false;
-    $('syncPickParts').open = false;
+    clearOptions();
+    $('syncSaved').hidden = true;
     $('syncSetup').hidden = $('syncLive').hidden = $('syncDisconnect').hidden = true;
     go.disabled = true;
     message();
@@ -108,6 +119,7 @@ function createSync({ send, setOverlay, copyText, incognito }) {
     $('deskSync').classList.toggle('warn', !!m.error);
     if (!dialog.open) return;
     busy = m.busy;
+    if (connected && !m.mode) { wipe(); clearOptions(); }
     connected = !!m.mode;
     selected = !!m.folder;
     folder.textContent = m.folder || uiText('Папка не выбрана');
@@ -129,7 +141,7 @@ function createSync({ send, setOverlay, copyText, incognito }) {
       $('syncLast').textContent = m.last ? uiText('Последний обмен') + ' · ' + new Date(m.last * 1000).toLocaleString(uiLanguage) : uiText('Первое подключение…');
       $('syncInterval').textContent = m.automatic ? uiText('Каждые 5 минут до выхода из Silqo') : uiText('Синхронизация вручную');
       for (const p of parts) p.checked = m.filter?.[p.dataset.share] !== false;
-      $('syncKinds').textContent = parts.filter(p => p.checked).map(p => p.parentNode.textContent).join(' · ');
+      $('syncKinds').textContent = [...parts.filter(p=>p.checked),...advanced.filter(p=>m.devices?.[p.dataset.device])].map(p=>p.parentNode.textContent).join(' · ');
       stats(m.report);
     }
     message(m.error ? errors[m.error] || errors.network : '', !!m.error);
@@ -138,7 +150,8 @@ function createSync({ send, setOverlay, copyText, incognito }) {
     if (busy || incognito) return;
     if (connected) { go.disabled = true; action('run'); return; }
     const filter = Object.fromEntries(parts.map(p => [p.dataset.share, p.checked]));
-    if (!Object.values(filter).some(Boolean)) { message(uiText('Выберите хотя бы одну категорию.'), true); return; }
+    const devices=Object.fromEntries(advanced.map(p=>[p.dataset.device,p.checked]));
+    if (!Object.values(filter).some(Boolean)&&!Object.values(devices).some(Boolean)) { message(uiText('Выберите хотя бы одну категорию.'), true); return; }
     const server = mode === 'server';
     if (!server && !selected) { message(errors.folder, true); return; }
     if (server && !base.value.trim()) { message(errors.address, true); return; }
@@ -150,13 +163,19 @@ function createSync({ send, setOverlay, copyText, incognito }) {
       return;
     }
     go.disabled = true;
-    action('connect', { mode, key: key.value.trim(), base: server ? base.value.trim() : '',
+    devices.name=$('syncLabel').value.trim();
+    devices.startup=$('syncStore').checked&&$('syncBoot').checked;
+    action('connect', { mode, devices, key: key.value.trim(), base: server ? base.value.trim() : '',
       token: server ? token.value.trim() : '', automatic: $('syncAuto').checked, filter, remember: $('syncStore').checked });
   }
   $('deskSync').addEventListener('click', open);
-  $('syncStore').addEventListener('change', () => { $('syncStoreHint').hidden = !$('syncStore').checked; });
+  $('syncReview').onclick=()=>{close();review();};
+  $('syncStore').addEventListener('change', () => {
+    $('syncBootChoice').hidden=$('syncStoreHint').hidden = !$('syncStore').checked;
+    if(!$('syncStore').checked)$('syncBoot').checked=false;
+  });
   $('syncRecall').addEventListener('click', () => { if (!busy && !connected) { wipe(); action('recall'); } });
-  $('syncForget').addEventListener('click', () => { if (!busy) { $('syncStore').checked = false; $('syncStoreHint').hidden = true; action('forget'); } });
+  $('syncForget').addEventListener('click', () => { if (!busy) { $('syncStore').checked = false; $('syncStoreHint').hidden = $('syncBootChoice').hidden = true; $('syncBoot').checked=false; action('forget'); } });
   $('syncMode').addEventListener('click', (e) => {
     const v = e.target.closest('[data-transport]')?.dataset.transport;
     if (v && v !== mode) choose(v);
@@ -187,5 +206,5 @@ function createSync({ send, setOverlay, copyText, incognito }) {
   $('syncDisconnect').addEventListener('click', () => { wipe(); action('disconnect'); });
   go.addEventListener('click', run);
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
-  return { open, status, isOpen: () => dialog.open };
+  return { open, status, error:code=>errors[code]||errors.network, isOpen: () => dialog.open };
 }

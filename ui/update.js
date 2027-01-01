@@ -79,7 +79,7 @@ function createUpdate(ax) {
         text = ax.esc(message());
         extra = '<span class="dl-bar ind upp-bar"><i></i></span>';
       } else if (U.phase === 'failed') {
-        text = `<span class="upp-err">${uiText('Не получилось:')} ${ax.esc(U.error)}</span>`;
+        text = `<span class="upp-err">${uiText('Не получилось:')} ${ax.esc(uiNotice(U.error))}</span>`;
         acts = button('manual', uiText('Скачать вручную')) + button('install', uiText('Повторить'), true);
       } else {
         text = uiText('Silqo скачает новую версию, сверит контрольную сумму и перезапустится. Вкладки откроются снова.');
@@ -172,7 +172,7 @@ function createUpdate(ax) {
     if (!n) {
       list = `<div class="upn-wait"><span class="dl-bar ind upp-bar"><i></i></span><small>${uiText('Загружаю список изменений…')}</small></div>`;
     } else if (n.error) {
-      list = `<p class="upp-msg"><span class="upp-err">${uiText('Не удалось загрузить:')} ${ax.esc(n.error)}</span></p>`;
+      list = `<p class="upp-msg"><span class="upp-err">${uiText('Не удалось загрузить:')} ${ax.esc(uiNotice(n.error))}</span></p>`;
     } else if (!n.sections.length) {
       list = `<p class="upp-msg">${uiText('Подробного списка для этой версии нет — он есть на странице релиза.')}</p>`;
     } else {
@@ -287,7 +287,7 @@ function createUpdate(ax) {
     if (m.manual) {
       if (m.latest) ax.toast(`${uiText('Доступна версия Silqo')} ${m.latest}`);
       else if (m.checked === 'empty') ax.toast(uiText(m.beta ? 'В этом канале пока нет сборок для вашей системы.' : 'Стабильный выпуск пока не опубликован.'));
-      else if (m.checked === 'failed') ax.toast(`${uiText('Не удалось проверить:')} ${m.check_error}`);
+      else if (m.checked === 'failed') ax.toast(`${uiText('Не удалось проверить:')} ${uiNotice(m.check_error)}`);
       else ax.toast(`${uiText('Новых версий Silqo нет')} · Silqo ${m.current}`);
     } else if (m.latest && m.latest !== announced && later !== m.latest) {
       ax.toast(`${uiText('Доступна версия Silqo')} ${m.latest}`);

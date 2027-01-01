@@ -76,6 +76,20 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(json.loads(self.call()[1])["devices"], ["a" * 32])
         self.assertNotEqual(self.call(path=self.url)[2], tag)
 
+    def test_separate_device_channel_preserves_old_clients(self):
+        new = {"If-None-Match": "*"}
+        url = self.url.replace("/v1/", "/v2/")
+        self.assertEqual(self.call("PUT", url, self.data, new)[0], 204)
+        self.assertEqual(self.call("PUT", url, self.data, new)[0], 412)
+        self.assertEqual(json.loads(self.call()[1]), {"devices": [], "version": 1})
+        self.assertEqual(self.call(path=self.url)[0], 404)
+        self.assertEqual(self.call(path="/v2", headers={"Authorization": ""})[0], 401)
+        self.assertEqual(json.loads(self.call(path="/v2")[1]), {"devices": ["a" * 32], "version": 2})
+        self.assertEqual(self.call("PUT", self.url, self.data + b"book", new)[0], 204)
+        self.assertEqual(self.call(path=self.url)[1], self.data + b"book")
+        self.assertEqual(self.call(path=url)[1], self.data)
+        self.assertEqual(self.call(path=url, headers={"If-None-Match": sync.etag(self.data)})[0], 304)
+
     def test_init_preserves_token(self):
         path = sync.init(self.root)
         original = path.read_bytes()
@@ -96,7 +110,9 @@ class ServerTest(unittest.TestCase):
         self.assertIn("1 passed", result.stdout)
         files = list(self.root.glob("*.silqo"))
         self.assertEqual(len(files), 2)
-        for file in files:
+        extra = list(self.root.glob("*.sqdev"))
+        self.assertEqual(len(extra), 2)
+        for file in files + extra:
             payload = file.read_bytes()
             self.assertTrue(payload.startswith(sync.MAGIC))
             for forbidden in (b"https://", b"Sample text", self.token.encode(), b"private-"):

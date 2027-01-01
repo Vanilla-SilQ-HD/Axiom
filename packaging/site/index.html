@@ -40,7 +40,7 @@
     <section class="hero">
       <div class="wrap hero-inside">
         <div class="intro">
-          <a class="preview" href="$release">Silqo Preview $preview <span></span> $news</a>
+          <a class="preview" href="#changes">Silqo Preview $preview <span></span> $news</a>
           <h1>$heading<br><em>$accent</em></h1>
           <p>$lead</p>
           <div class="actions">
@@ -55,6 +55,16 @@
         <div class="showcase">
           <a class="screen" href="${base}$lang-home.png" data-view aria-label="$zoom"><img fetchpriority="high" src="${base}$lang-home.png" width="1726" height="1096" alt="$homeAlt"></a>
         </div>
+      </div>
+    </section>
+    <section id="start" class="wrap section start">
+      <div class="heading"><h2>$palette</h2><kbd>Ctrl</kbd><span>+</span><kbd>Shift</kbd><span>+</span><kbd>P</kbd></div>
+      <p>$paletteText</p>
+      <div class="guides">
+        <a href="${base}$lang-search.png" data-view><img src="${base}$lang-search.png" loading="lazy" alt="$find"><span>$find</span></a>
+        <a href="${base}$lang-projects.png" data-view><img src="${base}$lang-projects.png" loading="lazy" alt="$organize"><span>$organize</span></a>
+        <a href="${base}$lang-devices.png" data-view><img src="${base}$lang-devices.png" loading="lazy" alt="$send"><span>$send</span></a>
+        <a href="${base}$lang-reader.png" data-view><img src="${base}$lang-reader.png" loading="lazy" alt="$read"><span>$read</span></a>
       </div>
     </section>
     <section id="tour" class="wrap section">
@@ -91,13 +101,18 @@
             <a href="$linux">$tar<span>TAR.GZ · $linux_size MB</span></a>
           </section>
         </div>
-        <div class="checks"><a href="$sums">SHA‑256 · $checksums</a><a href="$repo">$source</a><a href="$release">$news</a></div>
+        <div class="checks"><a href="$sums">SHA‑256 · $checksums</a><a href="$repo">$source</a><a href="#changes">$news</a></div>
         <div class="server">
           <div><h3>$serverTitle</h3><p>$serverDesc</p></div>
           <a href="$repo/server/silqo-sync">$guide</a>
           <a href="$server" class="outline">Silqo Sync · ZIP</a>
         </div>
       </div>
+    </section>
+    <section class="wrap section changes" id="changes">
+      <div class="heading"><h2>$log</h2><a href="$project/issues/new/choose">$issues ↗</a></div>
+      <div class="releases">$history</div>
+      <a href="$project/releases">GitHub Releases ↗</a>
     </section>
     <section class="wrap section faq" id="faq">
       <h2>$questions</h2>
@@ -113,7 +128,7 @@
     <div class="wrap">
       <a class="brand" href="#main"><img width="36" height="36" src="${base}logo.svg" alt="">Silqo</a>
       <span>$credit <a href="https://github.com/mylifeitsbest/axiom">Axiom</a></span>
-      <a href="$blob/PRIVACY.md">$privacy</a><a href="$blob/LICENSE">$lic</a><a href="$project">GitHub</a>
+      <a href="$blob/PRIVACY.md">$privacy</a><a href="$blob/LICENSE">$lic</a><a href="$project/issues">Issues</a><a href="$project">GitHub</a>
     </div>
   </footer>
   <dialog aria-label="$zoom"><button type="button" aria-label="$close">×</button><img alt=""></dialog>

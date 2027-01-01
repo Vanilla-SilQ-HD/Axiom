@@ -12,6 +12,7 @@ SetCompressorDictSize 32
 !define VERSION "${BASE}-beta.${BUILD}"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Silqo"
 !define HOME_URL "https://github.com/Vanilla-SilQ-HD/Silqo"
+!define SITE "https://vanilla-silq-hd.github.io/Silqo/"
 !define MUI_ICON "${SRC}/assets/axiom.ico"
 !define MUI_UNICON "${SRC}/assets/axiom.ico"
 !define MUI_ABORTWARNING
@@ -23,11 +24,12 @@ OutFile "${OUT}/Silqo-setup-windows-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Silqo"
 VIProductVersion "${BASE}.${BUILD}"
 VIAddVersionKey "ProductName" "Silqo"
+VIAddVersionKey "CompanyName" "Silqo"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "Silqo Setup"
 VIAddVersionKey "OriginalFilename" "Silqo-setup-windows-x64.exe"
-VIAddVersionKey "LegalCopyright" "Silqo contributors and Axiom authors (MIT)"
+VIAddVersionKey "LegalCopyright" "Silqo and Axiom contributors"
 BrandingText "Silqo  /  Preview ${BUILD}"
 ShowInstDetails show
 
@@ -36,6 +38,8 @@ ShowInstDetails show
 !insertmacro MUI_PAGE_LICENSE "${SRC}/LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_LINK "$(ReleaseInfo)"
+!define MUI_FINISHPAGE_LINK_LOCATION "$(InfoURL)"
 !insertmacro MUI_PAGE_FINISH
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "$(KeepData)"
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -43,6 +47,10 @@ ShowInstDetails show
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Russian"
 
+LangString ReleaseInfo ${LANG_ENGLISH} "What’s new in Silqo and how to get started"
+LangString ReleaseInfo ${LANG_RUSSIAN} "Что нового в Silqo и с чего начать"
+LangString InfoURL ${LANG_ENGLISH} "${SITE}en/#changes"
+LangString InfoURL ${LANG_RUSSIAN} "${SITE}#changes"
 LangString Welcome ${LANG_ENGLISH} "Install Silqo for this Windows account. Close all Silqo windows first.$\r$\n$\r$\nProfiles and default browser preferences are preserved. Microsoft Edge WebView2 Runtime is required.$\r$\n$\r$\n$LOCALAPPDATA\Programs\Silqo"
 LangString Welcome ${LANG_RUSSIAN} "Silqo установится для текущего пользователя Windows. Сначала закройте все окна Silqo.$\r$\n$\r$\nПрофили и выбор браузера по умолчанию сохранятся. Для работы нужен Microsoft Edge WebView2 Runtime.$\r$\n$\r$\n$LOCALAPPDATA\Programs\Silqo"
 LangString DesktopLink ${LANG_ENGLISH} "Desktop shortcut"
@@ -64,6 +72,11 @@ Function .onInit
   SetShellVarContext current
   SetRegView 64
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Silqo"
+  ReadRegDWORD $0 HKCU "${UNKEY}" "Language"
+  ${If} $0 == ${LANG_RUSSIAN}
+  ${OrIf} $0 == ${LANG_ENGLISH}
+    StrCpy $LANGUAGE $0
+  ${EndIf}
   ${IfNot} ${Silent}
     !insertmacro MUI_LANGDLL_DISPLAY
   ${EndIf}
@@ -105,7 +118,11 @@ Section "$(Browser)" SecBrowser
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\silqo.exe,0"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "Publisher" "Vanilla-SilQ-HD"
-  WriteRegStr HKCU "${UNKEY}" "URLInfoAbout" "${HOME_URL}"
+  WriteRegStr HKCU "${UNKEY}" "URLInfoAbout" "${SITE}"
+  WriteRegStr HKCU "${UNKEY}" "HelpLink" "${HOME_URL}/issues"
+  WriteRegStr HKCU "${UNKEY}" "URLUpdateInfo" "${HOME_URL}/releases"
+  SectionGetSize 0 $1
+  WriteRegDWORD HKCU "${UNKEY}" "EstimatedSize" "$1"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${UNKEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1

@@ -86,6 +86,7 @@ impl App {
             NotebookAction::Watch { .. } => return Ok(()),
         };
         book.save(&self.paths)?;
+        self.invalidate_search();
         for win in self
             .wins
             .iter()

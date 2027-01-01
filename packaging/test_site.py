@@ -25,8 +25,29 @@ class SilqoSite(unittest.TestCase):
         with self.assertRaises(ValueError):
             pages.select_release([hidden, broken])
 
+    def test_release_history_is_localized_and_escaped(self):
+        current, previous, draft, future = map(published, (25, 20, 24, 26))
+        draft["draft"] = True
+        for item in (current, previous, draft, future):
+            item["body"] = ("### Что нового\r\n\r\n- Поиск\r\n\r\n### What’s new\n\n"
+                            "- Search <script>bad</script> &amp; text\n- Ctrl+Shift+P\n\n"
+                            "Untrusted title\n- other text")
+        items = [draft, future, previous, current]
+        ru = pages.changelog(items, 25, "ru", "Релиз")
+        en = pages.changelog(items, 25, "en", "Release")
+        self.assertIn("Поиск", ru)
+        self.assertNotIn("Поиск", en)
+        self.assertIn("Search &lt;script&gt;bad&lt;/script&gt; &amp; text", en)
+        self.assertNotIn("<script>", en)
+        self.assertNotIn("other text", en)
+        self.assertEqual(en.count("<details open>"), 1)
+        self.assertEqual(en.count("<details"), 2)
+        self.assertLess(en.index("Preview 25"), en.index("Preview 20"))
+        self.assertIn("releases/tag/preview-1.0.0-25-345abcd", en)
+        self.assertEqual(pages.release_notes(None, "en"), [])
+
     def test_pages_match_the_signed_off_tag(self):
-        item = published(20)
+        item = published(25)
         with tempfile.TemporaryDirectory() as output:
             root = Path(output)
             with self.assertRaises(ValueError):
@@ -36,7 +57,7 @@ class SilqoSite(unittest.TestCase):
             for folder, lang in [(root, "ru"), (root / "en", "en")]:
                 page = (folder / "index.html").read_text(encoding="utf-8")
                 self.assertIn(f'<html lang="{lang}">', page)
-                self.assertIn("Silqo Preview 20", page)
+                self.assertIn("Silqo Preview 25", page)
                 self.assertIn("Silqo-setup-windows-x64.exe", page)
                 self.assertNotIn("Vanilla-SilQ-HD/Axiom", page)
                 for name in pages.SCREENS:
@@ -46,6 +67,6 @@ class SilqoSite(unittest.TestCase):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--preview":
-        pages.render([published(20)], Path(sys.argv[2]))
+        pages.render([published(25)], Path(sys.argv[2]))
     else:
         unittest.main()

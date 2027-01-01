@@ -1,7 +1,10 @@
-name: Идея или задача
+name: Идея для Silqo
 description: Новая возможность, улучшение или задача в работу
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: Это публичное обсуждение. Уберите личные данные из текста и иллюстраций.
   - type: textarea
     id: what
     attributes:

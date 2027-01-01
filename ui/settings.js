@@ -676,7 +676,7 @@ function createPanels(ax) {
     $('#updNote').textContent = checking ? uiText('Спрашиваю у GitHub…')
       : u?.checked === 'empty' ? uiText(u.beta ? 'В этом канале пока нет сборок для вашей системы.' : 'Стабильный выпуск пока не опубликован.') + ' · Silqo ' + current
       : u?.checked === 'ok' ? `${uiText('Новых версий Silqo нет')} · Silqo ${current}`
-      : u?.checked === 'failed' ? `${uiText('Не удалось проверить:')} ${u.check_error}`
+      : u?.checked === 'failed' ? `${uiText('Не удалось проверить:')} ${uiNotice(u.check_error)}`
       : `${uiText('Установлена версия')} ${current}`;
   }
 
@@ -879,7 +879,7 @@ function createPanels(ax) {
   function onWallpaper(m) {
     if (!wpSend) return;
     const done = () => { wpSend = null; $('#wpPick')?.classList.remove('busy'); };
-    if (m.error) { done(); ax.toast(m.error); return; }
+    if (m.error) { done(); ax.toast(uiNotice(m.error)); return; }
     if (m.done) {
       done();
       ax.swap(() => { ax.A.bgKind = 'image'; ax.A.bgImage = Date.now(); ax.applyAppearance(); });
@@ -1387,7 +1387,7 @@ function createPanels(ax) {
     control.disabled = !fresh || !PX.ready || s === 'restart' || s === 'restarting';
     const via = warp ? 'Cloudflare' : PX.addr.replace(/^[a-z0-9]+:[/][/]/i, '');
     $('#pxStatus', box).textContent = !fresh ? ''
-      : s === 'failed' ? (PX.error || uiText('Установка WARP не удалась'))
+      : s === 'failed' ? (uiNotice(PX.error) || uiText('Установка WARP не удалась'))
       : s === 'absent' ? uiText('Выключен. Для первого подключения установите WARP')
       : s === 'installing' ? uiText('Установка WARP…')
       : s === 'unset' ? uiText('Впишите адрес своего прокси ниже')
@@ -1429,7 +1429,7 @@ function createPanels(ax) {
       if (built && extensionRequest?.cmd === 'extension_load') $('#extFolder', sheet).value = '';
     }
     extensionRequest = null;
-    if (built) { renderExtensions(message.error); syncHistoryNote(); }
+    if (built) { renderExtensions(uiNotice(message.error)); syncHistoryNote(); }
   }
   // Историю заменило расширение: Ctrl+H открывает его страницу, а кнопка здесь — свою.
   function syncHistoryNote() {
@@ -1902,7 +1902,7 @@ function createPanels(ax) {
     if (m.history) parts.push(`${m.history} ${uiPlural(m.history, 'страница', 'страницы', 'страниц')} ${uiText('истории')}`);
     if (m.settings) parts.push(uiText('настройки обновлены'));
     if (m.skipped) parts.push(`${uiText('История заполнена. Пропущено страниц')} — ${m.skipped}`);
-    if (!m.ok) parts.push(m.error ? uiText(m.error) : uiText('Импорт не удался'));
+    if (!m.ok) parts.push(m.error ? uiNotice(m.error) : uiText('Импорт не удался'));
     const text = parts.join(' · ') || uiText('Новых данных нет');
     importState.res[m.browser] = { ok: m.ok, done: m.ok, profile: m.profile, text };
     ax.toast(m.ok ? text : uiText('Импорт не удался'));
@@ -1911,7 +1911,7 @@ function createPanels(ax) {
   }
   function onInstalled(m) {
     $$('[data-act=install]').forEach((b) => b.classList.remove('busy'));
-    ax.toast(m.ok ? uiText('Silqo установлен') : `${uiText('Не удалось установить:')} ${m.error}`);
+    ax.toast(m.ok ? uiText('Silqo установлен') : `${uiText('Не удалось установить:')} ${uiNotice(m.error)}`);
   }
   // Только для разработки (#import:браузер): начать перенос, когда придёт список браузеров.
   let pendingImport = '';

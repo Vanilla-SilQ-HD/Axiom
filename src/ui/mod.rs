@@ -122,6 +122,31 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/tab-library.css"),
     },
     Asset {
+        path: "/hub.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/hub.js"),
+    },
+    Asset {
+        path: "/hub.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/hub.css"),
+    },
+    Asset {
+        path: "/page-tools.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/page-tools.js"),
+    },
+    Asset {
+        path: "/page-tools.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/page-tools.css"),
+    },
+    Asset {
+        path: "/devices.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/devices.js"),
+    },
+    Asset {
         path: "/center.css",
         mime: "text/css; charset=utf-8",
         bytes: include_bytes!("../../ui/center.css"),

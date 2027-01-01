@@ -54,3 +54,23 @@
 #syncParts label{display:flex;gap:6px;align-items:center;padding:5px 8px;cursor:pointer;background:var(--bg);border-radius:var(--r)}
 #syncDevices li{list-style:none;padding:5px 8px;background:var(--s1);border-radius:var(--r);font-size:calc(var(--fs) - 1px);user-select:text}
 #syncSaved .btn{height:auto;min-height:32px;white-space:normal}
+
+#syncAdvanced{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#syncAdvanced summary{cursor:pointer;font-weight:600;line-height:1.55}
+#syncAdvanced p,#syncAdvanced label[for]{display:block;margin:10px 0 6px}
+#syncAdvanced .sync-check{line-height:1.4}
+#syncReview{white-space:normal;min-height:36px;height:auto}
+#hub .device-change{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#hub .device-change>div{background:var(--bg);border-radius:var(--r);padding:11px;line-height:1.6}
+#hub .device-change .sample{height:5px;border-radius:4px;margin:6px 0}
+#hub .device-lines{display:grid;gap:6px;max-height:240px;overflow:auto;background:var(--bg);border-radius:var(--r);padding:10px}
+#hub .device-switches{justify-content:flex-start}
+#hub .device-switches button{flex:1}
+#hub .device-section{display:flex;flex-direction:column;gap:9px}
+#hub .device-section summary{cursor:pointer;font-weight:600;line-height:1.55}
+#hub .device-section .hub-hit{width:100%;justify-content:flex-start;min-width:0}
+#hub .device-lines p{margin:0}
+@media(max-width:500px){
+  #hub .device-change{grid-template-columns:1fr}
+  #hub .device-switches button{flex:1 0 auto;max-width:100%}
+}

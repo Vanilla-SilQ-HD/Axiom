@@ -129,6 +129,9 @@ struct Marker {
     /// Сколько запусков подряд перед этим закрылись аварийно в тяжёлом режиме.
     #[serde(default)]
     crashes: u32,
+    /// Цепочка незавершённых запусков независимо от драйвера и типа ошибки.
+    #[serde(default)]
+    interrupted: u32,
 }
 
 /// Сколько запусков подряд закрылись аварийно (вылет в нативном коде, не паника)
@@ -138,6 +141,16 @@ fn streak(previous: Option<&Marker>) -> u32 {
         Some(marker) if marker.heavy && !marker.panic => marker.crashes.saturating_add(1),
         _ => 0,
     }
+}
+
+fn recent(previous: Option<&Marker>, now: u64) -> u32 {
+    previous
+        .filter(|m| m.started > 0 && m.started <= now && now - m.started <= 20 * 60)
+        .map_or(0, |m| m.interrupted.saturating_add(1))
+}
+
+pub fn crash_loop(root: &Path) -> bool {
+    recent(read_marker(root).as_ref(), crate::storage::now_secs()) >= 2
 }
 
 fn read_marker(root: &Path) -> Option<Marker> {
@@ -172,7 +185,7 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 /// Отчёты отправляет один поток за раз (см. [`send_pending`]).
 static SENDING: Mutex<()> = Mutex::new(());
 /// Для метки запуска: тяжёлый ли режим отрисовки и сколько вылетов в нём было подряд.
-static RUN: OnceLock<(bool, u32)> = OnceLock::new();
+static RUN: OnceLock<(bool, u32, u32)> = OnceLock::new();
 
 /// Прошлый запуск закрылся аварийно (метка осталась): см. [`crashed_before`].
 static CRASHED_BEFORE: AtomicBool = AtomicBool::new(false);
@@ -193,7 +206,11 @@ pub fn start(root: &Path, heavy: bool) {
         .filter(|m| !m.panic && crate::stats::service_url().is_some())
         .map(|_| journal::tail(root, READ_LOG));
     let crashes = if heavy { streak(previous.as_ref()) } else { 0 };
-    let _ = RUN.set((heavy, crashes));
+    let _ = RUN.set((
+        heavy,
+        crashes,
+        recent(previous.as_ref(), crate::storage::now_secs()),
+    ));
     journal::open(root);
 
     let system = system();
@@ -566,13 +583,14 @@ fn exe_base() -> Option<usize> {
 
 fn write_marker(root: &Path, panic: bool) {
     static STARTED: OnceLock<u64> = OnceLock::new();
-    let (heavy, crashes) = RUN.get().copied().unwrap_or_default();
+    let (heavy, crashes, interrupted) = RUN.get().copied().unwrap_or_default();
     let marker = Marker {
         version: crate::update::current_string().into(),
         started: *STARTED.get_or_init(crate::storage::now_secs),
         panic,
         heavy,
         crashes,
+        interrupted,
     };
     if let Ok(bytes) = serde_json::to_vec(&marker) {
         let _ = fs::write(root.join(MARKER), bytes);
@@ -1071,6 +1089,21 @@ mod tests {
         assert!(!path.exists() && !files::dir_of(&path).exists());
         let _ = fs::remove_dir_all(&root);
         Ok(())
+    }
+
+    #[test]
+    fn only_a_recent_second_interruption_triggers_recovery() {
+        let mut m = Marker {
+            started: 1000,
+            panic: true,
+            ..Default::default()
+        };
+        assert_eq!(recent(None, 1001), 0);
+        assert_eq!(recent(Some(&m), 1080), 1);
+        m.interrupted = 1;
+        assert_eq!(recent(Some(&m), 1080), 2);
+        assert_eq!(recent(Some(&m), 900), 0);
+        assert_eq!(recent(Some(&m), 3200), 0);
     }
 
     #[test]

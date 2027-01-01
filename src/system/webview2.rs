@@ -65,19 +65,52 @@ Microsoft Edge WebView2, а в этой Windows его нет.\n\
 с сайта Microsoft (около 2 МБ), дальше он сам докачает\n\
 остальное. Когда установка закончится, Silqo откроется.";
 
+fn prompt(language: Language) -> &'static str {
+    match language {
+        Language::Ru => ASK,
+        Language::En => {
+            "Silqo needs Microsoft Edge WebView2 to display web pages.\n\
+            WebView2 is missing on this computer.\n\n\
+            Install WebView2 now? Silqo will download the installer\n\
+            from Microsoft (about 2 MB). The installer will download\n\
+            the remaining files. Silqo will open once setup is complete."
+        }
+    }
+}
+
+fn manual_install(language: Language, failed: Option<&anyhow::Error>) -> String {
+    match (language, failed) {
+        (Language::En, Some(_)) => format!(
+            "WebView2 setup failed.\n\nDownload the Evergreen Standalone Installer (x64) from Microsoft.\n\
+             {PAGE}\nPress Ctrl+C to copy this message.\n\nOpen Silqo again after setup."
+        ),
+        (Language::En, None) => format!(
+            "Silqo requires WebView2. You can install it later from Microsoft.\n\n\
+             {PAGE}\nPress Ctrl+C to copy this message."
+        ),
+        (Language::Ru, Some(err)) => format!(
+            "Не получилось установить WebView2.\n{err:#}\n\n\
+             Скачайте полный установщик со страницы Microsoft —\n\
+             {PAGE_HINT}.\n{PAGE}\n\
+             (Ctrl+C скопирует этот текст.)\n\n\
+             После установки запустите Silqo снова."
+        ),
+        (Language::Ru, None) => format!(
+            "Без WebView2 Silqo не сможет открыться.\n\n\
+             Установить его можно и позже со страницы Microsoft.\n\
+             {PAGE}\n(Ctrl+C скопирует этот текст.)"
+        ),
+    }
+}
+
 /// WebView2 есть или его удалось поставить — можно строить окно.
-pub fn ensure() -> Result<()> {
+pub fn ensure(language: Language) -> Result<()> {
     if installed() {
         return Ok(());
     }
     eprintln!("WebView2 не найден — предлагаем установить");
-    if !ask(ASK) {
-        tell(&format!(
-            "Без WebView2 Silqo не сможет открыться.\n\n\
-             Установить его можно и позже со страницы Microsoft:\n\
-             {PAGE}\n\
-             (Ctrl+C скопирует этот текст.)"
-        ));
+    if !ask(prompt(language)) {
+        tell(&manual_install(language, None));
         return Err(anyhow::Error::msg(Shown(
             "WebView2 не найден, от установки отказались",
         )));
@@ -89,18 +122,31 @@ pub fn ensure() -> Result<()> {
     };
     eprintln!("WebView2 не установился: {err:#}");
     edge_update_log(&marks);
-    let offline = format!(
-        "Не получилось установить WebView2:\n{err:#}.\n\n\
+    let offline = if language == Language::En {
+        "WebView2 setup failed.\n\nTry the standalone installer?\n\
+         Silqo will download and run the complete package\n\
+         from Microsoft (about 290 MB)."
+            .to_owned()
+    } else {
+        format!(
+            "Не получилось установить WebView2:\n{err:#}.\n\n\
          Попробовать полный установщик? Silqo скачает его\n\
          с сайта Microsoft (около 290 МБ) и запустит: он\n\
          ставит WebView2 целиком, ничего не докачивая."
-    );
+        )
+    };
     let err = if ask(&offline) {
         eprintln!("пробуем полный установщик WebView2");
-        let notice = "Скачиваю полный установщик WebView2 (около 290 МБ).\n\
+        let notice = if language == Language::En {
+            "Downloading the standalone WebView2 installer (about 290 MB).\n\
+             This can take a few minutes.\n\nYou can close this message.\n\
+             Setup will start automatically after the download."
+        } else {
+            "Скачиваю полный установщик WebView2 (около 290 МБ).\n\
                       Это может занять несколько минут.\n\n\
                       Окно можно закрыть: установка начнётся сама,\n\
-                      когда файл скачается.";
+                      когда файл скачается."
+        };
         let marks = edge_update_marks();
         match install_with_notice(notice) {
             Ok(()) => return installed_now(),
@@ -113,14 +159,7 @@ pub fn ensure() -> Result<()> {
     } else {
         err
     };
-    tell(&format!(
-        "Не получилось установить WebView2:\n{err:#}.\n\n\
-         Скачайте полный установщик со страницы Microsoft —\n\
-         {PAGE_HINT}:\n\
-         {PAGE}\n\
-         (Ctrl+C скопирует этот текст.)\n\n\
-         После установки запустите Silqo снова."
-    ));
+    tell(&manual_install(language, Some(&err)));
     Err(err.context(Shown("WebView2 не найден, установить не вышло")))
 }
 
@@ -558,6 +597,24 @@ fn elevated(setup: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn install_prompts_use_the_selected_language() {
+        let detail = anyhow!("сбой");
+        for language in [Language::En, Language::Ru] {
+            let question = prompt(language);
+            assert!(question.contains("WebView2") && question.contains("Microsoft"));
+            let en = language == Language::En;
+            assert_eq!(question.contains("Install WebView2"), en);
+            for manual in [
+                manual_install(language, None),
+                manual_install(language, Some(&detail)),
+            ] {
+                assert!(manual.contains(PAGE) && manual.contains("Ctrl+C"));
+                assert_eq!(manual.chars().any(|c| ('А'..='я').contains(&c)), !en);
+            }
+        }
+    }
 
     #[test]
     fn disconnect_dialog_includes_the_detected_version_and_recovery_steps() {

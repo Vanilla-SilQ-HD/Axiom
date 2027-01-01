@@ -1,0 +1,45 @@
+name: Silqo bug report
+description: Help us reproduce a problem in Silqo
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Omit private URLs, passwords, keys and tokens. See [SECURITY.md](https://github.com/Vanilla-SilQ-HD/Silqo/blob/main/SECURITY.md#нашли-уязвимость) for private security reports.
+  - type: input
+    id: preview
+    attributes:
+      label: Silqo version
+      description: See Settings → System.
+      placeholder: Preview 25
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Ubuntu, Debian, Kali
+        - Arch, Manjaro, EndeavourOS
+        - Other Linux
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: Include the steps and how often the problem occurs.
+  - type: textarea
+    id: more
+    attributes:
+      label: Additional information
+      description: Does it also happen in safe mode? Include your installation type and Linux desktop if relevant. Keep all profile files private.

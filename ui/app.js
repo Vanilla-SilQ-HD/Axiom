@@ -184,7 +184,7 @@
   // Открепленная боковая панель, выехавшая поверх страницы (side), — так же: страница
   // под ней живая, вырез идёт за панелью, пока она выезжает и уезжает.
   // Подсказка у поля входа оставляет клавиатуру странице.
-  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', side: '#side', autofill: '#pwp' };
+  const LIVE = { thumb:'#tabPreview', dock:'#quickDock', sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', side: '#side', autofill: '#pwp' };
   const holes = (() => {
     const open = new Set();
     let last = '';
@@ -318,13 +318,21 @@
   const profiles = createProfiles({ esc, send, setOverlay, incognito: INCOGNITO });
   const library = createTabLibrary({ send, setOverlay, toast, incognito: INCOGNITO, tabNames: TAB_NAMES });
   const dataCenter = createDataCenter({ send, setOverlay, copyText, toast, incognito: INCOGNITO });
-  const syncPanel = createSync({ send, setOverlay, copyText, incognito: INCOGNITO });
+  const syncPanel = createSync({ send, setOverlay, copyText, incognito: INCOGNITO, review:()=>hub.open('devices') });
   const rail = createVerticalTabs({ send, setA, renderTabs });
   const desk = createDesk({
     send, private: INCOGNITO, start: () => A.deskStart, toast, activeTab, setOverlay, layout: queueLayout,
     library: () => library.open(),
     beforeOpen() { focusMode.stop(); if (panelOpen()) closeAi(); setPeek(false, true); },
   });
+  const hub=createHub({
+    send, setOverlay, toast, hotkey, state:S, private:INCOGNITO, activeTab, spacesOn,
+    note:id=>desk.openNote(id), sync:()=>syncPanel.open(),
+  });
+  const pageTools=createPageTools({send,activeTab,tabTitle,hub,state:S,private:INCOGNITO,setOverlay,copyText,toast,
+    hole:holes.set,covered:()=>overlayReasons.size>0});
+  const devices=createDevices({hub,send,sync:syncPanel,activeTab,incognito:INCOGNITO});
+  const diagnostic=createDiagnostic({send,hub,setOverlay,toast,incognito:INCOGNITO});
   const widgets = createHomeWidgets({ send, desk, tabs: () => S.tabs, incognito: INCOGNITO });
   $('#toolsSync').onclick = () => syncPanel.open();
   $('#toolsHistory').onclick = () => openHistory();
@@ -454,7 +462,7 @@
       $('#parts').append(pin, head);
     }
     // Кнопки справа: «Обновить» и ответы — всегда первыми, остальные — в своём порядке.
-    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], tasks: ['#toolsTasks'], history: ['#toolsHistory'], sync: ['#toolsSync'], desk: ['#deskBtn'], library: ['#libraryBtn'], profiles: ['#profileBtn'], set: ['#setBtn'] };
+    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], tasks: ['#toolsTasks'], history: ['#toolsHistory'], sync: ['#toolsSync'], desk: ['#hubBtn', '#deskBtn'], library: ['#libraryBtn'], profiles: ['#profileBtn'], set: ['#setBtn'] };
     // «»» — то, что не влезло в узкое окно, — всегда последней.
     actsEl.append(...['#bivBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
     bf.fit();
@@ -672,6 +680,7 @@
     app.classList.toggle('no-ai-btn', !A.showAiBtn);
     app.classList.toggle('no-net-btn', A.showNetBtn === false);
     bm.configure(A.bookmarksBar !== false);
+    $('#hubBtn').title=$('#hubBtn').getAttribute('aria-label')+(personal.keyboard('KeyP')?'':' (Ctrl+Shift+P)');
     $('#deskBtn').hidden = INCOGNITO || A.showDesk === false;
     $('#libraryBtn').hidden = INCOGNITO || A.showLibrary === false;
     $('#toolsTasks').hidden = INCOGNITO || !A.showTasks;
@@ -1062,7 +1071,8 @@
       const label = el.querySelector('.tt');
       if (label.textContent !== title) label.textContent = title;
       const pairTitle = pair ? tabTitle(pair) : '';
-      el.title = (t.sleeping ? `${title} ${uiText('— спит')}` : awake ? `${title} ${uiText('— не засыпает')}` : title) + (pair ? `\n${uiText('Рядом с «')}${pairTitle}»` : '');
+      el.dataset.label = (t.sleeping ? `${title} ${uiText('— спит')}` : awake ? `${title} ${uiText('— не засыпает')}` : title) + (pair ? `\n${uiText('Рядом с «')}${pairTitle}»` : '');
+      el.title=hub.prefs().previews?'':el.dataset.label;
       renderTabSound(el, t);
       paintTabIcon(el.querySelector('.favslot'), t);
       put(el);
@@ -2315,6 +2325,8 @@
     if (mod && c === 'KeyK') return 'toggle_ai';
     if (mod && e.shiftKey) {
       const shortcut = personal.keyboard(c);
+      if (shortcut) return shortcut;
+      if (c==='KeyP') return 'palette';
       if (shortcut !== undefined) return shortcut;
     }
     if (mod && c === 'KeyF') return 'find';
@@ -2341,7 +2353,7 @@
     return null;
   }
   document.addEventListener('keydown', (e) => {
-    if (extensionPrompt.open || profiles.isOpen() || library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
+    if (diagnostic.isOpen() || pageTools.isOpen() || hub.isOpen() || extensionPrompt.open || profiles.isOpen() || library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
     const a = keyAction(e);
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
@@ -2357,6 +2369,8 @@
     if (e.key === 'Escape' && panels.isOpen() && document.activeElement !== inp) { e.preventDefault(); panels.close(); }
   }, true);
   function hotkey(a) {
+    if(diagnostic.isOpen()||pageTools.isOpen())return;
+    if (hub.isOpen()) { if(a==='palette') hub.close(); return; }
     if (library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
     tm.close();
     bm.close();
@@ -2379,6 +2393,7 @@
       case 'vertical_tabs': rail.toggle(); break;
       case 'desk': if (!overlayReasons.has('onb') && !extensionPrompt.open && !profiles.isOpen()) desk.toggle(); break;
       case 'focus_mode': if (!covering() || desk.isOpen()) focusMode.toggle(); break;
+      case 'palette': if (!overlayReasons.has('onb')) hub.open(); break;
       case 'tab_library': if (!overlayReasons.has('onb') && !extensionPrompt.open && !profiles.isOpen()) library.open(); break;
       default: send({ cmd: 'hotkey', action: a });
     }
@@ -2597,6 +2612,7 @@
     tm.sync();
     isl.sync();
     tmem.sync();
+    pageTools.sync();
   }
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
   const sitesIn = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
@@ -2727,7 +2743,7 @@
     warp_log(m) { wp.onLog(m); },
     hotkey(m) { hotkey(m.action); },
     find(m) { omni.classList.toggle('nf', !m.found); },
-    toast(m) { toast(m.text); },
+    toast(m) { toast(uiNotice(m.text)); },
     window(m) {
       S.maximized = !!m.maximized;
       app.classList.toggle('max', S.maximized);
@@ -2768,7 +2784,9 @@
     tasks(m) { tk.onData(m); tmem.onData(m); },
     history_count(m) { hist.onCount(m); },
     bookmarks(m) { bm.onList(m); if (!INCOGNITO) desk.bookmarks(m.items || []); },
-    sync_status(m) { syncPanel.status(m); },
+    sync_status(m) { syncPanel.status(m);devices.refresh(); },
+    device_state(m){devices.update(m.view);},
+    device_result(m){devices.result(m);},
     center_error(m) { dataCenter.error(m); },
     recycle(m) { dataCenter.trash(m); },
     archive_result(m) { dataCenter.archiveResult(m); },
@@ -2778,6 +2796,17 @@
       tk.power(m.budget);
       panels.setPower(m.budget);
     },
+    startup_mode(m){diagnostic.status(m);},
+    work_ready(m) { hub.ready(m);pageTools.ready(); },
+    preview_image(m){pageTools.preview(m);},
+    qr_code(m){pageTools.qr(m);},
+    reader_text(m){pageTools.read(m);},
+    offline_list(m){pageTools.list(m);},
+    tool_result(m){pageTools.result(m);},
+    work_state(m) { hub.update(m); },
+    work_error(m) { hub.error(m.error); },
+    work_arranged(m){ hub.arranged(m); },
+    work_matches(m) { hub.found(m); },
     home_widgets(m) { widgets.result(m); },
     notebook(m) { desk.onList(m.entries); widgets.refresh(); },
     notebook_change(m) { desk.onChange(m); widgets.refresh(); },

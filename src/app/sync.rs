@@ -1,5 +1,10 @@
-//! Подключение только по явной команде обычного окна. Фоновый поток
+//! Подключение по команде обычного окна либо явно включённый автозапуск. Фоновый поток
 //! не имеет доступа к профилю или окнам браузера.
+mod review;
+use crate::storage::sync::{
+    devices::{Delivery, Options, Shared, Transfer},
+    journal::{Journal, Outcome},
+};
 use std::{
     path::PathBuf,
     sync::Arc,
@@ -38,12 +43,20 @@ pub(super) struct Sync {
     filter: Filter,
     saved: bool,
     pending: Option<Connection>,
+    devices: Options,
+    startup_checked: bool,
+    recalling_auto: bool,
+    saving_auto: bool,
+    journal: Journal,
+    sending: Option<Delivery>,
+    withdrawing: bool,
 }
 
 impl Sync {
     pub(super) fn load(paths: &crate::storage::Paths) -> Self {
         Self {
             saved: Remember::exists(paths),
+            journal: Journal::load(paths),
             ..Self::default()
         }
     }
@@ -62,6 +75,8 @@ impl Sync {
             &ToUi::SyncStatus {
                 mode: self.mode,
                 saved: self.saved,
+                devices: &self.devices,
+                startup: self.saved && self.journal.startup,
                 filter: self.filter,
                 folder,
                 base: &self.base,
@@ -81,6 +96,11 @@ impl Sync {
         self.generation = self.generation.wrapping_add(1);
         self.mode = None;
         self.pending = None;
+        self.devices = Options::default();
+        self.sending = None;
+        self.recalling_auto = false;
+        self.saving_auto = false;
+        self.withdrawing = false;
         self.automatic = false;
         self.next = None;
         self.busy = false;
@@ -89,6 +109,21 @@ impl Sync {
 }
 
 impl App {
+    pub(super) fn start_sync(&mut self) {
+        if self.win().private || self.sync.startup_checked {
+            return;
+        }
+        self.sync.startup_checked = true;
+        if self.sync.saved
+            && self.sync.journal.startup
+            && self.sync.client.is_none()
+            && !self.sync.busy
+        {
+            self.sync.recalling_auto = true;
+            self.sync_action(SyncAction::Recall {});
+        }
+    }
+
     fn publish_sync(&self) {
         for win in &self.wins {
             self.sync.send(win);
@@ -106,7 +141,8 @@ impl App {
             }
             SyncAction::Disconnect {} => {
                 self.sync.disconnect();
-                self.sync.error = None;
+                self.sync.journal.startup = false;
+                self.sync.error = self.sync.journal.save(&self.paths).err();
                 self.sync.report = None;
                 self.sync.last = 0;
             }
@@ -136,6 +172,7 @@ impl App {
                 token,
                 automatic,
                 remember,
+                devices,
                 filter,
             } if self.sync.client.is_none() && !self.sync.busy => {
                 let folder = if mode == SyncMode::Folder {
@@ -149,8 +186,14 @@ impl App {
                 } else {
                     None
                 };
+                if devices.startup && !remember {
+                    self.sync.error = Some(Error::Vault);
+                    self.publish_sync();
+                    return;
+                }
                 self.connect_sync(
                     Connection {
+                        devices,
                         folder,
                         key,
                         base,
@@ -182,7 +225,10 @@ impl App {
                 }
             }
             SyncAction::Forget {} if !self.sync.busy && self.sync.saved => {
-                self.sync.error = Remember::forget(&self.paths).err();
+                self.sync.journal.startup = false;
+                self.sync.error = Remember::forget(&self.paths)
+                    .and_then(|_| self.sync.journal.save(&self.paths))
+                    .err();
                 self.sync.saved = Remember::exists(&self.paths);
             }
             SyncAction::Run {} if !self.sync.busy => self.exchange(),
@@ -202,6 +248,7 @@ impl App {
                 });
                 self.sync.automatic = data.automatic;
                 self.sync.filter = data.filter;
+                self.sync.devices = data.devices.clone();
                 self.sync.report = None;
                 self.sync.last = 0;
                 self.sync.folder = data.folder.clone().map(|p| (self.cur, p));
@@ -221,14 +268,19 @@ impl App {
         if !self.wins.iter().any(|w| !w.private) {
             return;
         }
+        let auto = std::mem::take(&mut self.sync.recalling_auto);
         match result {
-            Ok(data) => self.connect_sync(data, false),
+            Ok(data) if !auto || (self.sync.journal.startup && data.devices.startup) => {
+                self.connect_sync(data, false)
+            }
+            Ok(_) => self.sync.error = Some(Error::Stopped),
             Err(e) => self.sync.error = Some(e),
         }
         self.publish_sync();
     }
 
     fn remember_sync(&mut self, data: Connection) {
+        self.sync.saving_auto = data.devices.startup;
         let paths = self.paths.clone();
         let id = self.sync.generation;
         let events = self.events.clone();
@@ -251,7 +303,19 @@ impl App {
             return;
         }
         self.sync.busy = false;
-        self.sync.error = result.and_then(|v| v.save(&self.paths)).err();
+        self.sync.error = result
+            .and_then(|v| {
+                self.sync.journal.startup = false;
+                self.sync.journal.save(&self.paths)?;
+                v.save(&self.paths)?;
+                if self.sync.saving_auto {
+                    self.sync.journal.startup = true;
+                    self.sync.journal.save(&self.paths)?;
+                }
+                Ok(())
+            })
+            .err();
+        self.sync.saving_auto = false;
         self.sync.saved = Remember::exists(&self.paths);
         self.publish_sync();
     }
@@ -281,13 +345,51 @@ impl App {
         };
         let events = self.events.clone();
         let seen = self.sync.seen.clone();
+        let options = self.sync.devices.clone();
+        let extra = if options.enabled() {
+            let data = if self.sync.withdrawing {
+                Shared::default()
+            } else {
+                match Shared::current(
+                    &options,
+                    &self.settings,
+                    self.board.as_ref(),
+                    self.tabs.iter(),
+                ) {
+                    Ok(data) => data,
+                    Err(e) => {
+                        self.sync.error = Some(e);
+                        self.sync.disconnect();
+                        return;
+                    }
+                }
+            };
+            let options = if self.sync.withdrawing {
+                Options::default()
+            } else {
+                options
+            };
+            Some(Transfer {
+                data,
+                options,
+                previous: seen.1.clone(),
+                message: self.sync.sending.clone(),
+            })
+        } else {
+            None
+        };
         let id = self.sync.generation;
         self.sync.busy = true;
         self.sync.error = None;
         if std::thread::Builder::new()
             .name("silqo-sync".into())
             .spawn(move || {
-                let result = client.exchange(snapshot, seen);
+                let result = client.exchange(snapshot, seen).and_then(|mut data| {
+                    if let Some(extra) = extra {
+                        data.seen.1 = client.devices(extra)?;
+                    }
+                    Ok(data)
+                });
                 let _ = events.send_event(UserEvent::Sync(id, Box::new(result)));
             })
             .is_err()
@@ -317,6 +419,9 @@ impl App {
                 {
                     self.publish_library(&lib);
                 }
+                if report.entries > 0 {
+                    self.invalidate_search();
+                }
                 if report.entries > 0
                     && let Ok(book) = Notebook::load(&self.paths)
                 {
@@ -329,12 +434,31 @@ impl App {
                         );
                     }
                 }
+                let action = if self.sync.withdrawing {
+                    Outcome::Withdrawn
+                } else if self.sync.sending.take().is_some() {
+                    Outcome::Sent
+                } else {
+                    Outcome::Exchanged
+                };
+                if self.sync.withdrawing {
+                    self.sync.disconnect();
+                    self.sync.journal.startup = false;
+                }
+                self.sync.error = self
+                    .sync
+                    .journal
+                    .append(&self.paths, action, Some(&report))
+                    .err();
                 self.sync.report = Some(report);
                 if let Some(data) = self.sync.pending.take() {
                     self.remember_sync(data);
                 }
             }
             Err(error) => {
+                let _ = self.sync.journal.append(&self.paths, Outcome::Failed, None);
+                self.sync.sending = None;
+                self.sync.withdrawing = false;
                 self.sync.error = Some(error);
                 if self.sync.last == 0 || !matches!(error, Error::Network | Error::Changed) {
                     self.sync.disconnect();

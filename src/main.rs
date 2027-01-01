@@ -69,9 +69,13 @@ fn main() {
 fn profile_id(args: &[String]) -> Result<&str> {
     let first = args.first().map(String::as_str);
     let flag = match first {
-        Some(RELAUNCH_FLAG | update::UPDATED_FLAG | system::handoff::FLAG) => {
-            args.get(1).map(String::as_str)
-        }
+        Some(
+            RELAUNCH_FLAG
+            | launch::SAFE
+            | launch::NORMAL
+            | update::UPDATED_FLAG
+            | system::handoff::FLAG,
+        ) => args.get(1).map(String::as_str),
         _ => first,
     };
     if flag == Some("--profile") {
@@ -113,7 +117,7 @@ fn run(args: &[String]) -> Result<()> {
     }
     OPENING_WINDOW.store(true, std::sync::atomic::Ordering::Relaxed);
     let updated = command == Some(update::UPDATED_FLAG);
-    let relaunched = command == Some(RELAUNCH_FLAG);
+    let relaunched = matches!(command, Some(RELAUNCH_FLAG | launch::NORMAL));
     let handed_off = command == Some(system::handoff::FLAG);
     let urls: Vec<String> = args
         .iter()
@@ -126,17 +130,32 @@ fn run(args: &[String]) -> Result<()> {
         return Ok(());
     };
     let profile_arg = storage::profiles::Profiles::argument(&profiles.current);
+    let requested = command == Some(launch::SAFE);
+    // Оставленная открытым экземпляром метка не является сбоем.
+    let recovery = !requested
+        && !updated
+        && !relaunched
+        && !handed_off
+        && urls.is_empty()
+        && reports::crash_loop(&paths.root)
+        && instance::reserve(&paths.root).is_some();
+    let safe = requested || recovery;
+    let settings = settings::Settings::load(&paths);
+    let (mut temp, profiles, paths, settings) = if safe {
+        let (temp, profiles, paths, settings) = launch::diagnostic(settings.ui_language)?;
+        (Some(temp), profiles, paths, settings)
+    } else {
+        (None, profiles, paths, settings)
+    };
     // До GTK и до первых потоков: переменные читают драйвер и процессы WebKit.
     // Тяжёлый режим, с которым Silqo раз за разом падает, уступает «Авто».
     #[cfg(target_os = "linux")]
-    let gpu = system::gpu::apply(
-        settings::Settings::load(&paths).gpu,
-        reports::heavy_crashes(&paths.root),
-    );
+    let gpu = system::gpu::apply(settings.gpu, reports::heavy_crashes(&paths.root));
     // Профиль уже открывала более новая версия: адреса — ей, а профиль не трогаем.
     // `SILQO_NO_HANDOFF` — для сборки из исходников на профиле, который уже открывала
     // установленная бета: проверить свою сборку, а не отдать запуск бете.
-    if !updated
+    if !safe
+        && !updated
         && !handed_off
         && std::env::var_os(system::handoff::NO_HANDOFF).is_none()
         && system::handoff::to_newer(&paths, &urls, profile_arg.as_deref())
@@ -166,30 +185,45 @@ fn run(args: &[String]) -> Result<()> {
     gpu.announce(&paths);
     // Без WebView2 окна не будет: спросить, установить ли его, а не закрыться молча.
     #[cfg(windows)]
-    system::webview2::ensure()?;
+    system::webview2::ensure(settings.ui_language)?;
     stats::start(&paths.root);
-    let updated_from = system::started(&paths, &profiles);
+    // Установленную копию и запись о версии меняем только после запуска нового окна.
+    let updated_from = if safe || (cfg!(windows) && updated) {
+        None
+    } else {
+        system::started(&paths, &profiles)
+    };
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     #[cfg(windows)]
     system::session_end::install();
-    let mut app = App::new(
+    let app = App::new(
         &event_loop,
         paths,
         profiles,
         &urls,
-        updated,
-        updated_from,
-        relaunched,
+        app::Startup {
+            settings,
+            just_updated: updated,
+            updated_from,
+            relaunched,
+            safe,
+            recovery,
+        },
     )?;
     events::spawn_ticker(event_loop.create_proxy());
     #[cfg(target_os = "linux")]
     quit_on_signals(event_loop.create_proxy());
     let registration = claimed.spawn(event_loop.create_proxy());
+    let mut active = Some((app, registration));
 
     event_loop.run(move |event, target, control_flow| {
         #[cfg(windows)]
         let _dispatch = system::session_end::enter();
+        let Some((app, registration)) = active.as_mut() else {
+            *control_flow = ControlFlow::Exit;
+            return;
+        };
         *control_flow = ControlFlow::Wait;
         let flow = match event {
             _ if system::session_ending() => app::Flow::Exit,
@@ -218,7 +252,18 @@ fn run(args: &[String]) -> Result<()> {
             // Закрылись сами: следующий запуск не примет это за вылет.
             reports::finish();
             if restart && !system::session_ending() {
-                relaunch(profile_arg.as_deref());
+                relaunch(profile_arg.as_deref(), safe);
+            }
+            let watch = app.take_update_watch();
+            if watch.is_some() || temp.is_some() {
+                // До первого окна новой версии освобождаем WebView и замок профиля.
+                drop(active.take());
+            }
+            drop(temp.take());
+            if let Some(watch) = watch
+                && let Err(err) = watch.wait()
+            {
+                eprintln!("Не удалось завершить восстановление обновления: {err:#}");
             }
             *control_flow = ControlFlow::Exit;
         }
@@ -231,10 +276,14 @@ const RELAUNCH_FLAG: &str = "--relaunch";
 
 /// Запускает Silqo заново (поставили WARP: прокси движку дают только при запуске).
 /// Новый процесс ждёт, пока этот отпустит замок профиля, и восстанавливает вкладки.
-fn relaunch(profile: Option<&str>) {
+fn relaunch(profile: Option<&str>, normal: bool) {
     let spawned = std::env::current_exe().and_then(|exe| {
         std::process::Command::new(exe)
-            .arg(RELAUNCH_FLAG)
+            .arg(if normal {
+                launch::NORMAL
+            } else {
+                RELAUNCH_FLAG
+            })
             .args(profile)
             .spawn()
     });
