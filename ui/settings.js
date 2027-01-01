@@ -42,7 +42,7 @@ function refererOk(v) {
 // ---------- сайты, которые не усыпляем (как в src/tabs/sleep.rs) ----------
 const MAX_SLEEP_SITES = 200;
 // Что браузер отправляет сам и как это выключить (её же показывает приветствие).
-const PRIVACY_URL = 'https://github.com/Vanilla-SilQ-HD/Axiom/blob/main/PRIVACY.md';
+const PRIVACY_URL = 'https://github.com/Vanilla-SilQ-HD/Silqo/blob/main/PRIVACY.md';
 // Сайт для списка «не усыплять» (как sleep::site в Rust): https://www.YouTube.com/watch → youtube.com.
 // Без схемы — тоже адрес, «*.» в начале — то же, что без него; одно слово (кроме localhost) — не сайт.
 function sleepSite(v) {
@@ -138,7 +138,7 @@ function createPanels(ax) {
   const LAYOUTS = [
     { v: 'one', name: uiText('Одна строка'), note: uiText('Вкладки и адрес рядом. Максимум места.') },
     { v: 'two', name: uiText('Две строки'), note: uiText('Классика: вкладки сверху, адрес под ними.') },
-    { v: 'side', name: uiText('Сбоку'), note: uiText('Слева или справа · Ctrl+Shift+Y') },
+    { v: 'side', name: uiText('Сбоку'), note: uiText('Слева или справа') },
   ];
   const KEYS = [
     ['Ctrl T', uiText('Новая вкладка')], ['Ctrl W', uiText('Закрыть вкладку')], ['Ctrl Shift T', uiText('Вернуть закрытую')],
@@ -213,7 +213,9 @@ function createPanels(ax) {
   // Части панели и кнопки для «Порядка»: значок и подпись.
   const ORDER_NAMES = {
     barOrder: { nav: ['back', uiText('Назад, вперёд')], tabs: ['layout', uiText('Вкладки')], omni: ['search', uiText('Адресная строка')], acts: ['chevrons', uiText('Кнопки')] },
-    actsOrder: { dl: ['download', uiText('Загрузки')], ext: ['puzzle', uiText('Расширения')], net: ['net', uiText('Прокси')], ai: ['sparkles', uiText('ИИ')], set: ['sliders', uiText('Настройки')] },
+    actsOrder: { dl: ['download', uiText('Загрузки')], ext: ['puzzle', uiText('Расширения')], net: ['net', uiText('Прокси')], ai: ['sparkles', uiText('ИИ')],
+      tasks:['cpu',uiText('Диспетчер задач')], history:['clock',uiText('История')], sync:['swap',uiText('Синхронизация Silqo')],
+      desk:['layers',uiText('Боковая панель')], library:['library',uiText('Библиотека вкладок')], profiles:['profile',uiText('Профили Silqo')], set: ['sliders', uiText('Настройки')] },
   };
   // «Свой адрес» нажат, но годного шаблона ещё нет: поле открыто, система прежняя.
   let customOpen = false;
@@ -240,6 +242,12 @@ function createPanels(ax) {
       look: `
         <div class="card">${row(uiText('Язык интерфейса'), '', languageButtons(), 'data-kw="язык интерфейса language рус английский english"')}</div>
         ${preview()}
+        <h4>${uiText('Мои темы')}</h4>
+        <div class="card"><div class="srow col" data-kw="темы сохранить палитра themes palette">
+          <span class="sl"><b>${uiText('Сохранить текущий вид')}</b><small>${uiText('До 12 наборов цветов, шрифтов и фона. Для тем с картинкой используется текущее изображение профиля.')}</small></span>
+          <div class="palette-controls"><input type="text" id="paletteName" placeholder="${uiText('Название темы')}" aria-label="${uiText('Название темы')}" maxlength="40"><button class="btn" id="savePalette">${uiText('Сохранить')}</button></div>
+          <div id="savedPalettes"></div>
+        </div></div>
         <h4>${uiText('Темы')}</h4><div class="presets">${presetCards(false)}</div>
         <div class="card">
           ${ax.betaBuild ? row(uiText('Жидкое стекло'), uiText('Эксперимент в бете. Полупрозрачные вкладки, блики и мягкое размытие в поиске. На слабых устройствах может снизить плавность.'), toggle('data-key', 'liquidGlass'), 'data-kw="liquid glass стекло прозрачность бета эксперимент"') : ''}
@@ -265,6 +273,9 @@ function createPanels(ax) {
           ${row(uiText('Направление'), '', range('min="0" max="360" step="5" data-key="bgAngle"'), 'data-show="bgKind=gradient"')}
           ${row(uiText('Картинка'), uiText('Файл с компьютера. Silqo уменьшает его до размера экрана и хранит в своём профиле — в сеть картинка не уходит'), `<span class="wp"><span class="wp-thumb" id="wpThumb"></span><button class="btn" data-act="wp-pick" id="wpPick">${uiText('Выбрать…')}</button><button class="ib sm" data-act="wp-clear" id="wpClear" title="${uiText('Убрать картинку')}" aria-label="${uiText('Убрать картинку')}">${icon('trash')}</button><input type="file" id="wpFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"></span>`, 'data-show="bgKind=image" data-kw="картинка обои фото изображение wallpaper"')}
           ${row(uiText('Затемнение'), uiText('Фон тонет в цвете темы — текст на нём читается лучше'), range('min="0" max="0.8" step="0.05" data-key="bgDim"'), 'data-show="bgKind!=theme"')}
+          ${row(uiText('Размер изображения'), '', `<select data-key="wallFit"><option value="cover">${uiText('Заполнить')}</option><option value="contain">${uiText('Вместить')}</option></select>`, 'data-show="bgKind=image"')}
+          ${row(uiText('По горизонтали'), '', range('min="0" max="100" step="1" data-key="wallX"'), 'data-show="bgKind=image"')}
+          ${row(uiText('По вертикали'), '', range('min="0" max="100" step="1" data-key="wallY"'), 'data-show="bgKind=image"')}
           ${row(uiText('Фон на новой вкладке'), uiText('Вместо свечения — сам фон, чёткий'), toggle('data-key', 'bgNewtab'), 'data-show="bgKind!=theme"')}
         </div>
         <div data-show="bgKind!=theme"><h4>${uiText('Стекло')}</h4><div class="card">
@@ -312,7 +323,7 @@ function createPanels(ax) {
         <h4>${uiText('Элементы')}</h4><div class="card">
           ${row(uiText('Кнопки навигации'), uiText('Назад, вперёд, обновить'), toggle('data-key', 'showNav'))}
           ${row(uiText('Кнопка ИИ'), uiText('Панель открывается и по Ctrl+K'), toggle('data-key', 'showAiBtn'))}
-          ${row(uiText('Панель закладок'), uiText('Под адресной строкой, видна, когда есть закладки. Ctrl+Shift+B'), toggle('data-key', 'bookmarksBar'), 'data-kw="закладки избранное bookmarks панель закладок"')}
+          ${row(uiText('Панель закладок'), uiText('Под адресной строкой, видна, когда есть закладки. Ctrl+Shift+B').replace('Ctrl+Shift+B', '<span data-keyhint="B"></span>'), toggle('data-key', 'bookmarksBar'), 'data-kw="закладки избранное bookmarks панель закладок"')}
           ${row(uiText('Кнопка прокси'), uiText('Щит рядом с кнопкой ИИ: виден при своём прокси и при включённом WARP. Выключили WARP щитом — щит остаётся'), toggle('data-key', 'showNetBtn'), 'data-kw="прокси proxy warp vpn впн cloudflare щит обход блокировок"')}
           ${row(uiText('Островок'), uiText('Чёлка сверху: видео на других вкладках и загрузки. Выключите — чёлки не будет совсем'), toggle('data-key', 'island'), 'id="islRow" data-kw="островок чёлка челка вырез dynamic island notch"')}
           ${row(uiText('Строго по центру'), uiText('Чёлка всегда посередине окна и не сдвигается, сколько бы ни было вкладок. Выключено — в одну строку она встаёт в свободное место после «+»'), toggle('data-key', 'islandCenter'), 'id="islCenterRow" data-kw="островок чёлка по центру середина центр посередине сдвигается двигается"')}
@@ -322,10 +333,10 @@ function createPanels(ax) {
           ${row(uiText('Полный адрес'), uiText('Иначе — только домен'), toggle('data-key', 'fullUrl'))}
         </div>
         <h4>${uiText('Боковая панель')}</h4><div class="card">
-          ${row(uiText('Кнопка боковой панели'), uiText('Закладки, заметки и список чтения · Ctrl+Shift+E'), toggle('data-key', 'showDesk'))}
+          ${row(uiText('Кнопка боковой панели'), uiText('Закладки, заметки и список чтения · Ctrl+Shift+E').replace('Ctrl+Shift+E', '<span data-keyhint="E"></span>'), toggle('data-key', 'showDesk'))}
           ${row(uiText('Открывать первым'), '', `<select data-key="deskStart" aria-label="${uiText('Открывать первым')}"><option value="bookmarks">${uiText('Закладки')}</option><option value="notes">${uiText('Заметки')}</option><option value="reading">${uiText('Список чтения')}</option></select>`)}
         </div>
-        <h4>${uiText('Вертикальные вкладки')} · Ctrl+Shift+Y</h4><div class="card">
+        <h4>${uiText('Вертикальные вкладки')} · <span data-keyhint="Y"></span></h4><div class="card">
           ${row(uiText('Сторона окна'), '', `<span class="seg" data-key="sidePosition"><button data-v="left">${uiText('Слева')}</button><button data-v="right">${uiText('Справа')}</button></span>`)}
           ${row(uiText('Ширина панели вкладок'), uiText('Или потяните за край панели'), `${range('min="228" max="420" step="1" data-key="sideWidth"')}<output data-out="sideWidth"></output>`)}
           ${row(uiText('Высота вкладок'), '', `<select data-key="sideDensity" aria-label="${uiText('Высота вкладок')}"><option value="compact">${uiText('Компактная')}</option><option value="normal">${uiText('Обычная')}</option><option value="roomy">${uiText('Увеличенная')}</option></select>`)}
@@ -340,9 +351,15 @@ function createPanels(ax) {
           ${row(uiText('Главная страница'), uiText('Часы, поиск, плитки или свой адрес'), `<button class="btn" data-sec="home">${uiText('Настроить')}</button>`)}
           ${row(uiText('Одна пустая вкладка'), uiText('Новая пустая вкладка закрывает прежнюю пустую: сколько ни нажимай Ctrl+T, пустая вкладка одна. Закреплённые и вкладки в группах не закрываются'), toggle('data-bkey', 'newtab_single'), 'data-kw="новая вкладка пустая пустые закрывать закрывает предыдущую дубли ctrl+t"')}
         </div>
+        <h4>${uiText('Кнопки панели')}</h4><div class="card">
+          ${row(uiText('Библиотека вкладок'), '', toggle('data-key', 'showLibrary'))}
+          ${row(uiText('История'), '', toggle('data-key', 'showHistory'))}
+          ${row(uiText('Диспетчер задач'), '', toggle('data-key', 'showTasks'))}
+          ${row(uiText('Синхронизация Silqo'), '', toggle('data-key', 'showSync'))}
+        </div>
         <h4>${uiText('Порядок')}</h4><div class="card">
           <div class="srow col" data-kw="порядок расположение кнопки переставить переместить перетащить панель вкладки адресная строка"><span class="sl"><b>${uiText('Части панели')}</b><small>${uiText('Перетащите, чтобы поменять местами. Стрелки ← → двигают выбранную')}</small></span><div class="ord" data-order="barOrder" role="list" aria-label="${uiText('Порядок частей панели')}"></div></div>
-          <div class="srow col" data-kw="порядок кнопок загрузки расширения прокси ии настройки переставить"><span class="sl"><b>${uiText('Кнопки')}</b><small>${uiText('Загрузки, расширения, прокси, ИИ и настройки — в каком порядке стоят')}</small></span><div class="ord" data-order="actsOrder" role="list" aria-label="${uiText('Порядок кнопок')}"></div></div>
+          <div class="srow col" data-kw="порядок кнопок загрузки расширения прокси ии настройки переставить"><span class="sl"><b>${uiText('Кнопки')}</b><small>${uiText('Задайте порядок кнопок. Остальные доступны в меню «Ещё».')}</small></span><div class="ord" data-order="actsOrder" role="list" aria-label="${uiText('Порядок кнопок')}"></div></div>
           <div class="btns ord-btns"><button class="btn ghost" data-act="order-reset">${uiText('Как было')}</button></div>
         </div>
         <h4>${uiText('Движение')}</h4><div class="card">
@@ -360,6 +377,10 @@ function createPanels(ax) {
           </div>
         </div>
         <h4>${uiText('Страница Silqo')}</h4><div class="card">
+          ${row(uiText('Мировое время'), '', `<select id="secondZone" data-key="homeZone"><option value="">${uiText('Выкл.')}</option></select>`)}
+          ${row(uiText('Состояние вкладок'), uiText('Сколько открыто сайтов и сколько из них спят'), toggle('data-key','homeResources'))}
+          ${row(uiText('Читать позже'), uiText('Число непрочитанных статей и название последней'), toggle('data-key','homeReading'))}
+          ${row(uiText('Заметки'), uiText('Количество заметок и заголовок закреплённой записи'), toggle('data-key','homeNotes'))}
           ${row(uiText('Часы'), '', toggle('data-key', 'homeClock'))}
           ${row(uiText('Дата'), '', toggle('data-key', 'homeDate'))}
           ${row(uiText('Строка поиска'), uiText('Без неё текст сразу попадёт в адресную строку'), toggle('data-key', 'homeSearch'))}
@@ -436,6 +457,10 @@ function createPanels(ax) {
           ${row(uiText('Диспетчер задач'), uiText('Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Там же — усыпить тяжёлую вкладку. Сколько занимает вкладка, видно и при наведении на неё'), `<button class="btn" data-act="tasks">${uiText('Открыть · Shift+Esc')}</button>`, 'data-kw="диспетчер задач память оперативка процессор нагрузка мегабайты тормозит жрёт shift esc"')}
         </div>
         <div class="card">
+          ${row(uiText('Экономия памяти'), uiText('До двух фоновых вкладок и двух минут простоя. Более строгие лимиты и исключения сохраняются.'), toggle('data-bkey', 'memory_saver'), 'data-kw="экономия память ram memory saver"')}
+          ${row(uiText('Энергосбережение'), uiText('Одна фоновая вкладка, до минуты простоя, меньше анимаций и замеров. План питания системы не меняется.'), `<select data-bkey="energy_saver"><option value="off">${uiText('Выкл.')}</option><option value="battery">${uiText('От батареи')}</option><option value="always">${uiText('Всегда')}</option></select>`, 'data-kw="ноутбук энергосбережение питание battery energy power"')}
+          <div class="srow" id="powerBudget" hidden><span class="sl"><b>${uiText('Активные ограничения')}</b><small></small></span></div>
+        </div><div class="card">
           ${row(uiText('Фоновых вкладок в памяти'), '<span id="liveOut"></span>', range(`min="1" max="${LIVE_MAX + 1}" step="1" data-bkey="live_tabs"`), 'data-kw="живые вкладки лимит без ограничения сколько"')}
           ${row(uiText('Усыплять вкладки'), '<span id="sleepOut"></span>', range('min="0" max="120" step="5" data-bkey="sleep_minutes"'), 'data-kw="сон спящие таймер минуты"')}
         </div>
@@ -450,8 +475,13 @@ function createPanels(ax) {
           <div class="imp-head"><div class="hero-ic">${icon('download')}</div>
             <div class="hero-t"><b>${uiText('Перенести из другого браузера')}</b><small>${uiText('Выберите данные из основного профиля. Silqo сохранит ваши закладки и историю, пропуская дубликаты.')}</small></div></div>
           <div id="impList"></div></div>
-        ${ax.incognito ? '' : `<div class="card">${row(uiText('Синхронизация Silqo'), uiText('Объедините сохранённые данные через общую папку или собственный сервер.'), `<button class="btn" data-act="sync">${uiText('Открыть')}</button>`, 'data-kw="синхронизация устройства сервер папка sync devices server folder"')}</div>`}
-        ${ax.incognito ? '' : `<div class="card">${row(uiText('Резервная копия'), uiText('Перенесите закладки, коллекции, сессии и настройки Silqo в другой профиль или на другой компьютер.'), `<button class="btn" data-act="backup">${uiText('Открыть')}</button>`, 'data-kw="резервная копия сохранить импорт экспорт восстановить профиль backup restore export"')}</div>`}
+        ${ax.incognito ? '' : `<div class="card">${row(uiText('Синхронизация Silqo'), uiText('Объедините сохранённые данные через общую папку или собственный сервер.'), `<button class="btn" data-act="sync" aria-label="${uiText('Синхронизация Silqo')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="синхронизация устройства сервер папка sync devices server folder"')}</div>`}
+        ${ax.incognito ? '' : `<div class="card">
+          ${row(uiText('Защищённая копия'), uiText('Зашифруйте личные данные парольной фразой или восстановите выбранные категории.'), `<button class="btn" data-act="archive" aria-label="${uiText('Защищённая копия')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="защита архив шифрование восстановление backup archive encrypted"')}
+          ${row(uiText('Корзина'), uiText('Верните закладку, заметку, ссылку, коллекцию или сессию.'), `<button class="btn" data-act="trash" aria-label="${uiText('Корзина')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="удаленные корзина восстановление trash restore"')}
+          ${row(uiText('Диагностика'), uiText('Версия Silqo, память, обновления и сведения о сбоях.'), `<button class="btn" data-act="diagnostics" aria-label="${uiText('Диагностика')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="диагностика отчёт diagnostics crash"')}
+        </div>`}
+        ${ax.incognito ? '' : `<div class="card">${row(uiText('Резервная копия'), uiText('Перенесите закладки, коллекции, сессии и настройки Silqo в другой профиль или на другой компьютер.'), `<button class="btn" data-act="backup" aria-label="${uiText('Резервная копия')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="резервная копия сохранить импорт экспорт восстановить профиль backup restore export"')}</div>`}
         <div class="card">
           ${row(uiText('История'), `${uiText('Все страницы, которые вы открывали, с поиском и удалением. Из неё берутся подсказки адресной строки и плитки новой вкладки')}<span id="histExt"></span>`, `<button class="btn" data-act="history">${uiText('Открыть историю')}</button>`, 'data-kw="история посещений журнал удалить очистить ctrl+h"')}
           ${row(uiText('Загрузки'), uiText('Все скачанные файлы с поиском: открыть, показать в папке, скачать заново, убрать из списка или удалить в корзину'), `<button class="btn" data-act="downloads">${uiText('Открыть загрузки')}</button>`, 'data-kw="загрузки скачанные файлы скачивания download корзина удалить ctrl+j"')}
@@ -479,8 +509,8 @@ function createPanels(ax) {
         </div>
         <div class="card">
           <div class="srow" id="updRow"><span class="sl"><b>${uiText('Обновления')}</b><small id="updNote"></small></span><span class="sc"><button class="btn ghost" data-act="notes" id="notesSet">${uiText('Что нового')}</button><button class="btn" data-act="update" id="updSet">${uiText('Проверить')}</button></span></div>
-          ${row(uiText('Проверять автоматически'), uiText('Silqo проверяет новые выпуски в репозитории Vanilla-SilQ-HD/Axiom на GitHub'), toggle('data-bkey', 'check_updates'))}
-          ${row(uiText('Бета-версии'), uiText('Получать также предварительные выпуски Silqo (Preview). Выключите, чтобы проверять только стабильные версии.'), toggle('data-bkey', 'beta'), 'id="betaRow" hidden data-kw="бета тест beta ранние сборки"')}
+          ${row(uiText('Проверять автоматически'), uiText('Silqo проверяет новые выпуски в репозитории Vanilla-SilQ-HD/Silqo на GitHub'), toggle('data-bkey', 'check_updates'))}
+          ${row(uiText('Канал обновлений'), uiText('Stable получает только стабильные версии. Preview включает и предварительные выпуски. Смена канала не откатывает установленную версию.'), `<select id="updateChannel" aria-label="${uiText('Канал обновлений')}"><option value="stable">Stable</option><option value="preview">Preview</option></select>`, 'id="betaRow" data-kw="бета beta preview stable канал channel стабильные ранние сборки"')}
         </div>
         <div class="card">
           ${row(uiText('Конфиденциальность'), uiText('Silqo не отправляет статистику использования и отчёты о сбоях. Журнал хранится на этом компьютере.'), `<button class="btn" data-act="privacy">${uiText('Политика конфиденциальности')}</button>`, 'data-kw="конфиденциальность данные privacy телеметрия статистика сбои"')}
@@ -493,7 +523,8 @@ function createPanels(ax) {
         <div class="note">${icon('monitor')}<span id="sysNote"></span></div>
         <div class="about" data-kw="silqo силко версия о программе"><span class="about-logo">${logoSvg(44)}</span><span class="about-t"><b>Silqo</b><small id="verNote"></small></span></div>`,
       helper: helper.sectionHtml(),
-      keys: `<div class="card keys">${KEYS.map(([k, v]) => `<div class="krow"><span>${v}</span><span>${kbd(k)}</span></div>`).join('')}</div>`,
+      keys: `<div id="keyEditor"></div>
+        <div class="srow"><small>${uiText('Если сочетание занято, команды поменяются клавишами.')}</small><button class="btn" id="keyReset">${uiText('Вернуть сочетания')}</button></div><div class="card keys">${KEYS.map(([k, v]) => `<div class="krow"><span>${v}</span><span>${kbd(k)}</span></div>`).join('')}</div>`,
     };
 
     sheet.innerHTML = `<div class="sheet-card">
@@ -524,6 +555,10 @@ function createPanels(ax) {
     const s = SECTIONS.find((x) => x.id === id) || SECTIONS[0];
     $$('.snav-b', sheet).forEach((b) => b.classList.toggle('on', b.dataset.sec === s.id));
     $$('.ssec', sheet).forEach((x) => { x.hidden = x.dataset.sec !== s.id; x.classList.toggle('in', x.dataset.sec === s.id); });
+    const active = $('.snav-b.on', sheet);
+    if (active && active.parentElement.scrollWidth > active.parentElement.clientWidth) {
+      active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     $('#secTitle').textContent = s.title;
     $('#secDesc').textContent = s.desc;
     sheet.classList.remove('searching');
@@ -560,8 +595,17 @@ function createPanels(ax) {
     $('#nothing').hidden = any;
   }
 
+  let effectivePower = null;
+  function setPower(value) {
+    effectivePower = value;
+    const target = $('#powerBudget', sheet);
+    if (!target || !value) return;
+    target.hidden = !value.energy && !value.memory;
+    target.querySelector('small').textContent = [value.energy ? uiText('Энергосбережение') : uiText('Экономия памяти'),
+      value.keep + ' ' + uiPlural(value.keep, 'вкладка', 'вкладки', 'вкладок'), value.minutes + ' ' + uiText('мин')].join(' · ');
+  }
   function sync() {
-    if (built) { syncScope(sheet); provider.sync(); }
+    if (built) { personal.sync(ax); syncScope(sheet); provider.sync(); setPower(effectivePower); }
     if (onb.classList.contains('on')) syncScope(onb);
     const ds = document.getElementById('dsBtn');
     if (ds) {
@@ -618,7 +662,9 @@ function createPanels(ax) {
     const checking = u?.phase === 'checking';
     b.disabled = checking;
     b.classList.toggle('primary', !!u?.latest);
-    $('#betaRow').hidden = !u?.beta_available;
+    const channel = $('#updateChannel');
+    channel.value = (ax.B.beta ?? u?.beta ?? ax.betaBuild) ? 'preview' : 'stable';
+    channel.disabled = ['downloading','restarting'].includes(u?.phase);
     $('#updRow').classList.toggle('has', !!u?.latest);
     if (u?.latest) {
       b.textContent = uiText('Обновить Silqo');
@@ -628,6 +674,7 @@ function createPanels(ax) {
     b.textContent = checking ? uiText('Проверяю…') : uiText('Проверить');
     const current = u?.current || sys.version || '';
     $('#updNote').textContent = checking ? uiText('Спрашиваю у GitHub…')
+      : u?.checked === 'empty' ? uiText(u.beta ? 'В этом канале пока нет сборок для вашей системы.' : 'Стабильный выпуск пока не опубликован.') + ' · Silqo ' + current
       : u?.checked === 'ok' ? `${uiText('Новых версий Silqo нет')} · Silqo ${current}`
       : u?.checked === 'failed' ? `${uiText('Не удалось проверить:')} ${u.check_error}`
       : `${uiText('Установлена версия')} ${current}`;
@@ -1154,6 +1201,11 @@ function createPanels(ax) {
       requestExtensions({ cmd: 'extension_toggle', id: el.dataset.extensionToggle, on: el.checked });
       return;
     }
+    if (el.id === 'updateChannel') {
+      ax.B.beta = el.value === 'preview';
+      ax.saveSettings(true);
+      return;
+    }
     if (el.id === 'setFind') { filter(el.value); return; }
     if (['seCustomIn', 'uaCustomIn', 'refCustomIn', 'nsIn', 'homeUrl'].includes(el.id)) { el.classList.remove('bad'); return; }
     if (el.dataset.key && (el.type === 'color' || el.type === 'range')) applyLive(el);
@@ -1231,7 +1283,7 @@ function createPanels(ax) {
         break;
       case 'px-apply': applyProxy(); break;
       // Своя картинка фона остаётся у владельца: в тексте темы её нет. Как и щит WARP.
-      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, netBtnKept: undefined }, null, 2)); ax.toast(uiText('Тема скопирована')); break;
+      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, myThemes: undefined, shortcuts: undefined, netBtnKept: undefined }, null, 2)); ax.toast(uiText('Тема скопирована')); break;
       case 'import-toggle': { const box = $('.import-box', sheet); box.hidden = !box.hidden; break; }
       case 'import-apply': importTheme(); break;
       case 'reset':
@@ -1250,6 +1302,7 @@ function createPanels(ax) {
         break;
       case 'import': startImport(b.dataset.browser || onbPick); break;
       case 'sync': ax.openSync(); break;
+      case 'trash': case 'archive': case 'diagnostics': ax.openCenter(b.dataset.act); break;
       case 'backup': ax.openBackup(); break;
       case 'install': ax.send({ cmd: 'install' }); b.classList.add('busy'); break;
       case 'default': ax.send({ cmd: 'open_default_apps' }); break;
@@ -1738,7 +1791,7 @@ function createPanels(ax) {
           <h2>${uiText('Конфиденциальность')}</h2>
           <p class="lead">${uiText('Silqo не отправляет статистику использования и отчёты о сбоях. Выберите, какие сетевые функции включить.')}</p>
           <div class="card onb-cardw">
-            ${row(uiText('Проверять обновления'), uiText('Silqo проверяет новые выпуски в репозитории Vanilla-SilQ-HD/Axiom на GitHub'), toggle('data-bkey', 'check_updates'))}
+            ${row(uiText('Проверять обновления'), uiText('Silqo проверяет новые выпуски в репозитории Vanilla-SilQ-HD/Silqo на GitHub'), toggle('data-bkey', 'check_updates'))}
             ${row(uiText('Подсказки поиска'), uiText('Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы'), toggle('data-bkey', 'search_suggest'))}
             ${row(uiText('Списки фильтров рекламы'), uiText('Раз в 4 дня Silqo скачивает свежие EasyList и RuAdList — только сами списки, ничего о вас'), toggle('data-bkey', 'adblock_updates'))}
           </div>
@@ -1872,7 +1925,7 @@ function createPanels(ax) {
       pendingImport = '';
     }
   }
-  return { open, hide, leave, close, isOpen, currentSection: () => section, sync, helperPanel,
+  return { open, hide, leave, close, isOpen, setPower, currentSection: () => section, sync, helperPanel,
     agentConfig(m) { provider.configure(m); helper.refreshGreeting(); },
     agentReply: provider.reply, assistantEnabled: provider.enabled, onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onWallpaper, bugSoon };
 }

@@ -188,6 +188,18 @@ impl Profiles {
         entries
     }
 
+    /// Отдельный маркер сохраняет совместимость общих индексов с Preview 15.
+    pub fn is_container(&self, id: &str) -> bool {
+        id != DEFAULT
+            && valid_id(id)
+            && self.named_root(id).is_ok_and(|root| {
+                matches!(
+                    read_checked::<bool>(&root.join("container.json"), 8),
+                    Ok(Some(true))
+                )
+            })
+    }
+
     pub fn lookup(&self, id: &str) -> Result<PathBuf> {
         if id == DEFAULT {
             return Ok(self.base.root.clone());
@@ -245,15 +257,30 @@ impl Profiles {
     }
 
     pub fn create(&self, name: &str, language: Language, look: Option<&Look>) -> Result<String> {
-        self.change(name, Some(language), look)
+        self.change(name, Some(language), look, false)
+    }
+
+    pub fn create_container(
+        &self,
+        name: &str,
+        language: Language,
+        look: Option<&Look>,
+    ) -> Result<String> {
+        self.change(name, Some(language), look, true)
     }
 
     pub fn rename(&self, name: &str, look: Option<&Look>) -> Result<()> {
-        self.change(name, None, look).map(drop)
+        self.change(name, None, look, false).map(drop)
     }
 
     /// Замок общий для всех окон и процессов. Перечитываем список уже под ним.
-    fn change(&self, name: &str, create: Option<Language>, look: Option<&Look>) -> Result<String> {
+    fn change(
+        &self,
+        name: &str,
+        create: Option<Language>,
+        look: Option<&Look>,
+        container: bool,
+    ) -> Result<String> {
         let name = name.trim();
         if look.is_some_and(|style| !style.valid()) {
             return Err(Error::Appearance);
@@ -320,6 +347,12 @@ impl Profiles {
             builder.create(&root).map_err(|_| Error::Storage)?;
             let mut settings = Settings::default();
             settings.ui_language = ui_language;
+            if container {
+                write_bytes(&root.join("container.json"), b"true").map_err(|_| Error::Storage)?;
+                settings.adblock_strict = true;
+                settings.search_suggest = false;
+                settings.restore_tabs = false;
+            }
             settings.save(&Paths { root }).map_err(|_| Error::Storage)?;
         }
         if let Some(style) = look.filter(|_| style_change) {

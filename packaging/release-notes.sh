@@ -15,7 +15,7 @@ elif git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
 else
     REF=HEAD
 fi
-REPO=${GITHUB_REPOSITORY:-Vanilla-SilQ-HD/Axiom}
+REPO=${GITHUB_REPOSITORY:-Vanilla-SilQ-HD/Silqo}
 
 # Прошлая версия — предыдущий тег vX.Y.Z по номеру (сам тег может ещё не существовать).
 PREV=$( { git tag --list 'v*'; echo "$TAG"; } | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \

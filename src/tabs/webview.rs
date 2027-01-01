@@ -108,11 +108,13 @@ pub fn browser_args(force_dark: bool) -> String {
     // всё равно показывает их отдельно, — а без него строки теряют значок и подпись Silqo
     // и выглядят чужими («Обработчик», «Процесс графического процессора»). Проверено
     // в #145 вживую восемью вариантами флагов, профилей и AppUserModelID.
-    let mut disable = vec![
+    let disable = [
         "msPdfOOUI".to_owned(),
         "msSmartScreenProtection".to_owned(),
         "AudioServiceOutOfProcess".to_owned(),
     ];
+    #[cfg(debug_assertions)]
+    let mut disable = Vec::from(disable);
     let mut enable: Vec<String> = Vec::new();
     // Страницы одного сайта — в одном процессе движка: вкладки одного сайта и интерфейсы
     // всех окон (все — `silqo.localhost`) не держат по своему процессу. Каждое лишнее
@@ -429,7 +431,7 @@ fn finish_tab(
 ) {
     let id = spec.id;
     super::local_net::install(webview);
-    crate::adblock::install(webview, id);
+    crate::adblock::install(webview, id, spec.private);
     hotkeys::install_tab(webview, events.clone());
     #[cfg(windows)]
     super::popups::install_for_tab(webview, blank_requests);
@@ -800,7 +802,7 @@ pub fn track_pointer_in(window: &Window) {
 #[cfg(not(target_os = "linux"))]
 pub fn track_pointer_in(_window: &Window) {}
 
-/// Ставит webview на место: прямоугольник в логических пикселях окна.
+/// Ставит webview на место. Для всего окна Windows передаём физические пиксели.
 pub fn set_bounds(webview: &WebView, rect: Rect) {
     #[cfg(target_os = "linux")]
     {

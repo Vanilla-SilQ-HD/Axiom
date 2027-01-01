@@ -148,6 +148,8 @@ function createTabMenu(ax) {
         ? [{ a: 'readLater', ic: 'clock', t: uiText('Читать позже') }] : []),
       ...(ax.collect && profileLink(t.url)
         ? [{ a: 'collect', ic: 'folder', t: uiText('Добавить в коллекцию') }] : []),
+      ...(ax.container && profileLink(t.url)
+        ? [{ a: 'container', ic: 'shield', t: uiText('Открыть в контейнере') }] : []),
       ...(ax.profile && profileLink(t.url)
         ? [{ a: 'profile', ic: 'profile', t: uiText('Открыть в другом профиле') }] : []),
       ...elsewhere,
@@ -474,7 +476,7 @@ function createTabMenu(ax) {
     const id = tabId;
     const gid = groupId;
     const sid = spaceId;
-    const source = ['profile', 'collect', 'readLater'].includes(a) ? tab() : null;
+    const source = ['profile', 'container', 'collect', 'readLater'].includes(a) ? tab() : null;
     if (source) ax[a](source);
     close();
     if (source) return;

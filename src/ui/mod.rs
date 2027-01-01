@@ -122,9 +122,29 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/tab-library.css"),
     },
     Asset {
+        path: "/center.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/center.css"),
+    },
+    Asset {
+        path: "/personal.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/personal.css"),
+    },
+    Asset {
         path: "/sync.css",
         mime: "text/css; charset=utf-8",
         bytes: include_bytes!("../../ui/sync.css"),
+    },
+    Asset {
+        path: "/center.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/center.js"),
+    },
+    Asset {
+        path: "/personal.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/personal.js"),
     },
     Asset {
         path: "/sync.js",

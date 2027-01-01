@@ -47,8 +47,7 @@ jobs:
       SILQO_BETA_BUILD: ${{ needs.deps.outputs.preview }}
       # Подпись SignPath включается переменной репозитория SIGNPATH_ORGANIZATION_ID и
       # секретом SIGNPATH_API_TOKEN (packaging/signpath/README.md). Без них exe
-      # выходит без подписи, как раньше. Бета-версии (beta.yml) не подписываются:
-      # каждый запрос на подпись одобряют вручную.
+      # выходит без подписи. Запросы на подпись одобряют вручную.
       SIGNPATH: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -116,12 +115,65 @@ jobs:
           if ($info.ProductName -ne 'Silqo' -or $info.OriginalFilename -ne 'silqo.exe' -or $info.FilePrivatePart -ne [int]$env:SILQO_BETA_BUILD) {
             throw 'Проверьте имя и номер сборки Silqo в ресурсах Windows'
           }
+          [xml]$policy = Get-Content -Raw -LiteralPath packaging/signpath/artifact-configuration.xml
+          $pe = $policy.GetElementsByTagName('pe-file')[0]
+          if ($pe.GetAttribute('product-name') -cne $info.ProductName -or
+              $pe.GetAttribute('company-name') -cne $info.CompanyName -or
+              $pe.GetAttribute('copyright') -cne $info.LegalCopyright -or
+              $pe.GetAttribute('path') -cne 'Silqo-windows-x64.exe') {
+            throw 'Настройки SignPath расходятся с метаданными Silqo'
+          }
           Copy-Item dist/Silqo-windows-x64.exe zip/silqo.exe
           Compress-Archive -Path zip/silqo.exe, README.md, README.en.md, LICENSE, PRIVACY.md -DestinationPath dist/Silqo-windows-x64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
           path: dist/*
+
+  installer:
+    needs: [windows, deps]
+    runs-on: ubuntu-24.04
+    env:
+      SILQO_BETA_BUILD: ${{ needs.deps.outputs.preview }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows
+          path: dist
+      - name: Установщик Windows на русском и английском языках
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nsis p7zip-full
+          bash packaging/windows/build-setup.sh dist/Silqo-windows-x64.exe dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installer
+          path: dist/Silqo-setup-windows-x64.exe
+          if-no-files-found: error
+
+  install-check:
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows
+          path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installer
+          path: dist
+      - name: Тихая установка в чистой системе и проверка версии, ярлыка и регистрации
+        env:
+          SILQO_RUNNER: ${{ runner.environment }}
+        run: ./packaging/windows/check-setup.ps1
 
   debian:
     needs: deps
@@ -241,12 +293,20 @@ jobs:
           test -f /usr/share/icons/hicolor/256x256/apps/silqo-browser.png
           if ldd /usr/bin/silqo-browser | grep "not found"; then exit 1; fi
           pacman -Qi silqo-browser-bin
-          # namcap — для сведения, его замечания сборку не валят.
-          namcap "$AUR/PKGBUILD" "$AUR"/silqo-browser-bin-"$VER"-*.pkg.tar.zst || true
+          # Внешние команды и кодеки WebKit не видны в DT_NEEDED браузера.
+          command -v xdg-settings curl
+          pacman -Q xdg-utils curl gst-plugins-good gst-libav
+          test -f /usr/lib/gstreamer-1.0/libgstlibav.so
+          test -f /usr/lib/gstreamer-1.0/libgstvpx.so
+          namcap "$AUR/PKGBUILD" "$AUR"/silqo-browser-bin-"$VER"-*.pkg.tar.zst >namcap.log 2>&1 || { cat namcap.log; exit 1; }
+          cat namcap.log
+          if grep -Eq '(^| )E: ' namcap.log; then exit 1; fi
           echo "Проверена установка silqo-browser-bin $VER из собранного архива $SUM" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
-    needs: [windows, debian, arch, aur, deps]
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
+    needs: [windows, debian, arch, aur, deps, install-check]
     env:
       SILQO_BETA_BUILD: ${{ needs.deps.outputs.preview }}
     if: inputs.publish && github.ref == 'refs/heads/main'
@@ -270,8 +330,29 @@ jobs:
         with:
           name: arch
           path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installer
+          path: dist
       - name: Проверка пакетов и публикация в GitHub Releases
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
         run: bash packaging/preview-release.sh
+
+  verify:
+    needs: publish
+    uses: ./.github/workflows/beta.yml
+    with:
+      tag: ${{ needs.publish.outputs.tag }}
+
+  website:
+    needs: [publish, verify]
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/repos.yml
+    with:
+      expected: ${{ needs.publish.outputs.tag }}

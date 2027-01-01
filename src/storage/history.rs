@@ -171,6 +171,14 @@ impl History {
     }
 
     /// Сколько адресов в истории.
+    pub(super) fn for_archive(&self) -> Vec<Entry> {
+        self.entries
+            .iter()
+            .filter(|entry| super::tab_library::eligible(&entry.url) && entry.title.len() <= 8192)
+            .cloned()
+            .collect()
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }

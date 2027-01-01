@@ -25,13 +25,13 @@ use anyhow::{Context, Result, anyhow, bail};
 use argon2::{Algorithm, Argon2, Params, Version};
 use serde::{Deserialize, Serialize};
 use url::Url;
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use super::{now_secs, private_dir, write_json};
 
 pub mod browsers;
 mod system_key;
-pub(crate) use system_key::AssistantKey;
+pub(crate) use system_key::{AssistantKey, SyncKey};
 mod transfer;
 
 pub use transfer::{ImportReport, read_csv};
@@ -147,6 +147,44 @@ struct Kdf {
     memory_kib: u32,
     iterations: u32,
     lanes: u32,
+}
+
+/// Отдельный формат для переносимого архива. В архиве нет параметров,
+/// которыми входной файл мог бы увеличить стоимость вывода ключа.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ArchiveEnvelope {
+    version: u8,
+    salt: String,
+    sealed: Sealed,
+}
+
+impl ArchiveEnvelope {
+    const AAD: &'static [u8] = b"silqo-user-archive/v1";
+    fn params(salt: String) -> Kdf {
+        Kdf {
+            salt,
+            memory_kib: 64 * 1024,
+            iterations: 3,
+            lanes: 4,
+        }
+    }
+    pub(super) fn encrypt(secret: &Secret, data: &[u8]) -> Result<Self> {
+        let params = Self::params(hex(&random::<16>()));
+        let key = derive_key(secret.expose(), &params)?;
+        Ok(Self {
+            version: 1,
+            salt: params.salt,
+            sealed: seal(&key, Self::AAD, data)?,
+        })
+    }
+    pub(super) fn decrypt(self, secret: &Secret) -> Result<Zeroizing<Vec<u8>>> {
+        if self.version != 1 || self.salt.len() != 32 || self.sealed.nonce.len() != 24 {
+            bail!("Неподдерживаемый архив");
+        }
+        let key = derive_key(secret.expose(), &Self::params(self.salt))?;
+        Ok(Zeroizing::new(open(&key, Self::AAD, &self.sealed)?))
+    }
 }
 
 impl Kdf {

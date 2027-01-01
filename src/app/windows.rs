@@ -807,6 +807,7 @@ impl App {
             return;
         };
         self.recovery.forget_backup(win);
+        self.center.dismiss(win);
         if remember && !self.wins[index].private {
             self.remember_window(win);
         }

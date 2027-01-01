@@ -216,6 +216,18 @@ pub enum UserEvent {
     /// Упал только процесс страницы интерфейса. Вкладки этого окна по-прежнему живы.
     #[cfg(windows)]
     UiRendererLost(crate::tabs::WinId),
+    Archive(
+        u64,
+        Box<Result<crate::storage::archive::Finished, crate::storage::tab_library::Error>>,
+    ),
+    SyncRecall(
+        u64,
+        Box<Result<crate::storage::sync::Connection, crate::storage::sync::Error>>,
+    ),
+    SyncSave(
+        u64,
+        Box<Result<crate::storage::sync::Remember, crate::storage::sync::Error>>,
+    ),
     Sync(
         u64,
         Box<Result<crate::storage::sync::Received, crate::storage::sync::Error>>,

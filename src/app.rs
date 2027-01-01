@@ -5,6 +5,7 @@ mod agent;
 mod ai_tabs;
 mod app_links;
 mod bookmarks_bar;
+mod center;
 mod downloads_page;
 #[cfg(windows)]
 pub(crate) mod extensions;
@@ -216,6 +217,8 @@ pub struct App {
     session_dirty: bool,
     recovery: recovery::Recovery,
     sync: sync::Sync,
+    center: center::Center,
+    power: system::power::Source,
     importing: bool,
     /// Принудительно тёмные сайты: аргумент запуска WebView2, меняется только перезапуском.
     force_dark: bool,
@@ -265,6 +268,7 @@ impl App {
         relaunched: bool,
     ) -> Result<Self> {
         let mut settings = Settings::load(&paths);
+        ui::hotkeys::configure(&settings);
         downloads::set_folder(&settings.download_dir);
         crate::reports::set_auto(settings.crash_reports);
         // Старые значения сохраняются для совместимости профиля. В Silqo
@@ -431,7 +435,9 @@ impl App {
             events,
             assistant: crate::agent::Client::load(&paths.root),
             recovery: recovery::Recovery::load(&paths),
-            sync: sync::Sync::default(),
+            sync: sync::Sync::load(&paths),
+            center: center::Center::default(),
+            power: system::power::Source::default(),
             paths,
             profiles,
             settings,
@@ -688,6 +694,9 @@ impl App {
                     self.ai_look = Some(look);
                 }
             }
+            UserEvent::Archive(id, result) => self.archive_ready(id, *result),
+            UserEvent::SyncRecall(id, result) => self.sync_recalled(id, *result),
+            UserEvent::SyncSave(id, result) => self.sync_saved(id, *result),
             UserEvent::Sync(id, result) => self.synced(id, *result),
             UserEvent::Tick => self.on_tick(),
         }
@@ -720,8 +729,13 @@ impl App {
                 self.send(&ToUi::System {
                     status: system::status(),
                 });
+                self.power.refresh(self.settings.energy_saver);
+                self.send(&ToUi::Power {
+                    budget: self.power.budget(&self.settings),
+                });
                 self.profile_ready();
                 self.recovery.forget_backup(self.cur);
+                self.center.dismiss(self.cur);
                 self.win_mut().library_open = false;
                 self.win_mut().notebook_open = false;
                 self.library_ready();
@@ -853,13 +867,19 @@ impl App {
             UiCmd::Overlay { open } => self.set_overlay(open),
             UiCmd::OpenSettings => self.open_settings(),
             UiCmd::Library { action } => self.library_action(action),
+            UiCmd::Center { action } => self.center_action(action),
             UiCmd::Sync { action } => self.sync_action(action),
             UiCmd::Notebook { request, action } => self.notebook_action(request, action),
             UiCmd::ProfileList => self.profile_list(),
-            UiCmd::ProfileCreate { name, look, tab } => {
-                self.profile_create(&name, look.as_ref(), tab.as_ref())
+            UiCmd::ProfileCreate {
+                name,
+                look,
+                tab,
+                container,
+            } => self.profile_create(&name, look.as_ref(), tab.as_ref(), container),
+            UiCmd::ProfileOpen { id, tab, container } => {
+                self.profile_open(&id, tab.as_ref(), container)
             }
-            UiCmd::ProfileOpen { id, tab } => self.profile_open(&id, tab.as_ref()),
             UiCmd::ProfileRename { name, look } => self.profile_rename(&name, look.as_ref()),
             UiCmd::ProfileTarget { target, id } => self.profile_target(target, &id),
             UiCmd::ProfileSite { site, id } => self.profile_site(&site, id.as_deref()),
@@ -1278,6 +1298,7 @@ impl App {
             UiCmd::AdblockAllow { site } => self.adblock_list(&site, true),
             UiCmd::AdblockForget { site } => self.adblock_list(&site, false),
             UiCmd::AdblockUpdate => self.adblock_update(),
+            UiCmd::PermissionRevoke { kind } => self.revoke_permission(kind),
             UiCmd::PermissionDefault { kind, block } => self.set_permission_default(kind, block),
             UiCmd::ForgetAppLink { site, scheme } => self.forget_app_link(&site, &scheme),
             UiCmd::Zoom { step } => self.zoom_from_bubble(step),
@@ -2432,6 +2453,10 @@ impl App {
             return;
         }
         let (url, title) = (tab.url.clone(), tab.title.clone());
+        if self.bookmarks.contains(&url) {
+            self.bookmark_remove(&url);
+            return;
+        }
         let added = self.bookmarks.toggle(&url, &title);
         if let Err(err) = self.bookmarks.save(&self.paths) {
             eprintln!("закладки не сохранены: {err:#}");
@@ -2586,6 +2611,9 @@ impl App {
     }
 
     fn save_settings(&mut self, mut incoming: ipc::SettingsIn) {
+        if self.updater.installing() {
+            incoming.beta = None;
+        }
         let old_choice = self.settings.proxy_choice();
         let rejected = match incoming
             .proxy_custom
@@ -2611,6 +2639,9 @@ impl App {
         let old_icon = window_icon::selected(&self.settings);
         let was_enabled = self.settings.helper_ai;
         self.settings.apply(incoming);
+        ui::hotkeys::configure(&self.settings);
+        self.power.refresh(self.settings.energy_saver);
+        self.push_power();
         if self.settings.helper_ai != was_enabled {
             self.assistant.invalidate();
             self.push_agent_config();
@@ -3188,8 +3219,18 @@ impl App {
 
     // ---------- память: усыпление ----------
 
+    pub(super) fn push_power(&self) {
+        let budget = self.power.budget(&self.settings);
+        for win in &self.wins {
+            self.send_to(win.id, &ToUi::Power { budget });
+        }
+    }
+
     fn on_tick(&mut self) {
         self.tick_sync();
+        if self.power.refresh(self.settings.energy_saver) {
+            self.push_power();
+        }
         self.updater.tick(self.settings.check_updates, &self.events);
         if self.adblock.tick() {
             self.push_adblock();
@@ -3238,7 +3279,7 @@ impl App {
     /// `sleep_minutes`, а когда системе не хватает памяти — через минуту.
     /// `None` — усыпление выключено.
     fn idle_limit(&self) -> Option<Duration> {
-        let minutes = self.settings.sleep_minutes;
+        let minutes = self.power.budget(&self.settings).minutes;
         if minutes == 0 {
             return None;
         }
@@ -3269,7 +3310,7 @@ impl App {
     /// Держит загруженными не больше `live_tabs` фоновых вкладок:
     /// лишние, которые открывали давнее всего, засыпают сразу.
     fn limit_live_tabs(&mut self) {
-        let keep = self.settings.live_tabs as usize;
+        let keep = self.power.budget(&self.settings).keep as usize;
         if keep == 0 {
             return;
         }
@@ -3551,6 +3592,19 @@ impl App {
         }
         self.checkpoint(true);
         self.save_session();
+        // Только локальные журналы Silqo. Открытые сеансы, cookies и файлы не затрагиваем.
+        if self.settings.exit_history {
+            self.history.remove_between(0, u64::MAX);
+        }
+        if self.settings.exit_downloads {
+            self.downloads.clear();
+        }
+        if self.settings.exit_permissions {
+            self.clear_site_decisions();
+        }
+        if self.settings.exit_blocked {
+            self.adblock.clear_stats();
+        }
         let _ = self.history.save_all(&self.paths);
         let _ = self.downloads.save_if_dirty(&self.paths);
         self.zoom.save_if_dirty(&self.paths);
@@ -3926,6 +3980,23 @@ fn retry_startup<T>(root: &std::path::Path, mut make: impl FnMut() -> Result<T>)
     }
 }
 
+// На Windows размеры клиента уже в физических пикселях. Во время смены DPI
+// дочерний HWND WebView2 может видеть ещё старый масштаб. Если перевести
+// размер через масштаб родителя, Wry пересчитает его с другим коэффициентом.
+#[cfg(windows)]
+fn full_bounds(window: &Window) -> Rect {
+    full_client_bounds(window.inner_size())
+}
+
+#[cfg(windows)]
+fn full_client_bounds(size: PhysicalSize<u32>) -> Rect {
+    Rect {
+        position: PhysicalPosition::new(0, 0).into(),
+        size: size.into(),
+    }
+}
+
+#[cfg(not(windows))]
 fn full_bounds(window: &Window) -> Rect {
     let size = window.inner_size().to_logical::<f64>(window.scale_factor());
     Rect {
@@ -4015,5 +4086,25 @@ mod startup_tests {
         });
         assert!(result.is_err());
         assert_eq!(calls, 1);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod fullscreen_tests {
+    use super::*;
+
+    #[test]
+    fn webview_covers_physical_client_even_while_dpi_changes() {
+        for (width, height) in [(1365, 767), (3840, 2160), (5120, 1440)] {
+            let client = PhysicalSize::new(width, height);
+            let bounds = full_client_bounds(client);
+            for webview_scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+                assert_eq!(
+                    bounds.position.to_physical::<i32>(webview_scale),
+                    PhysicalPosition::new(0, 0)
+                );
+                assert_eq!(bounds.size.to_physical::<i32>(webview_scale), client.cast());
+            }
+        }
     }
 }

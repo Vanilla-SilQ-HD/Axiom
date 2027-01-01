@@ -30,7 +30,7 @@ mod windows;
 
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap, HashSet},
     fmt,
     path::{Path, PathBuf},
     thread,
@@ -43,6 +43,7 @@ use tao::event_loop::EventLoopProxy;
 use crate::{events::UserEvent, storage::Paths, tabs::TabId};
 
 /// Папка блокировщика в профиле: скачанные списки, счётчик, правила WebKit.
+const TRACKING: &str = include_str!("tracking.txt");
 const FOLDER: &str = "adblock";
 const STATE: &str = "state.json";
 /// Не вышло скачать списки — следующая попытка не раньше чем через час.
@@ -60,6 +61,7 @@ pub const PAGE_SCRIPT: &str = "";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prefs {
     pub enabled: bool,
+    pub strict: bool,
     /// Скачивать свежие списки.
     pub updates: bool,
     /// Сайты, на которых ничего не блокировать (вид `sleep::site`).
@@ -129,6 +131,8 @@ pub struct View<'a> {
     pub error: Option<&'a str>,
     /// Заблокировано за всё время.
     pub total: u64,
+    pub days: [u64; 7],
+    pub strict: bool,
     /// Движок готов: блокировка уже работает.
     pub ready: bool,
 }
@@ -139,6 +143,7 @@ pub struct View<'a> {
 struct Saved {
     checked: u64,
     total: u64,
+    days: BTreeMap<u64, u64>,
 }
 
 // ---------- горячее состояние: его читают обработчики запросов ----------
@@ -152,6 +157,8 @@ struct Hot {
     sites: Vec<String>,
     /// Заблокировано на нынешней странице вкладки.
     counts: HashMap<TabId, u32>,
+    private: HashSet<TabId>,
+    days: BTreeMap<u64, u64>,
     total: u64,
     events: Option<EventLoopProxy<UserEvent>>,
     /// Событие `Counted` уже в очереди: второе не нужно.
@@ -188,12 +195,40 @@ pub fn blocked(tab: TabId) -> u32 {
     HOT.with(|h| h.borrow().counts.get(&tab).copied().unwrap_or(0))
 }
 
+impl Hot {
+    fn record(&mut self, tab: TabId, today: u64) {
+        let n = self.counts.entry(tab).or_insert(0);
+        *n = n.saturating_add(1);
+        if self.private.contains(&tab) {
+            return;
+        }
+        self.total = self.total.saturating_add(1);
+        let value = self.days.entry(today).or_insert(0);
+        *value = value.saturating_add(1);
+        if self.days.len() > 7 {
+            self.days.retain(|d, _| *d <= today && today - *d < 7);
+        }
+    }
+}
+
+pub fn week() -> [u64; 7] {
+    let today = now() / 86400;
+    HOT.with(|h| {
+        let h = h.borrow();
+        std::array::from_fn(|i| {
+            h.days
+                .get(&today.saturating_sub(6 - i as u64))
+                .copied()
+                .unwrap_or(0)
+        })
+    })
+}
+
 /// Ещё один запрос вкладки заблокирован.
 fn count(tab: TabId) {
     HOT.with(|h| {
         let mut h = h.borrow_mut();
-        *h.counts.entry(tab).or_insert(0) += 1;
-        h.total += 1;
+        h.record(tab, now() / 86400);
         notify(&mut h);
     });
 }
@@ -220,13 +255,20 @@ fn notify(h: &mut Hot) {
 
 /// Вкладка закрыта: её счёт больше не нужен.
 pub fn forget(tab: TabId) {
-    HOT.with(|h| h.borrow_mut().counts.remove(&tab));
+    HOT.with(|h| {
+        let mut h = h.borrow_mut();
+        h.counts.remove(&tab);
+        h.private.remove(&tab);
+    });
     #[cfg(windows)]
     windows::forget(tab);
 }
 
 /// Подключает блокировку к webview вкладки. Звать сразу после сборки, до загрузки.
-pub fn install(webview: &wry::WebView, tab: TabId) {
+pub fn install(webview: &wry::WebView, tab: TabId, private: bool) {
+    if private {
+        HOT.with(|h| h.borrow_mut().private.insert(tab));
+    }
     #[cfg(windows)]
     windows::install(webview, tab);
     #[cfg(target_os = "linux")]
@@ -241,6 +283,7 @@ pub struct Manager {
     dir: PathBuf,
     events: EventLoopProxy<UserEvent>,
     updates: bool,
+    strict: bool,
     saved: Saved,
     /// `total` поменялся, а файл ещё не записан.
     dirty: bool,
@@ -264,6 +307,13 @@ impl Manager {
             h.enabled = prefs.enabled;
             h.sites = prefs.sites.clone();
             h.total = saved.total;
+            let today = now() / 86400;
+            h.days = saved
+                .days
+                .iter()
+                .filter(|(d, _)| **d <= today && today - **d < 7)
+                .map(|(d, n)| (*d, *n))
+                .collect();
             h.events = Some(events.clone());
         });
         #[cfg(target_os = "linux")]
@@ -272,6 +322,7 @@ impl Manager {
             dir,
             events,
             updates: prefs.updates,
+            strict: prefs.strict,
             saved,
             dirty: false,
             lists: Vec::new(),
@@ -298,7 +349,7 @@ impl Manager {
         // Linux: правила для тех же списков уже скомпилированы — WebKit их только
         // прочитает, а списки и движок не нужны вовсе.
         #[cfg(target_os = "linux")]
-        if let Some(lists) = linux::compiled(&self.dir) {
+        if let Some(lists) = linux::compiled(&self.dir, self.strict) {
             self.lists = lists;
             self.building = true;
             linux::load(self.events.clone());
@@ -314,10 +365,11 @@ impl Manager {
         }
         self.building = true;
         let (dir, events) = (self.dir.clone(), self.events.clone());
+        let strict = self.strict;
         let spawned = thread::Builder::new()
             .name("adblock".into())
             .spawn(move || {
-                let built = build(&dir);
+                let built = build(&dir, strict);
                 let _ = events.send_event(UserEvent::Adblock(Event::Built(Box::new(built))));
             });
         if let Err(err) = spawned {
@@ -330,6 +382,8 @@ impl Manager {
     /// открытым страницам нужна перезагрузка (или хотя бы новые правила).
     pub fn set_prefs(&mut self, prefs: &Prefs) -> bool {
         self.updates = prefs.updates;
+        let switched = self.strict != prefs.strict;
+        self.strict = prefs.strict;
         let changed = HOT.with(|h| {
             let mut h = h.borrow_mut();
             let changed = h.enabled != prefs.enabled || h.sites != prefs.sites;
@@ -341,7 +395,9 @@ impl Manager {
             #[cfg(target_os = "linux")]
             linux::refresh();
         }
-        if prefs.enabled && self.idle() {
+        if switched && (prefs.enabled || self.building || !self.idle()) {
+            self.build();
+        } else if prefs.enabled && self.idle() {
             self.load();
         }
         // Выключили — движок больше не нужен: память отдаём.
@@ -350,7 +406,7 @@ impl Manager {
             windows::drop_engine();
             HOT.with(|h| h.borrow_mut().ready = false);
         }
-        changed
+        changed || switched
     }
 
     /// Счётчик в интерфейсе обновлён: следующий заблокированный запрос пришлёт событие.
@@ -473,6 +529,16 @@ impl Manager {
         self.checking
     }
 
+    pub fn clear_stats(&mut self) {
+        HOT.with(|h| {
+            let mut h = h.borrow_mut();
+            h.days.clear();
+            h.total = 0;
+            h.counts.clear();
+        });
+        self.dirty = true;
+    }
+
     pub fn save_if_dirty(&mut self) {
         let total = HOT.with(|h| h.borrow().total);
         if total != self.saved.total {
@@ -482,6 +548,7 @@ impl Manager {
         if !std::mem::take(&mut self.dirty) {
             return;
         }
+        self.saved.days = HOT.with(|h| h.borrow().days.clone());
         let result = crate::storage::private_dir(&self.dir)
             .map_err(anyhow::Error::from)
             .and_then(|()| crate::storage::write_json(&self.dir.join(STATE), &self.saved));
@@ -504,6 +571,8 @@ impl Manager {
             checking: self.checking,
             error: self.error.as_deref(),
             total,
+            days: week(),
+            strict: prefs.strict,
             ready,
         }
     }
@@ -516,7 +585,7 @@ fn now() -> u64 {
 }
 
 /// Читает списки и собирает из них движок (в фоновом потоке).
-fn build(dir: &Path) -> Built {
+fn build(dir: &Path, strict: bool) -> Built {
     let started = Instant::now();
     domain::install();
     let loaded = lists::load(dir);
@@ -530,11 +599,14 @@ fn build(dir: &Path) -> Built {
             downloaded: l.downloaded,
         })
         .collect::<Vec<ListInfo>>();
-    let texts: Vec<String> = loaded.into_iter().map(|l| l.text).collect();
+    let mut texts: Vec<String> = loaded.into_iter().map(|l| l.text).collect();
+    if strict {
+        texts.push(TRACKING.to_owned());
+    }
     #[cfg(windows)]
     let engine = std::sync::Arc::new(engine(texts));
     #[cfg(target_os = "linux")]
-    let rules = linux::Rules::build(dir, texts, &lists);
+    let rules = linux::Rules::build(dir, texts, &lists, strict);
     #[cfg(not(any(windows, target_os = "linux")))]
     drop(texts);
     Built {
@@ -911,6 +983,57 @@ mod tests {
         let each = samples[2];
         eprintln!("Блокировщик: {samples:?}, медиана {each:?}");
         assert!(each < Duration::from_micros(100), "{each:?} на запрос");
+    }
+
+    #[test]
+    fn tracking_rules_only_match_third_party_requests() {
+        let engine = engine(vec![TRACKING.into()]);
+        let script = "https://www.google-analytics.com/analytics.js";
+        assert!(should_block(
+            &engine,
+            script,
+            "https://example.test/",
+            Kind::Script
+        ));
+        assert!(!should_block(
+            &engine,
+            script,
+            "https://www.google-analytics.com/",
+            Kind::Script
+        ));
+        assert!(!should_block(
+            &engine,
+            "https://assets.example.test/app.js",
+            "https://example.test/",
+            Kind::Script
+        ));
+    }
+
+    #[test]
+    fn weekly_stats_omit_private_tabs_and_rotate() {
+        let mut h = Hot::default();
+        h.private.insert(2);
+        for day in 1..=11 {
+            h.record(1, day);
+            h.record(2, day);
+        }
+        assert_eq!(h.total, 11);
+        assert_eq!(h.counts[&2], 11);
+        assert_eq!(h.days.len(), 7);
+        assert_eq!(h.days.keys().next(), Some(&5));
+        assert_eq!(h.days.values().sum::<u64>(), 7);
+        let s = Saved {
+            days: h.days.clone(),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&s).unwrap();
+        assert_eq!(serde_json::from_str::<Saved>(&json).unwrap().days, h.days);
+        assert!(
+            serde_json::from_str::<Saved>(r#"{"total":7}"#)
+                .unwrap()
+                .days
+                .is_empty()
+        );
     }
 
     #[test]

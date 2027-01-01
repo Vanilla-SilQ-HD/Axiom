@@ -5,6 +5,39 @@ use crate::{
 };
 
 #[test]
+fn containers_use_fresh_storage_and_keep_their_role_on_rename() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let base = Paths::open(home.path().join("portable"))?;
+    let (main, original) = Profiles::select(base.clone(), DEFAULT)?;
+    let normal = main.create("Normal", Language::En, None)?;
+    let id = main.create_container("Work", Language::En, None)?;
+    let (work, target) = Profiles::select(base.clone(), &id)?;
+    assert!(main.is_container(&id));
+    assert!(!main.is_container(&normal));
+    assert!(!main.is_container(DEFAULT));
+    assert!(!main.is_container("../"));
+    assert_ne!(original.webview_data(), target.webview_data());
+    assert_ne!(original.ai_webview_data(), target.ai_webview_data());
+    let settings = Settings::load(&target);
+    assert!(settings.adblock_strict);
+    assert!(!settings.search_suggest);
+    assert!(!settings.restore_tabs);
+    assert_eq!(settings.ui_language, Language::En);
+    work.rename("Accounts", None)?;
+    assert!(main.is_container(&id));
+    assert!(
+        main.list()?
+            .iter()
+            .any(|e| e.id == id && e.name == "Accounts")
+    );
+    assert_eq!(
+        main.create("Accounts", Language::En, None),
+        Err(Error::Duplicate)
+    );
+    Ok(())
+}
+
+#[test]
 fn existing_data_stays_put_and_new_profile_inherits_only_language() -> anyhow::Result<()> {
     let home = tempfile::tempdir()?;
     let base = Paths::open(home.path().join("portable"))?;

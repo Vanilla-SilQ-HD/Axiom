@@ -47,10 +47,10 @@ function createZoom(ax) {
   // ---------- окошко ----------
   panel.innerHTML = `<b class="zmp-v" aria-live="polite"></b>
     <span class="zmp-pm">
-      <button class="ib sm" data-z="out" title="Уменьшить (Ctrl+−)">${icon('minus')}</button>
-      <button class="ib sm" data-z="in" title="Увеличить (Ctrl+=)">${icon('plus')}</button>
+      <button class="ib sm" data-z="out" title="${uiText('Уменьшить (Ctrl+−)')}">${icon('minus')}</button>
+      <button class="ib sm" data-z="in" title="${uiText('Увеличить (Ctrl+=)')}">${icon('plus')}</button>
     </span>
-    <button class="btn ghost" data-z="reset" title="Вернуть 100 % (Ctrl+0)">Сбросить</button>`;
+    <button class="btn ghost" data-z="reset" title="${uiText('Вернуть 100 % (Ctrl+0)')}">${uiText('Сбросить')}</button>`;
   const value = $('.zmp-v', panel);
 
   function renderPanel() {

@@ -8,14 +8,22 @@ use crate::{
 };
 
 impl App {
-    fn show_profile(win: &Win, entry: &Entry, look: Option<&Look>) {
+    fn show_profile(&self, win: &Win, entry: &Entry, look: Option<&Look>) {
         let title = if entry.name.is_empty() {
             crate::ui::DISPLAY_NAME.to_owned()
         } else {
             format!("{} — {}", crate::ui::DISPLAY_NAME, entry.name)
         };
         win.window.set_title(&title);
-        windows::send_ui(&win.ui, &ToUi::Profile { entry, look });
+        let container = self.profiles.is_container(&entry.id);
+        windows::send_ui(
+            &win.ui,
+            &ToUi::Profile {
+                entry,
+                look,
+                container,
+            },
+        );
     }
 
     pub(super) fn profile_ready(&self) {
@@ -26,7 +34,7 @@ impl App {
             && let Some(entry) = entries.iter().find(|e| e.id == self.profiles.current)
         {
             let prefs = self.profiles.preferences().unwrap_or_default();
-            Self::show_profile(self.win(), entry, prefs.looks.get(&entry.id));
+            self.show_profile(self.win(), entry, prefs.looks.get(&entry.id));
         }
     }
 
@@ -36,7 +44,13 @@ impl App {
         }
         let result = self.profiles.list().and_then(|entries| {
             let preferences = self.profiles.preferences()?;
+            let containers = entries
+                .iter()
+                .filter(|e| self.profiles.is_container(&e.id))
+                .map(|e| e.id.clone())
+                .collect();
             self.send(&ToUi::Profiles {
+                containers,
                 entries,
                 preferences,
             });
@@ -64,21 +78,34 @@ impl App {
         Ok(vec![tab.url.clone()])
     }
 
-    pub(super) fn profile_create(&self, name: &str, look: Option<&Look>, tab: Option<&TabRef>) {
+    pub(super) fn profile_create(
+        &self,
+        name: &str,
+        look: Option<&Look>,
+        tab: Option<&TabRef>,
+        container: bool,
+    ) {
         if !self.win().private {
             let result = self.profile_urls(tab).and_then(|urls| {
-                let id = self
-                    .profiles
-                    .create(name, self.settings.ui_language, look)?;
+                let id = if container {
+                    self.profiles
+                        .create_container(name, self.settings.ui_language, look)?
+                } else {
+                    self.profiles
+                        .create(name, self.settings.ui_language, look)?
+                };
                 launch(&id, &urls)
             });
             self.profile_result(result);
         }
     }
 
-    pub(super) fn profile_open(&self, id: &str, tab: Option<&TabRef>) {
+    pub(super) fn profile_open(&self, id: &str, tab: Option<&TabRef>, container: bool) {
         if !self.win().private {
             let result = self.profiles.lookup(id).and_then(|_| {
+                if container && !self.profiles.is_container(id) {
+                    return Err(Error::Missing);
+                }
                 if id == self.profiles.current {
                     return Err(Error::Tab);
                 }
@@ -100,7 +127,7 @@ impl App {
             };
             let prefs = self.profiles.preferences().unwrap_or_default();
             for win in self.wins.iter().filter(|w| !w.private) {
-                Self::show_profile(win, &entry, prefs.looks.get(&entry.id));
+                self.show_profile(win, &entry, prefs.looks.get(&entry.id));
             }
         }
         self.profile_result(result);

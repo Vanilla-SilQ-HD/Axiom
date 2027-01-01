@@ -46,3 +46,11 @@
   #syncDialog footer{gap:4px;padding-block:9px}
   #syncDialog footer .btn{flex:1;padding-inline:5px}
 }
+
+#syncSaved:not([hidden]),#syncParts,#syncDevices {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;padding:0}
+#syncPickParts{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#syncPickParts summary{cursor:pointer;font-weight:600}
+#syncPickParts p,#syncDialog .syncHint{margin-top:8px}
+#syncParts label{display:flex;gap:6px;align-items:center;padding:5px 8px;cursor:pointer;background:var(--bg);border-radius:var(--r)}
+#syncDevices li{list-style:none;padding:5px 8px;background:var(--s1);border-radius:var(--r);font-size:calc(var(--fs) - 1px);user-select:text}
+#syncSaved .btn{height:auto;min-height:32px;white-space:normal}

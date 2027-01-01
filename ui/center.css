@@ -1,0 +1,42 @@
+#dataCenter{width:min(580px,calc(100% - 24px));max-width:none;max-height:min(780px,calc(100% - 24px));padding:0;overflow:hidden;border:1px solid var(--line);border-radius:calc(var(--r)*1.6);box-shadow:var(--shadow);background:var(--s1);color:var(--t1);--dp:22px}
+#dataCenter[open]{display:flex;flex-direction:column;animation:fade var(--d1) var(--e) both}
+#dataCenter::backdrop{background:rgb(0 0 0/.45)}
+#dataCenter :focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+#dataCenter :is(header,nav,footer,.dc-switch,.dc-item,.dc-pair){display:flex;align-items:center;gap:8px;justify-content:space-between}
+#dataCenter header{padding:16px var(--dp) 12px}
+#dataCenter h2{margin:0;font-size:1.32em}
+#dataCenter .ib{flex:none}
+#dataCenter .ib .i{width:16px;height:16px}
+#dataCenter .ib:hover{background:var(--s3)}
+#dataCenter :is(button,input[type=checkbox]):enabled{cursor:pointer}
+#dataCenter nav,#dataCenter .dc-switch{margin:0 var(--dp);background:var(--bg);border-radius:var(--r);padding:4px;gap:2px;flex-shrink:0}
+#dataCenter .dc-switch{margin:0 0 12px}
+#dataCenter .dc-tab{flex:1;align-self:stretch;min-height:32px;padding:5px 8px;overflow-wrap:anywhere;border-radius:calc(var(--r)*.74);color:var(--t2)}
+#dataCenter .dc-tab[aria-pressed=true]{background:var(--s3);color:var(--t1);font-weight:600}
+#dataCenter .dc-body{padding:16px var(--dp) 10px;overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin}
+#dataCenter p,#dataCenter small{color:var(--t2);line-height:1.5;margin:0 0 8px}
+#dataCenter .dc-pair{padding:10px 0;border-bottom:1px solid var(--line)}
+#dataCenter .dc-pair b{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#dataCenter .dc-pair+p{margin-top:13px}
+#dataCenter input:not([type=checkbox]){background:var(--bg);border:1px solid var(--line);color:var(--t1);border-radius:calc(var(--r)*.8);padding:0 10px;height:35px;width:100%}
+#dataCenter .dc-field{display:grid;gap:5px;margin:12px 0 0}
+#dataCenter .dc-choices{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:12px}
+#dataCenter .dc-choices label{display:flex;align-items:center;gap:7px;min-height:38px;cursor:pointer;background:var(--bg);padding:7px 10px;border-radius:calc(var(--r)*.7)}
+#dataCenter .dc-choices label:has(input:disabled){opacity:.6;cursor:default}
+#dataCenter .dc-choices input{accent-color:var(--acc);margin:0;width:15px;height:15px;flex:none}
+#dataCenter .dc-choices b{margin-left:auto}
+#dataCenter .dc-items{margin:11px 0}
+#dataCenter .dc-item{padding:10px 0;border-bottom:1px solid var(--line)}
+#dataCenter .dc-item div{min-width:0;flex:1}
+#dataCenter .dc-item :is(b,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+#dataCenter .dc-danger{color:#df5959}
+#dataCenter .dc-status{padding:10px 14px;background:var(--s2);border-radius:var(--r);margin:0 var(--dp);color:var(--t1)}
+#dataCenter .dc-status.warn{border-left:3px solid #e8a43a}
+#dataCenter footer{flex-wrap:wrap;justify-content:flex-end;padding:10px var(--dp) 16px}
+#dataCenter .btn{min-height:33px;white-space:normal;height:auto}
+@media(max-width:480px){
+  #dataCenter{--dp:12px}
+  #dataCenter .dc-choices{grid-template-columns:1fr}
+  #dataCenter .dc-tab{padding:5px 3px}
+  #dataCenter .dc-item{flex-wrap:wrap}
+}

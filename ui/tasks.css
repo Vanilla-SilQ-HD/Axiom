@@ -76,7 +76,7 @@
 .tk-sort button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .tk-card{display:flex;flex-direction:column;gap:1px;padding:4px;border-radius:calc(var(--r) + 2px);background:var(--tc);box-shadow:var(--tc-sh);animation:rise var(--d3) var(--e) 80ms both}
 .tk-card.empty::before{content:attr(data-empty);padding:14px 12px;color:var(--t3)}
-.tk-row{display:grid;grid-template-columns:28px minmax(0,1fr) 150px 64px 64px;align-items:center;gap:12px;min-height:46px;padding:4px 8px 4px 12px;border-radius:calc(var(--r)*.75);color:var(--t2);outline:0;overflow:hidden;transition:background-color var(--d1),opacity var(--d2)}
+.tk-row{display:grid;grid-template-columns:28px minmax(0,1fr) 150px 64px 94px;align-items:center;gap:12px;min-height:46px;padding:4px 8px 4px 12px;border-radius:calc(var(--r)*.75);color:var(--t2);outline:0;overflow:hidden;transition:background-color var(--d1),opacity var(--d2)}
 .tk-row:not(.part){cursor:pointer}
 .tk-row:not(.part):hover{background:var(--tr-hover)}
 .tk-row:focus-visible{background:var(--tr-hover);box-shadow:inset 0 0 0 1.5px var(--acc)}
@@ -123,7 +123,7 @@
   .tk-in{padding:18px 16px 32px}
   .tk-sum{grid-template-columns:minmax(0,1fr)}
   .tk-tiles{grid-template-columns:1fr 1fr;grid-template-rows:none}
-  .tk-row{grid-template-columns:24px minmax(0,1fr) 92px 48px 52px;gap:8px}
+  .tk-row{grid-template-columns:24px minmax(0,1fr) 84px 40px 86px;gap:8px}
   .tk-host{display:none}
   .part .tk-host{display:block}
   .tk-head{flex-direction:column}
@@ -138,3 +138,17 @@
    (в раскладке «в одну строку» неактивные вкладки — только значок). */
 .tab.mem{min-width:144px}
 @keyframes tmemIn{from{opacity:0;transform:translateX(6px) scale(.9)}}
+
+.tk-stats{margin-top:12px;padding:14px;background:var(--s1);border:1px solid var(--line);border-radius:var(--r)}
+.tk-period,.tk-filters,.tk-period label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tk-period .btn{margin-left:auto}
+.tk-trend{display:grid;grid-template-columns:repeat(4,1fr);margin:14px 0;gap:10px}
+.tk-trend div,#tkPower,#tkCount{color:var(--t2)}
+.tk-trend b{display:block;color:var(--t1);font-size:1.24em;line-height:1.7;font-variant-numeric:tabular-nums}
+#tkPower{margin:0}
+.tk-filters{margin-top:18px}
+.tk-filters input{flex:1}
+.tk-filters :is(input,select),.tk-period select{min-width:0;max-width:100%;height:34px;background:var(--s2);color:var(--t1);padding:0 10px;border:1px solid var(--line);border-radius:var(--r)}
+.tk-act [aria-pressed=true]{color:var(--acc)}
+.power-saving :is(.tk-row,.tab,.desk-row,.nt-tile,.tk-hero,.tk-sum,.tk-tile){animation:none!important;transition:none!important}
+@media(max-width:650px){.tk-trend{grid-template-columns:1fr 1fr}.tk-filters{gap:6px}.tk-row:not(.part){grid-template-columns:22px minmax(0,1fr) 64px 86px;gap:5px}.tk-row:not(.part) .tk-cpu{display:none}}

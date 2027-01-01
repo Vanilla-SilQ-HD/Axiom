@@ -1,6 +1,6 @@
 # Разработка Silqo
 
-Silqo развивается в [Vanilla-SilQ-HD/Axiom](https://github.com/Vanilla-SilQ-HD/Axiom). Вопросы о сборках Silqo и изменения для них относятся к этому форку. Оригинальный [Axiom](https://github.com/mylifeitsbest/axiom) выпускается отдельно.
+Silqo развивается в [Vanilla-SilQ-HD/Silqo](https://github.com/Vanilla-SilQ-HD/Silqo). Вопросы о сборках Silqo и изменения для них относятся к этому форку. Оригинальный [Axiom](https://github.com/mylifeitsbest/axiom) выпускается отдельно.
 
 ## Изменения
 
@@ -11,15 +11,18 @@ Silqo развивается в [Vanilla-SilQ-HD/Axiom](https://github.com/Vanil
 
   ```
   cargo fmt --check
-  cargo clippy --all-targets -- -D warnings
-  cargo test
+  cargo clippy --locked --all-targets -- -D warnings
+  cargo test --locked
+  python3 -B -m unittest discover -s packaging -p "test_*.py"
   ```
 
 - Код только для Linux на Windows не проверить: запустите CI на своей ветке (`gh workflow run ci.yml --ref <ветка>`) до слияния.
 
 ## Выпуски
 
-Проверки запускаются при обновлении `main` и в pull request. Для публикации владелец вручную запускает [Release](https://github.com/Vanilla-SilQ-HD/Axiom/actions/workflows/release.yml) на `main`. Новый Preview выходит после проверок Windows и Linux.
+Проверки запускаются при обновлении `main` и в pull request. Для публикации владелец вручную запускает [Release](https://github.com/Vanilla-SilQ-HD/Silqo/actions/workflows/release.yml) на `main`. Новый Preview выходит после проверок Windows и Linux, включая установку пакетов на чистых машинах GitHub. После публикации [Verify Preview](.github/workflows/beta.yml) сверяет файлы с SHA-256, затем [Silqo website](.github/workflows/repos.yml) обновляет GitHub Pages из каталога `packaging/site`. Обе проверки можно повторить вручную для готового выпуска без нового номера.
+
+Для локального просмотра сайта из корня проекта запустите `python3 -B packaging/site/build.py --help`. Снимки в `packaging/site/screens` используют демонстрационные профили. Новые снимки проверяйте на наличие личных данных.
 
 Для текста «Что нового» добавьте строки `Silqo-RU` и `Silqo-EN` в тело коммита. Подробности и пример приведены в [README](README.md#предварительные-выпуски). Нумерацию стабильных версий ведём в `Cargo.toml`, журнал стабильных версий в `CHANGELOG.md`.
 

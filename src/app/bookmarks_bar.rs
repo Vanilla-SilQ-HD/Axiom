@@ -35,12 +35,20 @@ impl App {
     }
 
     pub(super) fn bookmark_remove(&mut self, url: &str) {
-        if !self.bookmarks.remove(url) {
+        let Some(item) = self.bookmarks.items().iter().find(|b| b.url == url) else {
+            return;
+        };
+        let mut next = self.bookmarks.clone();
+        if crate::storage::trash::Trash::bookmark(&self.paths, item).is_err()
+            || !next.remove(url)
+            || next.save(&self.paths).is_err()
+        {
+            self.send(&ToUi::Toast {
+                text: "Не удалось переместить в корзину",
+            });
             return;
         }
-        if let Err(err) = self.bookmarks.save(&self.paths) {
-            eprintln!("закладки не сохранены: {err:#}");
-        }
+        self.bookmarks = next;
         self.send(&ToUi::Toast {
             text: "Закладка удалена",
         });

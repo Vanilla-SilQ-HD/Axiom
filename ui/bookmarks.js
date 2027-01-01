@@ -137,7 +137,7 @@ function createBookmarks(ax) {
     ];
   }
   function barRows() {
-    return [{ a: 'hide', ic: 'x', t: uiText('Скрыть панель закладок'), k: 'Ctrl+Shift+B' }];
+    return [{ a: 'hide', ic: 'x', t: uiText('Скрыть панель закладок'), k: personal.label('B') }];
   }
 
   // Меню закладки: над чем открыто.

@@ -144,6 +144,9 @@ function createDesk(ax) {
       else line.append(control(item.read ? 'undo' : 'check', item.read ? uiText('Отметить непрочитанным') : uiText('Отметить прочитанным'), () => flip('read')));
       line.append(control(item.archived ? 'undo' : 'folder', item.archived ? uiText('Вернуть из архива') : uiText('В архив'), () => flip('archived')));
     }
+    if (item.archived && !mark) {
+      line.append(control('trash', uiText('В корзину Silqo'), () => ax.send({ cmd: 'center', action: { op: 'recycle', ...ref(item) } })));
+    }
     return line;
   }
   function render() {
@@ -344,6 +347,7 @@ function createDesk(ax) {
       else {
         const latest = entries.find((e) => e.id === draft.id);
         if (latest) editor(latest);
+        else leaveEditor(() => switchTo(view));
       }
     }
     render();
@@ -438,7 +442,12 @@ function createDesk(ax) {
   });
   window.addEventListener('resize', () => { if (!panel.hidden) position(); });
   new ResizeObserver(() => { if (!panel.hidden) position(); }).observe($('side'));
-  return { toggle, close, queue, refresh, onChange, onList, isOpen: () => !panel.hidden,
+  function reveal(next) {
+    if (ax.private) return;
+    if (panel.hidden) open();
+    if (!panel.hidden) leaveEditor(() => switchTo(next));
+  }
+  return { toggle, close, queue, refresh, onChange, onList, reveal, isOpen: () => !panel.hidden,
     bookmarks(items) {
       bookmarks = items;
       if (view === 'bookmarks') render();

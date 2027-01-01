@@ -4,25 +4,25 @@
 # После правки: makepkg --printsrcinfo > .SRCINFO (CI сверяет их).
 pkgname=silqo-browser-bin
 _pkgname=silqo-browser
-pkgver=0.8.5
-pkgrel=1.7
-_tag=preview-0.8.5-7-59ce6a8
+pkgver=1.0.0beta15
+pkgrel=1
+_tag=preview-1.0.0-15-04fcf70
 pkgdesc='Silqo browser with Russian and English UI (prebuilt binary)'
 arch=('x86_64')
-url='https://github.com/Vanilla-SilQ-HD/Axiom'
+url='https://github.com/Vanilla-SilQ-HD/Silqo'
 license=('MIT')
 # Видео: H.264/HEVC/AAC (mp4) декодирует gst-libav, VP8/VP9 — gst-plugins-good. Без них
 # WebKitGTK показывает вместо видео чёрный прямоугольник.
 # Библиотеки — по DT_NEEDED бинарника (libdbus-1 тянет tao); xdg-utils и curl — внешние команды.
-depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'gdk-pixbuf2' 'dbus' 'libgcc' 'libstdc++' 'glibc'
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'gdk-pixbuf2' 'dbus' 'libgcc' 'glibc'
          'xdg-utils' 'hicolor-icon-theme' 'curl' 'gst-plugins-good' 'gst-libav')
-optdepends=('libsecret: password manager via Secret Service')
+optdepends=('libsecret: password manager and saved sync connection via Secret Service')
 provides=("$_pkgname=$pkgver")
 conflicts=("$_pkgname")
 # Бинарник в архиве уже без отладочных символов.
 options=('!strip' '!debug')
-source=("$pkgname-$pkgver.tar.gz::$url/releases/download/$_tag/silqo-linux-x86_64.tar.gz")
-sha256sums=('59128529ed1e9b8b6cb33f76dc50289715307efedaa20341b5375509fe717092')
+source=("$pkgname-$pkgver.tar.gz::$url/releases/download/$_tag/silqo-linux-$CARCH.tar.gz")
+sha256sums=('d96af1af875675e7251ee7e0fde9d0de7c8ab3d7a1ee35f14af36f9c12b6fa21')
 
 package() {
   cd silqo

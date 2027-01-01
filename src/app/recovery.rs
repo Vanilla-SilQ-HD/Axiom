@@ -404,6 +404,8 @@ impl App {
         }
         if changed.settings {
             self.limit_live_tabs();
+            self.push_power();
+            crate::ui::hotkeys::configure(&self.settings);
             self.sync_spaces_setting();
             self.send(&ToUi::Settings {
                 settings: &self.settings,

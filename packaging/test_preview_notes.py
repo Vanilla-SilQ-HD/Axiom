@@ -6,14 +6,17 @@ import preview_notes as notes
 
 class PreviewNotes(unittest.TestCase):
     @patch.object(notes, "previews")
-    def test_preview_15_and_idempotent_rebuilds(self, history):
+    def test_preview_20_and_idempotent_rebuilds(self, history):
         history.return_value = []
-        self.assertEqual(notes.next_number("HEAD"), 15)
+        self.assertEqual(notes.next_number("HEAD"), 20)
         history.return_value = [(11, "1.0.0", "previous")]
-        self.assertEqual(notes.next_number("HEAD"), 15)
+        self.assertEqual(notes.next_number("HEAD"), 20)
         history.return_value = [(15, "1.0.0", "new"), (11, "1.0.0", "old")]
         self.assertEqual(notes.next_number("new"), 15)
-        self.assertEqual(notes.next_number("next"), 16)
+        self.assertEqual(notes.next_number("next"), 20)
+        history.return_value = [(20, "1.0.0", "bundle"), (15, "1.0.0", "new")]
+        self.assertEqual(notes.next_number("bundle"), 20)
+        self.assertEqual(notes.next_number("next"), 21)
         history.return_value = [(65535, "1.0.0", "full")]
         with self.assertRaises(ValueError):
             notes.next_number("HEAD")

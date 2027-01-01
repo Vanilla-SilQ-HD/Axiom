@@ -5,7 +5,8 @@
 <h1 align="center">Silqo</h1>
 <p align="center">A Rust browser for Windows and Linux with English and Russian controls</p>
 <p align="center">
-  <a href="https://github.com/Vanilla-SilQ-HD/Axiom/releases"><strong>Download Silqo</strong></a> ·
+  <a href="https://github.com/Vanilla-SilQ-HD/Silqo/releases"><strong>Download Silqo</strong></a> ·
+  <a href="https://vanilla-silq-hd.github.io/Silqo/en/">Website</a> ·
   <a href="README.md">Русский</a> ·
   <a href="#bring-your-data">Import data</a> ·
   <a href="PRIVACY.md#silqo-privacy-policy-english">Privacy</a> ·
@@ -20,16 +21,16 @@
 
 ## Get started
 
-Choose the newest [Silqo preview](https://github.com/Vanilla-SilQ-HD/Axiom/releases) for your system. Checksums are in `SHA256SUMS.txt` on the same release page.
+Choose the newest [Silqo preview](https://github.com/Vanilla-SilQ-HD/Silqo/releases) for your system. Checksums are in `SHA256SUMS.txt` on the same release page.
 
 | Platform | Download |
 | --- | --- |
-| Windows 10 or 11 x64 with WebView2 | `Silqo-windows-x64.exe` or `Silqo-windows-x64.zip` |
+| Windows 10 or 11 x64 with WebView2 | `Silqo-setup-windows-x64.exe`, `Silqo-windows-x64.exe` or `Silqo-windows-x64.zip` |
 | Ubuntu 22.04+, Debian 12+ or Kali x64 | `silqo_amd64.deb` |
 | Arch Linux x86_64 | `silqo-x86_64.pkg.tar.zst` |
 | Other x86_64 Linux systems with WebKitGTK 4.1 | `silqo-linux-x86_64.tar.gz` |
 
-On Windows, run the EXE or open `silqo.exe` from the extracted ZIP. Current preview builds are unsigned. Select **Settings → System → Install** to add Silqo to your Start menu. On Linux, launch `silqo-browser`.
+On Windows, close Silqo and run `Silqo-setup-windows-x64.exe`. Choose English or Russian and select whether to create a desktop shortcut. The wizard installs Silqo for your account under `%LOCALAPPDATA%\Programs\Silqo` and adds a Start menu entry. Profiles stay in a separate folder. You can also launch the standalone EXE or open `silqo.exe` from the extracted ZIP. Both Windows executables are currently unsigned. On Linux, launch `silqo-browser`.
 
 Choose **English** on the welcome screen or open **Настройки → Внешний вид → Язык интерфейса**. Some secondary dialogs may still display Russian text.
 
@@ -87,7 +88,12 @@ In **Tab library** (`Ctrl+Shift+A`), use the following controls.
 - Select the eye next to a session or open a snapshot or closed window. Choose individual tabs, groups, workspaces or windows. **Skip open tabs** omits pages already open in regular windows of this profile.
 - **Update session** saves the current window or all regular windows. One session per profile can update every five minutes and on exit. Rolling back to the previous version turns automatic updates off.
 
-Use **Settings → Data → Backup** to export or import bookmarks, collections, sessions and supported preferences. Review additions and choose categories before importing. Keep this unencrypted JSON file private. It contains full page addresses. Transfer notes and reading lists separately with Silqo Sync.
+Open **Settings → Data** in a regular window.
+
+- **Trash** lets you recover bookmarks, collections, individual links, sessions, notes and reading list entries. Archive a note or article first to move it to Trash. Trash holds up to 500 items or 24 MiB per profile.
+- **Encrypted backup** lets you choose bookmarks, collections, sessions, notes, reading list entries, pinned sites, basic settings and optional history. Settings include saved themes, toolbar order, shortcuts and saver modes. Your wallpaper file and custom CSS stay on this device. Use a separate passphrase of at least 12 characters. Keep it safe. Silqo cannot recover it for you. Review counts and choose what to restore. The archive excludes passwords, cookies, access keys and private windows.
+- **Backup** still exports bookmarks, collections, sessions and supported preferences as unencrypted JSON. Keep the file private. It contains full page addresses.
+- **Diagnostics** shows the version, update channel, memory and crash status. Review the report before sharing a copy.
 
 ## Vertical tabs and sidebar
 
@@ -104,35 +110,38 @@ Use **Settings → Data → Backup** to export or import bookmarks, collections,
 Open **Settings → Data → Silqo Sync**. Sync is off by default.
 
 1. Choose a shared folder managed by a tool such as Syncthing or OneDrive, or set up [your own server](server/silqo-sync/README.en.md). Folder sync creates a `Silqo Sync` subfolder. You can also select that subfolder directly.
-2. On the first device, generate a sync key and save it somewhere safe. Use the same storage and key on the other devices. Reconnect after restarting the browser.
-3. Select **Connect and sync**. Sync the device you edited first, then the other device. You can repeat the exchange automatically every five minutes.
+2. On the first device, generate a sync key and save it somewhere safe. Use the same storage and key on the other devices. Choose the categories you want to send and receive.
+3. Select **Connect and sync**. Review the devices listed in the panel. Sync the device you edited first, then the other device. You can repeat the exchange automatically every five minutes.
+4. On your own computer, you can select **Save connection using system encryption** before connecting. Reconnect from the panel after each restart. Linux requires Secret Service and `secret-tool`. Use **Forget connection** to clear the saved settings and **Disconnect** to end the current session.
 
 Silqo merges bookmarks, collections, manually saved sessions, notes and reading lists. Concurrent edits to a note’s text keep both versions. Deletions do not propagate. Passwords, cookies, settings, open tabs, the auto-updated session and snapshots stay local. See [privacy details](PRIVACY.md#silqo-privacy-policy-english).
 
 ## Everyday use
 
 - Organize tabs into workspaces and groups, view two pages side by side or put inactive tabs to sleep.
-- Customize the appearance and built-in ad blocker in `silqo://settings`.
-- Open history with `Ctrl+H`, downloads with `Ctrl+J` and the task manager with `Shift+Esc`.
+- Save up to 12 themes, position the wallpaper, rearrange the toolbar and choose shortcuts for five commands. Display a world clock, tab counts, notes and the reading list on your home page.
+- Choose **Open in a container** from the tab menu for a separate, persistent profile with its own window, sign-ins and browsing history.
+- Under **Security**, review site permissions, enable additional third-party tracker blocking and view seven days of blocking counts. You can clear selected Silqo records on exit. Downloaded files, cookies and engine data remain on disk.
+- Open history with `Ctrl+H`, downloads with `Ctrl+J` and the task manager with `Shift+Esc`. Search for a tab, keep its site awake or compare average and peak usage over 1, 5 or 15 minutes. Under **Memory**, enable the memory saver or use the energy saver on battery power. These modes keep sleep exceptions and stricter limits. They leave the system power plan unchanged.
 - Press `Ctrl+K` for the assistant. Under **Settings → Search and AI**, choose a compatible provider, such as OpenAI or a local Ollama server. Your provider receives the prompts you submit.
 
 ## Updates
 
-Open **Settings → System** and check for updates. Enable beta versions to receive previews. **What’s new** shows changes since your installed version. On Windows, **Update and restart** checks the download against the release checksum. On Linux, follow the link to download the matching package.
+In **Settings → System**, choose **Stable** for stable releases only or **Preview** to include previews. Until a stable release is available, Silqo shows that the Stable channel is empty. Switching channels keeps your installed version until a newer one is available. **What’s new** shows changes since your installed version. On Windows, **Update and restart** checks the download against the release checksum. On Linux, follow the link to download the matching package.
 
-Silqo’s own version series starts at `1.0.0-beta.8`. Preview 15 combines stages 12–15. Numbering now follows published Preview tags. Failed runs and test builds consume no version numbers. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`. Links to earlier downloads remain available.
+Silqo’s version series starts at `1.0.0-beta.8`. Preview 15 combines stages 12–15 and Preview 20 combines stages 16–20. Numbering follows published Preview tags. Failed builds before publication and test builds consume no version numbers. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`.
 
 ## Build
 
 Install stable Rust. Windows builds require the Visual Studio C++ build tools. On Ubuntu or Debian, install `libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev pkg-config build-essential`.
 
 ```sh
-git clone https://github.com/Vanilla-SilQ-HD/Axiom.git
+git clone https://github.com/Vanilla-SilQ-HD/Silqo.git
 cd Axiom
 cargo test --locked
 cargo build --release --locked
 ```
 
-[Release](https://github.com/Vanilla-SilQ-HD/Axiom/actions/workflows/release.yml) is a manual workflow. Publishing a preview requires the `main` branch and a successful build on all targets.
+[Release](https://github.com/Vanilla-SilQ-HD/Silqo/actions/workflows/release.yml) is a manual workflow. Publishing a preview requires the `main` branch and a successful build on all targets.
 
 Silqo retains the [MIT license](LICENSE) and original Axiom attribution. The [filter lists](assets/adblock) and [adblock engine](https://github.com/brave/adblock-rust) have separate licenses, detailed in the [Russian README](README.md#лицензия).

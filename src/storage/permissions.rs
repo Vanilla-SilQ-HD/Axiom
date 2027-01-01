@@ -85,6 +85,22 @@ impl Permissions {
         write_json(&paths.root.join(FILE), self)
     }
 
+    pub fn clear_sites(&mut self) {
+        self.sites.clear();
+    }
+
+    pub fn revoke(&mut self, kind: Perm) -> bool {
+        let mut changed = false;
+        self.sites.retain_mut(|site| {
+            if site.perms.get(&kind) == Some(&Decision::Allow) {
+                site.perms.remove(&kind);
+                changed = true;
+            }
+            !site.perms.is_empty()
+        });
+        changed
+    }
+
     pub fn sites(&self) -> &[Site] {
         &self.sites
     }
@@ -276,6 +292,24 @@ mod tests {
         assert_eq!(p.get(S, Perm::Notifications), Some(Decision::Allow));
         assert!(p.set_default(Perm::Notifications, None));
         assert_eq!(p.get("https://other.example", Perm::Notifications), None);
+    }
+
+    #[test]
+    fn revoke_preserves_denials_and_exit_preserves_defaults() {
+        let mut p = Permissions::default();
+        let other = "https://other.example";
+        p.set_default(Perm::Notifications, Some(Decision::Block));
+        p.set(S, Perm::Camera, Some(Decision::Allow));
+        p.set(other, Perm::Camera, Some(Decision::Block));
+        p.set(other, Perm::Notifications, Some(Decision::Allow));
+        assert!(p.revoke(Perm::Camera));
+        assert!(!p.revoke(Perm::Camera));
+        assert_eq!(p.sites().len(), 1);
+        assert_eq!(p.get(other, Perm::Camera), Some(Decision::Block));
+        assert_eq!(p.get(other, Perm::Notifications), Some(Decision::Allow));
+        p.clear_sites();
+        assert!(p.sites().is_empty());
+        assert_eq!(p.get(other, Perm::Notifications), Some(Decision::Block));
     }
 
     #[test]

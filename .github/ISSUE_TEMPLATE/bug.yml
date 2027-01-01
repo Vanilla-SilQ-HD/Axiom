@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Спасибо, что пишете! Нашли уязвимость — не пишите сюда, это открытая страница: как сообщить, сказано в [SECURITY.md](https://github.com/mylifeitsbest/axiom/blob/main/SECURITY.md#нашли-уязвимость).
+        Спасибо, что пишете! Нашли уязвимость — не пишите сюда, это открытая страница: как сообщить, сказано в [SECURITY.md](https://github.com/Vanilla-SilQ-HD/Silqo/blob/main/SECURITY.md#нашли-уязвимость).
   - type: textarea
     id: what
     attributes:
@@ -25,8 +25,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Версия Axiom
-      description: Внизу «Настройки → Система», например 0.6.3 или 0.6.3-beta.412
+      label: Версия Silqo
+      description: В «Настройки → Данные → Диагностика», например 1.0.0-beta.20
     validations:
       required: true
   - type: dropdown

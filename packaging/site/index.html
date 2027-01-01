@@ -1,54 +1,121 @@
 <!doctype html>
-<html lang="ru">
+<html lang="$lang">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>Установка Silqo</title>
-<link rel="icon" href="logo.svg" type="image/svg+xml">
-<style>
-  :root{--bg:#f6f6f8;--card:#fff;--t1:#15151a;--t2:#5d5d6b;--line:#0000000f;--acc:#5b6cff;--code:#f0f0f4}
-  @media (prefers-color-scheme:dark){:root{--bg:#0f0f13;--card:#17171d;--t1:#f1f1f5;--t2:#9a9aab;--line:#ffffff12;--acc:#8b9cff;--code:#101016}}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--t1);font:15px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
-  main{max-width:760px;margin:0 auto;padding:64px 22px 80px}
-  header{display:flex;align-items:center;gap:18px;margin-bottom:10px}
-  header img{width:64px;height:64px;border-radius:16px}
-  h1{margin:0;font-size:34px;letter-spacing:-.02em}
-  .lead{color:var(--t2);margin:6px 0 34px}
-  h2{font-size:17px;margin:30px 0 10px}
-  .card{background:var(--card);border-radius:14px;padding:6px 18px 14px;box-shadow:0 0 0 1px var(--line)}
-  pre{margin:10px 0;padding:12px 14px;background:var(--code);border-radius:10px;overflow:auto;font:13px/1.55 ui-monospace,"Cascadia Code",Consolas,monospace;box-shadow:0 0 0 1px var(--line)}
-  p,li{color:var(--t2)}
-  a{color:var(--acc);text-decoration:none}
-  a:hover{text-decoration:underline}
-  code{font:13px ui-monospace,"Cascadia Code",Consolas,monospace}
-  .fp{word-break:break-all}
-  footer{margin-top:40px;color:var(--t2);font-size:13px}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#11111b">
+  <meta name="description" content="$description">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none';">
+  <meta property="og:title" content="$title">
+  <meta property="og:image" content="$website$lang-home.png">
+  <meta property="og:description" content="$description">
+  <meta property="og:url" content="$website$own_path">
+  <title>$title</title>
+  <link rel="alternate" hreflang="ru" href="$website">
+  <link rel="alternate" hreflang="en" href="${website}en/">
+  <link rel="canonical" href="$website$own_path">
+  <link rel="icon" href="${base}logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="${base}style.css">
+  <script defer src="${base}tour.js"></script>
 </head>
 <body>
-<main>
-  <header><img src="logo.svg" alt=""><div><h1>Silqo</h1></div></header>
-  <p class="lead">Браузер для Windows и Linux x64 с русским и английским интерфейсом.</p>
-  <h2>Выберите выпуск Silqo</h2>
-  <div class="card">
-    <p><a href="https://github.com/Vanilla-SilQ-HD/Axiom/releases">Скачать с GitHub</a></p>
-    <p>Проверьте название выпуска. Старые сборки Axiom используют другой канал обновлений. Silqo сохраняет имя пакета и профиль Axiom и может заменить установленную версию.</p>
-  </div>
-  <h2>Windows 10 и 11</h2>
-  <div class="card">
-    <p>В выпуске выберите <code>Axiom-windows-x64.exe</code> или <code>Axiom-windows-x64.zip</code>. Для работы нужен Microsoft Edge WebView2.</p>
-  </div>
-  <h2>Linux</h2>
-  <div class="card">
-    <p>Для Ubuntu и Debian выберите <code>axiom_amd64.deb</code>, для Arch Linux — <code>axiom-x86_64.pkg.tar.zst</code>. Для других дистрибутивов с WebKitGTK 4.1 есть архив <code>axiom-linux-x86_64.tar.gz</code>.</p>
-  </div>
-  <h2>Установщики</h2>
-  <div class="card">
-    <p><a href="https://github.com/Vanilla-SilQ-HD/Axiom#установка">Скрипты форка</a> учитывают Preview и проверяют SHA-256 по файлу из того же выпуска. В Linux скрипт не добавляет ключи или репозитории пакетов.</p>
-  </div>
-  <footer><a href="https://github.com/Vanilla-SilQ-HD/Axiom">Исходный код</a> · <a href="https://github.com/Vanilla-SilQ-HD/Axiom/blob/main/PRIVACY.md">Конфиденциальность</a></footer>
-</main>
+  <a class="skip" href="#main">$skip</a>
+  <header>
+    <div class="wrap head">
+      <a class="brand" href="${base}$own_path" aria-label="Silqo"><img width="42" height="42" src="${base}logo.svg" alt="">Silqo</a>
+      <nav aria-label="$navigation">
+        <a href="#tour">$tour</a><a href="#download">$download</a><a href="#faq">$faq</a>
+      </nav>
+      <div class="languages" role="group" aria-label="$language">
+        <a href="${base}" hreflang="ru" aria-current="$ru_current">RU</a>
+        <a href="${base}en/" hreflang="en" aria-current="$en_current">EN</a>
+      </div>
+      <a href="$project" class="github">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.55 11.55 0 0 0 8.35 23.2c.58.1.79-.25.79-.55v-2.22c-3.21.7-3.89-1.36-3.89-1.36-.52-1.34-1.28-1.69-1.28-1.69-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.77 2.71 1.26 3.37.97.1-.75.4-1.26.74-1.55-2.56-.29-5.26-1.28-5.26-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.51-1.47.11-3.06 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.24 2.77.12 3.06a4.49 4.49 0 0 1 1.18 3.1c0 4.43-2.71 5.4-5.28 5.69.42.36.79 1.06.79 2.14v3.23c0 .31.2.66.8.55A11.55 11.55 0 0 0 12 .7Z"/></svg>GitHub
+      </a>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-inside">
+        <div class="intro">
+          <a class="preview" href="$release">Silqo Preview $preview <span></span> $news</a>
+          <h1>$heading<br><em>$accent</em></h1>
+          <p>$lead</p>
+          <div class="actions">
+            <a class="primary" data-os="win" href="$setup">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 0h9v9H0zm11 0h9v9h-9zM0 11h9v9H0zm11 0h9v9h-9z"/></svg>$winAction
+            </a>
+            <a class="primary" data-os="linux" href="#linux" hidden>$linuxAction</a>
+            <a href="#download">$all</a>
+          </div>
+          <small>Windows 10/11 · Linux · x64</small>
+        </div>
+        <div class="showcase">
+          <a class="screen" href="${base}$lang-home.png" data-view aria-label="$zoom"><img fetchpriority="high" src="${base}$lang-home.png" width="1726" height="1096" alt="$homeAlt"></a>
+        </div>
+      </div>
+    </section>
+    <section id="tour" class="wrap section">
+      <h2>$tools</h2>
+      <div class="tour">
+        <figure>
+          <a class="screen" id="picture" href="${base}$lang-profiles.png" data-view aria-label="$zoom"><img src="${base}$lang-profiles.png" width="1726" height="1096" alt="$personal" loading="lazy"></a>
+          <figcaption>$demo</figcaption>
+        </figure>
+        <div class="topics" role="group" aria-label="$gallery">
+          <details data-image="${base}$lang-profiles.png" open><summary>$personal</summary><p>$personalText</p></details>
+          <details data-image="${base}$lang-sync.png"><summary>$synctitle</summary><p>$synctext</p></details>
+          <details data-image="${base}$lang-tasks.png"><summary>$memory</summary><p>$memorytext</p></details>
+          <details data-image="${base}$lang-archive.png"><summary>$backup</summary><p>$backuptext</p></details>
+        </div>
+      </div>
+    </section>
+    <section id="download" class="download">
+      <div class="wrap section">
+        <div class="heading"><h2>$pick</h2><a href="$release">$version</a></div>
+        <p>$intro</p>
+        <div class="platforms">
+          <section id="windows">
+            <h3>Windows</h3><p>$osWin</p>
+            <a href="$setup">$setupText<span>EXE · $setup_size MB</span></a>
+            <a href="$portable">$exeText<span>EXE · $portable_size MB</span></a>
+            <a href="$zip">$zipText<span>ZIP · $zip_size MB</span></a>
+            <small>$unsigned</small>
+          </section>
+          <section id="linux">
+            <h3>Linux</h3><p>$osLin</p>
+            <a href="$deb">Debian / Ubuntu<span>DEB · $deb_size MB</span></a>
+            <a href="$arch">Arch Linux<span>PKG · $arch_size MB</span></a>
+            <a href="$linux">$tar<span>TAR.GZ · $linux_size MB</span></a>
+          </section>
+        </div>
+        <div class="checks"><a href="$sums">SHA‑256 · $checksums</a><a href="$repo">$source</a><a href="$release">$news</a></div>
+        <div class="server">
+          <div><h3>$serverTitle</h3><p>$serverDesc</p></div>
+          <a href="$repo/server/silqo-sync">$guide</a>
+          <a href="$server" class="outline">Silqo Sync · ZIP</a>
+        </div>
+      </div>
+    </section>
+    <section class="wrap section faq" id="faq">
+      <h2>$questions</h2>
+      <div>
+        <details><summary>$move</summary><p>$moveText</p></details>
+        <details><summary>$langQ</summary><p>$langA</p></details>
+        <details><summary>$updateQ</summary><p>$updateA</p></details>
+        <details><summary>$secureQ</summary><p>$secureA</p></details>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#main"><img width="36" height="36" src="${base}logo.svg" alt="">Silqo</a>
+      <span>$credit <a href="https://github.com/mylifeitsbest/axiom">Axiom</a></span>
+      <a href="$blob/PRIVACY.md">$privacy</a><a href="$blob/LICENSE">$lic</a><a href="$project">GitHub</a>
+    </div>
+  </footer>
+  <dialog aria-label="$zoom"><button type="button" aria-label="$close">×</button><img alt=""></dialog>
 </body>
 </html>

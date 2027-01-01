@@ -1,6 +1,7 @@
 //! Папка профиля и простые JSON-файлы: настройки, сессия, история.
 
 pub mod app_links;
+pub mod archive;
 pub mod backup;
 pub mod bookmarks;
 pub mod history;
@@ -14,6 +15,7 @@ pub mod recovery;
 pub mod session;
 pub mod sync;
 pub mod tab_library;
+pub mod trash;
 pub mod zoom;
 
 use std::{

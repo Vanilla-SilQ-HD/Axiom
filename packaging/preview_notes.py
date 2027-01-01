@@ -30,12 +30,13 @@ def previews(head, number):
 
 
 def next_number(head):
-    """Preview 15 includes stages 12–15. Failed and test runs consume no numbers."""
+    """Preview 20 includes stages 16–20. Failed and test runs consume no numbers."""
     published = max(previews(head, 100000), default=(0, "", ""))
     number = published[0] + (published[2] != head)
     if number > 65535:
         raise ValueError("Preview does not fit in Windows VERSIONINFO")
-    return max(15, number)
+    # A rebuild of an existing tag keeps the number advertised to its users.
+    return number if published[2] == head else max(20, number)
 
 
 def entries(message):

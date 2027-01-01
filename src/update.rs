@@ -1,4 +1,4 @@
-//! Silqo проверяет выпуски Vanilla-SilQ-HD/Axiom. Обычный канал использует
+//! Silqo проверяет выпуски Vanilla-SilQ-HD/Silqo. Обычный канал использует
 //! releases/latest, канал Preview — список выпусков GitHub, включая предварительные.
 //! Windows скачивает exe и SHA256SUMS.txt из одного тега, проверяет файл,
 //! сохраняет резервную копию и перезапускает браузер. Linux открывает выпуск
@@ -23,8 +23,8 @@ mod notes;
 mod winhttp;
 pub use notes::{Range as NotesRange, Section as NotesSection, Which as NotesWhich};
 
-const REPO: &str = "https://github.com/Vanilla-SilQ-HD/Axiom";
-const RELEASES_API: &str = "https://api.github.com/repos/Vanilla-SilQ-HD/Axiom/releases";
+const REPO: &str = "https://github.com/Vanilla-SilQ-HD/Silqo";
+const RELEASES_API: &str = "https://api.github.com/repos/Vanilla-SilQ-HD/Silqo/releases";
 #[cfg_attr(not(windows), allow(dead_code))]
 const ASSET: &str = "Silqo-windows-x64.exe";
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -210,6 +210,7 @@ pub enum Checked {
     #[default]
     Never,
     Ok,
+    Empty,
     Failed,
 }
 
@@ -359,10 +360,15 @@ impl Updater {
     /// Включает или выключает бета-версии. Канал сменился — прежний ответ
     /// не годится: проверим заново при ближайшем тике. `true` — канал сменился.
     pub fn set_beta(&mut self, beta: bool) -> bool {
-        if beta == self.beta {
+        if beta == self.beta || self.installing() {
             return false;
         }
         self.beta = beta;
+        if self.phase == Phase::Failed {
+            self.phase = Phase::Idle;
+            self.error.clear();
+            self.received = 0;
+        }
         self.latest = None;
         self.checked = Checked::Never;
         self.check_error.clear();
@@ -373,6 +379,10 @@ impl Updater {
     /// Следит ли за бета-версиями (переключатель включён и они есть для этой системы).
     pub fn beta(&self) -> bool {
         self.beta
+    }
+
+    pub fn installing(&self) -> bool {
+        matches!(self.phase, Phase::Downloading | Phase::Restarting)
     }
 
     /// Плановая проверка из служебного таймера.
@@ -388,7 +398,7 @@ impl Updater {
             self.manual |= manual;
             return manual;
         }
-        if matches!(self.phase, Phase::Downloading | Phase::Restarting) {
+        if self.installing() {
             return false;
         }
         self.phase = Phase::Checking;
@@ -410,12 +420,18 @@ impl Updater {
         if beta != self.beta {
             // Пока шла проверка, бета-версии включили или выключили:
             // ответ про другой канал. `set_beta` уже назначил новую проверку.
-            return std::mem::take(&mut self.manual);
+            self.manual = false;
+            return false;
         }
         match latest {
             Ok(release) => {
                 self.next_check = Instant::now() + if self.beta { EVERY_BETA } else { EVERY };
-                self.checked = Checked::Ok;
+                let release = release.filter(|r| self.beta || !r.version.is_beta());
+                self.checked = if release.is_some() {
+                    Checked::Ok
+                } else {
+                    Checked::Empty
+                };
                 self.check_error.clear();
                 self.latest = release.filter(|r| r.version > Version::current());
             }
@@ -599,16 +615,29 @@ fn curl_error(out: &std::process::Output) -> anyhow::Error {
 /// У канала Preview свои неизменяемые теги. GitHub не возвращает их через
 /// releases/latest. В списке учитываются и более новые обычные выпуски.
 fn fetch_latest(beta: bool) -> Result<Option<Release>> {
-    if !beta {
-        return fetch_stable();
-    }
     let base = base_url();
-    let url = if base == REPO {
-        format!("{RELEASES_API}?per_page=20")
+    let api = if base == REPO {
+        RELEASES_API.to_owned()
     } else {
-        format!("{base}/releases?per_page=20")
+        format!("{base}/releases")
     };
-    select_release(&get_text(&url, 30)?)
+    if beta {
+        return select_release(&get_text(&format!("{api}?per_page=20"), 30)?);
+    }
+    // Последний стабильный выпуск может быть старше двадцати Preview.
+    let Some(stable) = fetch_stable()? else {
+        return Ok(None);
+    };
+    let text = get_text(&format!("{api}/tags/{}", stable.tag), 30)?;
+    validate_stable(&text, &stable)
+}
+
+fn validate_stable(text: &str, expected: &Release) -> Result<Option<Release>> {
+    let candidate = select_release(&format!("[{text}]"))?;
+    if candidate.as_ref() != Some(expected) || expected.version.is_beta() {
+        bail!("Неполный стабильный выпуск Silqo");
+    }
+    Ok(candidate)
 }
 
 fn select_release(text: &str) -> Result<Option<Release>> {
@@ -1285,6 +1314,38 @@ mod tests {
         assert_eq!(up.latest, preview);
         up.set_beta(false);
         assert!(up.latest.is_none());
+    }
+
+    #[test]
+    fn channels_ignore_stale_results_and_downgrades() -> Result<()> {
+        let mut up = Updater::new();
+        up.set_beta(false);
+        up.on_checked(Ok(None), false);
+        assert_eq!(up.checked, Checked::Empty);
+        up.on_checked(Ok(Release::preview("preview-9.9.9-20-0ab12cd")), false);
+        assert!(up.latest.is_none());
+        up.on_checked(Ok(Release::stable("v0.0.1")), false);
+        assert!(up.latest.is_none());
+        up.phase = Phase::Failed;
+        assert!(up.set_beta(true));
+        assert_eq!(up.phase, Phase::Idle);
+        up.manual = true;
+        assert!(!up.on_checked(Ok(Release::stable("v9.9.9")), false));
+        up.on_checked(Ok(Release::preview("preview-9.9.9-20-0ab12cd")), true);
+        up.phase = Phase::Downloading;
+        assert!(!up.set_beta(false));
+        assert!(up.beta && up.latest.is_some());
+        let target = Release::stable("v1.0.1").ok_or_else(|| anyhow!("valid tag"))?;
+        let mut item = published("v1.0.1", false);
+        assert_eq!(
+            validate_stable(&item.to_string(), &target)?,
+            Some(target.clone())
+        );
+        item["assets"][2]["size"] = 0.into();
+        assert!(validate_stable(&item.to_string(), &target).is_err());
+        assert!(validate_stable(&published("v1.0.2", false).to_string(), &target).is_err());
+        assert!(validate_stable(&published("v1.0.1", true).to_string(), &target).is_err());
+        Ok(())
     }
 
     #[test]

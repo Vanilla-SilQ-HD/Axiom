@@ -21,8 +21,10 @@ function createSync({ send, setOverlay, copyText, incognito }) {
     limit: uiText('Превышен лимит данных или устройств.'),
     changed: uiText('Во время обмена данные изменились. Повторите синхронизацию.'),
     stopped: uiText('Синхронизация отключена'),
+    vault: uiText('Нет доступа к сохранённому подключению. Проверьте системную связку ключей или введите ключ вручную.'),
   };
   const action = (op, args = {}) => send({ cmd: 'sync', action: { op, ...args } });
+  const parts = Array.from(dialog.querySelectorAll('[data-share]'));
   let mode = 'folder';
   let connected = false;
   let busy = false;
@@ -60,6 +62,9 @@ function createSync({ send, setOverlay, copyText, incognito }) {
     if (incognito || document.querySelector('dialog[open]')) return;
     wipe();
     $('syncAuto').checked = false;
+    $('syncSaved').hidden = $('syncStoreHint').hidden = true;
+    $('syncStore').checked = false;
+    $('syncPickParts').open = false;
     $('syncSetup').hidden = $('syncLive').hidden = $('syncDisconnect').hidden = true;
     go.disabled = true;
     message();
@@ -77,7 +82,14 @@ function createSync({ send, setOverlay, copyText, incognito }) {
   function stats(r) {
     const box = $('syncStats');
     box.replaceChildren();
+    const list = $('syncDevices');
+    list.replaceChildren();
     if (!r) return;
+    (r.device_list || []).forEach((id, i) => {
+      const row = document.createElement('li');
+      row.textContent = (i === 0 ? uiText('Это устройство') : uiText('Устройство')) + ' · ' + id;
+      list.append(row);
+    });
     const added = r.added || {};
     const values = [[uiText('Устройств'), r.devices], [uiText('Новых закладок'), added.bookmarks],
       [uiText('Новых коллекций'), added.collections], [uiText('Новых ссылок'), added.links],
@@ -100,6 +112,10 @@ function createSync({ send, setOverlay, copyText, incognito }) {
     selected = !!m.folder;
     folder.textContent = m.folder || uiText('Папка не выбрана');
     folder.title = m.folder;
+    $('syncSaved').hidden = !m.saved;
+    $('syncRecall').hidden = connected;
+    $('syncRecall').disabled = $('syncForget').disabled = busy;
+    $('syncSetup').inert = !!busy;
     go.disabled = busy;
     go.textContent = busy ? uiText('Синхронизация…') : connected ? uiText('Синхронизировать') : uiText('Подключить и синхронизировать');
     $('syncDisconnect').hidden = !connected;
@@ -112,6 +128,8 @@ function createSync({ send, setOverlay, copyText, incognito }) {
       $('syncTarget').textContent = mode === 'folder' ? m.folder : m.base;
       $('syncLast').textContent = m.last ? uiText('Последний обмен') + ' · ' + new Date(m.last * 1000).toLocaleString(uiLanguage) : uiText('Первое подключение…');
       $('syncInterval').textContent = m.automatic ? uiText('Каждые 5 минут до выхода из Silqo') : uiText('Синхронизация вручную');
+      for (const p of parts) p.checked = m.filter?.[p.dataset.share] !== false;
+      $('syncKinds').textContent = parts.filter(p => p.checked).map(p => p.parentNode.textContent).join(' · ');
       stats(m.report);
     }
     message(m.error ? errors[m.error] || errors.network : '', !!m.error);
@@ -119,6 +137,8 @@ function createSync({ send, setOverlay, copyText, incognito }) {
   function run() {
     if (busy || incognito) return;
     if (connected) { go.disabled = true; action('run'); return; }
+    const filter = Object.fromEntries(parts.map(p => [p.dataset.share, p.checked]));
+    if (!Object.values(filter).some(Boolean)) { message(uiText('Выберите хотя бы одну категорию.'), true); return; }
     const server = mode === 'server';
     if (!server && !selected) { message(errors.folder, true); return; }
     if (server && !base.value.trim()) { message(errors.address, true); return; }
@@ -131,9 +151,12 @@ function createSync({ send, setOverlay, copyText, incognito }) {
     }
     go.disabled = true;
     action('connect', { mode, key: key.value.trim(), base: server ? base.value.trim() : '',
-      token: server ? token.value.trim() : '', automatic: $('syncAuto').checked });
+      token: server ? token.value.trim() : '', automatic: $('syncAuto').checked, filter, remember: $('syncStore').checked });
   }
   $('deskSync').addEventListener('click', open);
+  $('syncStore').addEventListener('change', () => { $('syncStoreHint').hidden = !$('syncStore').checked; });
+  $('syncRecall').addEventListener('click', () => { if (!busy && !connected) { wipe(); action('recall'); } });
+  $('syncForget').addEventListener('click', () => { if (!busy) { $('syncStore').checked = false; $('syncStoreHint').hidden = true; action('forget'); } });
   $('syncMode').addEventListener('click', (e) => {
     const v = e.target.closest('[data-transport]')?.dataset.transport;
     if (v && v !== mode) choose(v);
@@ -142,7 +165,7 @@ function createSync({ send, setOverlay, copyText, incognito }) {
   $('syncPick').addEventListener('click', () => action('pick'));
   $('syncGuide').addEventListener('click', () => {
     close();
-    send({ cmd: 'new_tab', input: 'https://github.com/Vanilla-SilQ-HD/Axiom/tree/main/server/silqo-sync' });
+    send({ cmd: 'new_tab', input: 'https://github.com/Vanilla-SilQ-HD/Silqo/tree/main/server/silqo-sync' });
   });
   $('syncGenerate').addEventListener('click', () => {
     if (key.value) { message(uiText('Чтобы создать новый ключ, сначала очистите поле.')); return; }

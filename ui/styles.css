@@ -795,6 +795,9 @@ button.pf-row:hover,.pf-row:not(.pf-current):hover,.pf-rule:hover{background:var
 .pf-photo img{width:100%;height:100%;min-width:0;min-height:0;border-radius:50%;object-fit:cover}
 #profileBtn .pf-avatar{width:22px;height:22px;font-size:9px}
 #profileBtn .pf-photo{padding:2px}
+#profileBtn.pf-isolated .pf-avatar{outline:2px solid var(--acc);outline-offset:2px}
+#profileView{display:flex;width:fit-content;max-width:100%;margin-bottom:13px;flex-wrap:wrap}
+#profileContainerNote{line-height:1.55}
 #profileBtn .pf-avatar .i{width:15px;height:15px}
 .pf-info{flex:1;min-width:0}
 .pf-info strong,.pf-info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -880,6 +883,13 @@ button.pf-row:hover,.pf-row:not(.pf-current):hover,.pf-rule:hover{background:var
 .ns-list .sl b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Настройки → Безопасность: сайты с решениями, под каждым — его разрешения. */
 .pm-findrow{min-height:58px}
+.pm-filters,.ab-stats{flex-wrap:wrap}
+.pm-filters .sl,.ab-stats .sl{flex:1 1 155px}
+.pm-filters select{max-width:100%;flex:0 1 auto}
+.pm-filters[hidden]{display:none}
+.ab-week{display:flex;align-items:flex-end;justify-content:space-between;gap:6px;max-width:100%;font-size:10px;color:var(--t2)}
+.ab-week span{display:grid;place-items:center;gap:5px;min-width:16px}
+.ab-week i{display:block;width:12px;background:var(--acc);border-radius:3px}
 .pm-find{flex:1;margin:0}
 .pm-site{padding:12px 0 8px;border-top:1px solid var(--line)}
 .pm-findrow[hidden]+#pmSites>.pm-site:first-child,.pm-findrow[hidden]+#pmSites>.srow:first-child{border-top:0}
@@ -1596,9 +1606,9 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
    поверх интерфейса, её это не касается. */
 .wall{position:fixed;inset:0;z-index:-1;display:none;overflow:hidden;pointer-events:none}
 [data-wall] .wall{display:block}
-.wall::before{content:"";position:absolute;inset:calc(var(--glass-blur,0px)*-2);background:var(--wall) center/cover no-repeat;filter:blur(var(--glass-blur,0px))}
+.wall::before{content:"";position:absolute;inset:calc(var(--glass-blur,0px)*-2);background:var(--wall) var(--wall-position,center)/var(--wall-size,cover) no-repeat;filter:blur(var(--glass-blur,0px))}
 .wall::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--veil,1);transition:background-color var(--d3)}
-.nt-wall{position:absolute;inset:0;display:none;pointer-events:none;background:var(--wall) center/cover no-repeat fixed}
+.nt-wall{position:absolute;inset:0;display:none;pointer-events:none;background:var(--wall) var(--wall-position,center)/var(--wall-size,cover) no-repeat fixed}
 .nt-wall::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--wall-dim,0)}
 [data-wall-nt] .nt-wall{display:block}
 [data-wall-nt] .nt-glow{display:none}

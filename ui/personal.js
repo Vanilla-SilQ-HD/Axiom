@@ -1,0 +1,185 @@
+'use strict';
+// Набор сочетаний одинаков в оболочке и в src/ui/hotkeys.rs.
+const personal = (() => {
+  const keys = 'AYEFB', letters = keys + 'GHLMOPUS';
+  const actions = ['tab_library', 'vertical_tabs', 'desk', 'focus_mode', 'bookmarks_bar'];
+  const labels = ['Библиотека вкладок', 'Вертикальные вкладки', 'Боковая панель', 'Режим концентрации', 'Панель закладок'];
+  const palette = ['mode','hue','tint','accent','oled','radius','gap','font','fontSize',
+    'bgKind','bgColor','bgFrom','bgVia','bgTo','bgAngle','bgDim','bgNewtab','wallFit','wallX','wallY',
+    'glass','glassBlur','depth','colTab','colOmni','colText','colIcons'];
+  const zones = ['UTC','Europe/Moscow','Europe/Berlin','Europe/London','Europe/Istanbul','Asia/Dubai',
+    'Asia/Almaty','Asia/Tbilisi','Asia/Tokyo','Asia/Shanghai','America/New_York','America/Chicago','America/Los_Angeles','Australia/Sydney'];
+  const t = (ru, en) => uiLanguage === 'en' ? en : ru;
+  function mapping(value) {
+    return typeof value === 'string' && value.length === keys.length && new Set(value).size === keys.length
+      && [...value].every(k => letters.includes(k)) ? value : keys;
+  }
+  let liveMap = keys;
+  function label(letter) { return 'Ctrl+Shift+' + liveMap[keys.indexOf(letter)]; }
+  function keyboard(code) {
+    if (!/^Key[A-Z]$/.test(code) || !letters.includes(code[3])) return undefined;
+    return actions[liveMap.indexOf(code[3])] || null;
+  }
+  function configure(a) {
+    liveMap = mapping(a.shortcuts);
+    for (const [id, letter] of [['libraryBtn','A'], ['deskBtn','E']]) {
+      const btn = document.getElementById(id);
+      const hint = label(letter);
+      btn.title = btn.getAttribute('aria-label') + ' (' + hint + ')';
+      btn.setAttribute('aria-keyshortcuts', hint.replace('Ctrl', 'Control'));
+    }
+    const root = document.documentElement;
+    root.style.setProperty('--wall-size', a.bgKind === 'image' && a.wallFit === 'contain' ? 'contain' : 'cover');
+    const pct = v => (Number.isFinite(+v) ? Math.min(100, Math.max(0, +v)) : 50) + '%';
+    root.style.setProperty('--wall-position', a.bgKind === 'image' ? pct(a.wallX) + ' ' + pct(a.wallY) : 'center');
+  }
+
+  function buildSettings(ax) {
+    const $ = id => document.getElementById(id);
+    const keyboardHost = $('keyEditor');
+    if (!keyboardHost || keyboardHost.children.length) return;
+    const table = document.createElement('div');
+    table.className = 'card';
+    const selectors = labels.map((name, i) => {
+      const row = document.createElement('label');
+      row.className = 'srow';
+      const text = document.createElement('b');
+      text.textContent = uiText(name);
+      const box = document.createElement('select');
+      box.dataset.shortcut = i;
+      for (const c of letters) box.add(new Option('Ctrl+Shift+' + c, c));
+      box.onchange = () => {
+        const updated = [...mapping(ax.A.shortcuts)];
+        const j = updated.indexOf(box.value);
+        if (j >= 0) updated[j] = updated[i];
+        updated[i] = box.value;
+        ax.setA('shortcuts', updated.join(''));
+        ax.saveSettings(true);
+        selectors.forEach((s, j) => { s.value = updated[j]; });
+      };
+      row.append(text, box);
+      table.append(row);
+      return box;
+    });
+    keyboardHost.append(table);
+    $('keyReset').onclick = () => { ax.setA('shortcuts', keys); ax.saveSettings(true); };
+    const tz = $('secondZone');
+    for (const z of zones) tz.add(new Option(z.replaceAll('_',' '), z));
+    $('savePalette').onclick = () => {
+      const input = $('paletteName');
+      const name = input.value.trim().slice(0, 40);
+      if (!name) { input.focus(); return; }
+      const current = themes(ax.A);
+      if (current.some(p => p.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+        ax.toast(t('Выберите другое имя темы', 'Choose a different theme name')); return;
+      }
+      if (current.length >= 12) { ax.toast(t('Уже сохранено 12 тем', 'You already have 12 themes')); return; }
+      input.value = '';
+      ax.setA('myThemes', [...current, { name, values: colors(ax.A, ax.DEFAULTS) }]);
+      ax.toast(t('Тема сохранена', 'Theme saved'));
+    };
+    $('paletteName').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); $('savePalette').click(); }
+    });
+  }
+  function colors(values, base) {
+    const result = {};
+    for (const k of palette) if (typeof values[k] === typeof base[k]) result[k] = values[k];
+    return result;
+  }
+  function themes(a) {
+    return (Array.isArray(a.myThemes) ? a.myThemes : []).slice(0, 12).filter(p => p
+      && typeof p.name === 'string' && p.name.length <= 40 && p.values && typeof p.values === 'object');
+  }
+  function sync(ax) {
+    if (!document.getElementById('keyEditor')) return;
+    buildSettings(ax);
+    const keysNow = mapping(ax.A.shortcuts);
+    for (const el of document.querySelectorAll('[data-shortcut]')) el.value = keysNow[Number(el.dataset.shortcut)];
+    for (const el of document.querySelectorAll('[data-keyhint]')) el.textContent = label(el.dataset.keyhint);
+    const list = document.getElementById('savedPalettes');
+    const current = themes(ax.A);
+    const signature = JSON.stringify(current);
+    if (signature === list.dataset.signature) return;
+    list.dataset.signature = signature;
+    list.replaceChildren();
+    current.forEach(({name,values},i) => {
+      const card = document.createElement('div');
+      card.className = 'palette-card';
+      const apply = document.createElement('button');
+      apply.textContent = name;
+      apply.title = t('Применить тему', 'Apply theme') + ' · ' + name;
+      const chip = document.createElement('i');
+      if (/^#[0-9a-f]{6}$/i.test(values.accent)) chip.style.backgroundColor = values.accent;
+      apply.prepend(chip);
+      apply.onclick = () => {
+        const saved = colors(values, ax.DEFAULTS);
+        if (saved.bgKind === 'image' && !(+ax.A.bgImage > 0)) saved.bgKind = 'theme';
+        ax.mergeAppearance(saved);
+        ax.saveSettings(true);
+      };
+      const remove = document.createElement('button');
+      remove.className = 'ib sm';
+      remove.innerHTML = icon('x');
+      remove.setAttribute('aria-label', t('Убрать тему', 'Remove theme') + ' · ' + name);
+      remove.onclick = () => ax.setA('myThemes', current.filter((_, n) => n !== i));
+      card.append(apply, remove);
+      list.append(card);
+    });
+  }
+  return { configure, keyboard, sync, label, zones };
+})();
+
+function createHomeWidgets({ send, desk, tabs, incognito }) {
+  const root = document.getElementById('homeWidgets');
+  let visible = false, settings = {}, stats = null, timer = null, requested = false;
+  function card(key, text, count, line, action) {
+    const node = document.createElement(action ? 'button' : 'div');
+    node.className = 'home-widget';
+    node.dataset.widget = key;
+    for (const [tag, value] of [['span', text], ['b', count], ['small', line]]) {
+      const child = document.createElement(tag);
+      child.textContent = String(value);
+      node.append(child);
+    }
+    if (action) node.onclick = action;
+    return node;
+  }
+  function draw() {
+    if (!visible || incognito) { root.hidden = true; return; }
+    const out = [];
+    const en = uiLanguage === 'en';
+    if (settings.homeZone && personal.zones.includes(settings.homeZone)) {
+      try {
+        const time = new Intl.DateTimeFormat(uiLocale, { timeZone: settings.homeZone, hour: '2-digit', minute: '2-digit' }).format();
+        out.push(card('zone', en ? 'World clock' : 'Мировое время', time, settings.homeZone.split('/').pop().replaceAll('_', ' ')));
+      } catch { /* Нет данных о часовом поясе. */ }
+    }
+    if (settings.homeResources) {
+      const web = tabs().filter(t => /^https?:/.test(t.url));
+      out.push(card('tasks', uiText('Вкладки'), web.length, (en ? 'Sleeping' : 'Спят') + ' · ' + web.filter(t => t.sleeping).length, () => send({cmd:'center', action:{op:'tasks'}})));
+    }
+    if (settings.homeReading) out.push(card('reading', en ? 'Unread' : 'Не прочитано', stats?.reading ?? '—', stats?.article || uiText('Список чтения'), () => desk.reveal('reading')));
+    if (settings.homeNotes) out.push(card('notes', uiText('Заметки'), stats?.notes ?? '—', stats?.pinned || uiText('Боковая панель'), () => desk.reveal('notes')));
+    root.replaceChildren(...out);
+    root.hidden = !out.length;
+  }
+  function render(on, a) {
+    visible = on && !incognito;
+    if (a.homeNotes !== settings.homeNotes || a.homeReading !== settings.homeReading || !visible) { stats = null; requested = false; }
+    settings = { homeZone: a.homeZone, homeNotes: a.homeNotes, homeReading: a.homeReading, homeResources: a.homeResources };
+    if (visible && (a.homeNotes || a.homeReading) && !requested) {
+      requested = true;
+      send({cmd:'center', action:{op:'widgets'}});
+    }
+    clearInterval(timer);
+    if (visible && a.homeZone) timer = setInterval(draw, 15000);
+    draw();
+  }
+  function refresh() {
+    if (visible && (settings.homeReading || settings.homeNotes)) {
+      send({cmd:'center', action:{op:'widgets'}});
+    }
+  }
+  return { render, refresh, result(m) { if (visible) { stats = m; draw(); } } };
+}

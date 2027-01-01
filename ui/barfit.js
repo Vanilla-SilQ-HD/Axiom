@@ -25,7 +25,7 @@ function createBarFit(ax) {
   menu.className = 'dlp tabm actm';
   menu.id = 'actm';
   menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Ещё кнопки панели');
+  menu.setAttribute('aria-label', uiText('Ещё кнопки панели'));
   document.getElementById('app').append(menu);
 
   const shown = (el) => !el.hidden && getComputedStyle(el).display !== 'none';
@@ -159,9 +159,12 @@ function createBarFit(ax) {
     netBtn: { t: 'Прокси', check: (el) => el.getAttribute('aria-pressed') === 'true' },
     aiBtn: { t: 'AI Mode', k: 'Ctrl+K', check: (el) => el.classList.contains('on') },
     profileBtn: { t: uiText('Профили Silqo') },
-    deskBtn: { t: uiText('Боковая панель'), k: 'Ctrl+Shift+E' },
-    libraryBtn: { t: uiText('Библиотека вкладок'), k: 'Ctrl+Shift+A' },
-    setBtn: { t: 'Настройки', k: 'Ctrl+,' },
+    toolsTasks: { t: uiText('Диспетчер задач'), k: 'Shift+Esc' },
+    toolsSync: { t: uiText('Синхронизация Silqo') },
+    toolsHistory: { t: uiText('История'), k: 'Ctrl+H' },
+    deskBtn: { t: uiText('Боковая панель'), get k() { return personal.label('E'); } },
+    libraryBtn: { t: uiText('Библиотека вкладок'), get k() { return personal.label('A'); } },
+    setBtn: { t: uiText('Настройки'), k: 'Ctrl+,' },
   };
   function picture(el) {
     const img = el.querySelector('img');

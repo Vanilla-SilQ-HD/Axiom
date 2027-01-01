@@ -47,6 +47,42 @@ impl AssistantKey {
     }
 }
 
+/// Независимый от паролей и помощника ключ подключения. Защищаем одной
+/// записью и ключ, и токен, и адрес, чтобы нельзя было подменить получателя.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct SyncKey {
+    reference: String,
+    data: Sealed,
+}
+
+impl SyncKey {
+    const APP: &str = "silqo-sync";
+
+    fn unlock(&self) -> Result<SecretKey> {
+        let value = platform::lookup(&self.reference, Self::APP)?;
+        let bytes = Zeroizing::new(decode_hex(&value)?);
+        Ok(SecretKey(bytes.as_slice().try_into()?))
+    }
+
+    pub(crate) fn wrap(context: &[u8], data: &[u8], previous: Option<Self>) -> Result<Self> {
+        let (key, reference) = if let Some(old) = previous {
+            (old.unlock()?, old.reference)
+        } else {
+            let key = SecretKey::random();
+            let reference = platform::store(&Zeroizing::new(hex(&key.0)), Self::APP)?;
+            (key, reference)
+        };
+        Ok(Self {
+            reference,
+            data: seal(&key, context, data)?,
+        })
+    }
+
+    pub(crate) fn read(&self, context: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        Ok(Zeroizing::new(open(&self.unlock()?, context, &self.data)?))
+    }
+}
+
 impl PasswordStore {
     pub fn automatic(profile: &Path) -> Self {
         Self {
@@ -216,6 +252,8 @@ mod platform {
         if secret.is_some() {
             let label = if app == super::AssistantKey::APP {
                 "--label=Silqo Assistant"
+            } else if app == super::SyncKey::APP {
+                "--label=Silqo Sync"
             } else {
                 "--label=Silqo Browser"
             };

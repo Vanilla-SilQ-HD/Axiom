@@ -365,6 +365,26 @@ impl App {
 
     // ---------- Настройки → Безопасность ----------
 
+    pub(super) fn revoke_permission(&mut self, kind: Perm) {
+        if self.permission_store().revoke(kind) {
+            self.permissions.once.retain(|(_, _, k)| *k != kind);
+            self.save_permissions();
+        }
+    }
+
+    pub(super) fn clear_site_decisions(&mut self) {
+        let store = self.permission_store();
+        if store.sites().is_empty() {
+            return;
+        }
+        store.clear_sites();
+        if let Some(store) = &self.permissions.store
+            && let Err(err) = store.save(&self.paths)
+        {
+            eprintln!("разрешения сайтов не сброшены: {err:#}");
+        }
+    }
+
     pub(super) fn set_site_permission(
         &mut self,
         site: &str,

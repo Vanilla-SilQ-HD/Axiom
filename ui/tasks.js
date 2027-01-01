@@ -30,7 +30,11 @@ const tkInternal = (t) => String(t?.url || '').startsWith('silqo://');
 function createTasks(ax) {
   const $ = (s, r = document) => r.querySelector(s);
   // Сколько секунд держит мини-график.
-  const SPAN = 60;
+  const MAX_SPAN = 900;
+  let period = 60;
+  let energy = false;
+  let paused = false;
+  const t = (ru, en) => uiLanguage === 'en' ? en : ru;
   // Части самого браузера: значок, название, что это. `linux` — подпись там,
   // где по вкладкам память не видна (WebKitGTK не говорит, чей процесс).
   const PARTS = {
@@ -51,7 +55,7 @@ function createTasks(ax) {
   page.id = 'tasks';
   page.innerHTML = `<div class="tk-in">
       <header class="tk-head">
-        <span class="tk-t"><h2>${uiText('Диспетчер задач')}</h2><p>${uiText('Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Обновляется каждую секунду.')}</p></span>
+        <span class="tk-t"><h2>${uiText('Диспетчер задач')}</h2><p>${uiText('Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Статистика собирается, пока открыт диспетчер.')}</p></span>
         <button class="btn" data-k="sleep-all" title="${uiText('Выгрузить из памяти фоновые вкладки, которые можно усыпить')}">${icon('moon')}<span>${uiText('Усыпить фоновые')}</span></button>
       </header>
       <section class="tk-sum">
@@ -83,6 +87,24 @@ function createTasks(ax) {
           </div>
         </div>
       </section>
+      <section class="tk-stats">
+        <div class="tk-period">
+          <label>${t('Период','Period')} <select id="tkPeriod"><option value="60">1 ${uiText('мин')}</option><option value="300">5 ${uiText('мин')}</option><option value="900">15 ${uiText('мин')}</option></select></label>
+          <span id="tkCount"></span>
+          <button class="btn" id="tkPause">${t('Пауза','Pause')}</button>
+        </div>
+        <div class="tk-trend">
+          <div>${t('Средняя память', 'Average memory')}<b id="tkAvgMem">—</b></div>
+          <div>${t('Пик памяти', 'Peak memory')}<b id="tkPeakMem">—</b></div>
+          <div>${t('Средняя загрузка ЦП', 'Average CPU')}<b id="tkAvgCpu">—</b></div>
+          <div>${t('Пик ЦП', 'Peak CPU')}<b id="tkPeakCpu">—</b></div>
+        </div>
+        <p id="tkPower"></p>
+      </section>
+      <div class="tk-filters">
+        <input type="search" id="tkQuery" maxlength="160" placeholder="${t('Название или адрес вкладки','Tab title or URL')}" aria-label="${t('Поиск по вкладкам','Find tabs')}">
+        <select id="tkFilter" aria-label="${t('Состояние вкладки','Tab state')}"><option value="all">${t('Все вкладки','All tabs')}</option><option value="live">${t('Активные в памяти','In memory')}</option><option value="sleep">${t('Спящие','Sleeping')}</option><option value="keep">${uiText('Не усыплять')}</option><option value="sound">${t('Со звуком','Playing audio')}</option></select>
+      </div>
       <div class="tk-sec"><h4>${uiText('Вкладки этого окна')}</h4><span class="tk-sort" role="radiogroup" aria-label="${uiText('Порядок')}">${Object.entries(SORTS).map(([k, v]) => `<button role="radio" data-sort="${k}">${v}</button>`).join('')}</span></div>
       <div class="tk-card" id="tkList" role="list"></div>
       <div class="tk-linux" id="tkLinux" hidden>${icon('cpu')}<span>${uiText('Движок не сообщил расход по вкладкам. Общая память страниц показана в строке «Страницы сайтов».')}</span></div>
@@ -102,7 +124,7 @@ function createTasks(ax) {
   let poll = 0;
   let last = null;
   let sort = 'mem';
-  // История итогов для мини-графиков: [{ at, mem, cpu }], не дольше SPAN секунд.
+  // История итогов для мини-графиков: [{ at, mem, cpu }], не дольше MAX_SPAN секунд.
   let hist = [];
   // Вкладки, которые просили усыпить: «засыпает…», пока Rust не скажет, что спит.
   const sleeping = new Map();
@@ -144,6 +166,16 @@ function createTasks(ax) {
     $('#tkTabsSub', page).textContent = zz
       ? `${zz} ${uiPlural(zz, 'спит', 'спят', 'спят')}`
       : tabs.length ? uiText('Спящих нет') : uiText('Открытых сайтов нет');
+    const metric = (kind, prefix, format) => {
+      const values = sparkPts(kind).map(p => p[kind]);
+      const avg = values.reduce((total, x) => total + x, 0) / values.length;
+      $('#tkAvg' + prefix, page).textContent = values.length ? format(avg) : '—';
+      $('#tkPeak' + prefix, page).textContent = values.length ? format(Math.max(...values)) : '—';
+      return values.length;
+    };
+    const nSamples = metric('mem', 'Mem', tkMem);
+    metric('cpu', 'Cpu', tkCpu);
+    $('#tkCount', page).textContent = t('Замеров', 'Samples') + ' · ' + nSamples;
     drawSpark($('#tkMemSpark', page), 'mem');
     drawSpark($('#tkCpuSpark', page), 'cpu');
   }
@@ -156,7 +188,7 @@ function createTasks(ax) {
   function scales(kind, pts, w, h) {
     const vals = pts.map((p) => (kind === 'mem' ? p.mem : p.cpu));
     const now = pts[pts.length - 1].at;
-    const span = Math.min(SPAN * 1000, Math.max(10000, now - pts[0].at));
+    const span = Math.min(period * 1000, Math.max(10000, now - pts[0].at));
     let lo = 0;
     let hi = Math.max(10, Math.max(...vals) * 1.2);
     if (kind === 'mem') {
@@ -171,7 +203,7 @@ function createTasks(ax) {
       y: (v) => h - 3 - ((v - lo) / (hi - lo || 1)) * (h - 8),
     };
   }
-  const sparkPts = (kind) => hist.filter((p) => (kind === 'mem' ? p.mem : p.cpu) != null);
+  const sparkPts = (kind) => hist.filter((p) => hist.at(-1).at - p.at <= period * 1000 && (kind === 'mem' ? p.mem : p.cpu) != null);
   function drawSpark(box, kind) {
     const pts = sparkPts(kind);
     if (pts.length < 2) { box.innerHTML = ''; return; }
@@ -235,7 +267,7 @@ function createTasks(ax) {
       + '<span class="tk-name"><span class="tk-title"></span><span class="tk-host"></span><span class="tk-tags"></span></span>'
       + '<span class="tk-mem"><b></b><i class="tk-bar"><i></i></i></span>'
       + '<span class="tk-cpu"></span>'
-      + `<span class="tk-act"><button class="ib sm" data-k="sleep" title="${uiText('Усыпить — выгрузить из памяти, вкладка останется')}">${icon('moon')}</button>`
+      + `<span class="tk-act"><button class="ib sm" data-k="keep">${icon('cup')}</button><button class="ib sm" data-k="sleep" title="${uiText('Усыпить — выгрузить из памяти, вкладка останется')}">${icon('moon')}</button>`
       + `<button class="ib sm" data-k="close" title="${uiText('Закрыть вкладку')}">${icon('x')}</button></span>`;
     el.addEventListener('animationend', () => el.classList.remove('in'), { once: true });
     return el;
@@ -248,8 +280,19 @@ function createTasks(ax) {
     if (use?.shared) tags.push(`<span class="tk-tag txt" title="${uiText('Делит процесс с другими вкладками того же сайта: здесь его доля')}">${uiText('общий процесс')}</span>`);
     return tags.join('');
   }
+  const query = $('#tkQuery', page), filter = $('#tkFilter', page);
   function renderTabs(v) {
-    const tabs = ax_tabs().filter((t) => !tkInternal(t));
+    const needle = query.value.trim().toLocaleLowerCase();
+    const tabs = ax_tabs().filter(item => {
+      if (tkInternal(item) || !((item.title || '') + ' ' + item.url).toLocaleLowerCase().includes(needle)) return false;
+      switch (filter.value) {
+        case 'live': return !item.sleeping;
+        case 'sleep': return item.sleeping;
+        case 'keep': return item.no_sleep || item.site_no_sleep;
+        case 'sound': return item.audible;
+        default: return true;
+      }
+    });
     const use = new Map((v.tabs || []).map((u) => [u.id, u]));
     const now = Date.now();
     for (const [id, at] of sleeping) if (now - at > 6000) sleeping.delete(id);
@@ -294,6 +337,11 @@ function createTasks(ax) {
       else if (u) { memB.textContent = tkMem(u.memory); bar.style.width = `${Math.max(1.5, (u.memory / maxMem) * 100)}%`; }
       else { memB.textContent = '…'; bar.style.width = '0%'; }
       el.querySelector('.tk-cpu').textContent = zz || !v.per_tab || !v.cpu_ready || !u ? '' : tkCpu(u.cpu);
+      const keep = el.querySelector('[data-k=keep]');
+      keep.hidden = !/^https?:/.test(t.url);
+      keep.title = t.site_no_sleep ? uiText('Разрешить усыпление сайта') : uiText('Не усыплять сайт');
+      keep.setAttribute('aria-label', keep.title);
+      keep.setAttribute('aria-pressed', String(!!t.site_no_sleep));
       const sleepBtn = el.querySelector('[data-k=sleep]');
       sleepBtn.hidden = zz || going;
       // Строка на своём месте: двигаем, только если она стоит не там.
@@ -311,7 +359,7 @@ function createTasks(ax) {
       }
     }
     list.classList.toggle('empty', !tabs.length);
-    if (!tabs.length) list.dataset.empty = uiText('Открытых сайтов нет: только служебные вкладки Silqo');
+    if (!tabs.length) list.dataset.empty = needle || filter.value !== 'all' ? t('Нет подходящих вкладок', 'No matching tabs') : uiText('Открытых сайтов нет: только служебные вкладки Silqo');
     $('#tkLinux', page).hidden = !!v.per_tab;
   }
   function collapse(el) {
@@ -359,12 +407,12 @@ function createTasks(ax) {
 
   // ---------- ответ Rust ----------
   function onData(m) {
-    if (!m || typeof m !== 'object' || !m.total) return;
+    if (paused || !m || typeof m !== 'object' || !m.total) return;
     last = m;
     if (!shown) return;
     const now = Date.now();
     hist.push({ at: now, mem: m.total.memory, cpu: m.cpu_ready ? m.total.cpu : null });
-    hist = hist.filter((h) => now - h.at <= SPAN * 1000 + 1500);
+    hist = hist.filter((h) => now - h.at <= MAX_SPAN * 1000 + 1500).slice(-1800);
     page.classList.add('ready');
     renderSummary(m);
     renderTabs(m);
@@ -380,6 +428,7 @@ function createTasks(ax) {
     if (!row || row.classList.contains('out')) return;
     const id = +row.dataset.id;
     const k = e.target.closest('[data-k]')?.dataset.k;
+    if (k === 'keep') { ax.send({ cmd: 'toggle_site_no_sleep', id }); return; }
     if (k === 'sleep') { sleepTab(id); return; }
     if (k === 'close') { ax.send({ cmd: 'close_tab', id }); return; }
     ax.send({ cmd: 'activate_tab', id });
@@ -418,21 +467,42 @@ function createTasks(ax) {
   syncSort();
 
   // ---------- снаружи ----------
-  function ask() { if (document.visibilityState === 'visible') ax.send({ cmd: 'tasks' }); }
+  function ask() { if (!paused && document.visibilityState === 'visible') ax.send({ cmd: 'tasks' }); }
+  function schedule() {
+    clearInterval(poll);
+    if (!shown || paused) return;
+    ask();
+    poll = setInterval(ask, energy ? 3000 : 1000);
+  }
+  function power(budget) {
+    const changed = energy !== budget.energy;
+    energy = budget.energy;
+    const label = energy ? t('Энергосбережение', 'Energy saver') : budget.memory ? t('Экономия памяти', 'Memory saver') : t('Обычный режим', 'Normal mode');
+    $('#tkPower', page).textContent = label + ' · ' + (energy ? t('Замер раз в 3 секунды', 'Samples every 3 seconds') : t('Замер каждую секунду', 'Samples every second'));
+    if (changed) schedule();
+  }
+  $('#tkPause', page).onclick = e => {
+    paused = !paused;
+    e.currentTarget.textContent = paused ? t('Продолжить', 'Resume') : t('Пауза', 'Pause');
+    schedule();
+  };
+  $('#tkPeriod', page).onchange = e => {
+    period = Number(e.target.value);
+    if (last) renderSummary(last);
+  };
+  query.oninput = filter.onchange = () => { if (last) renderTabs(last); };
   // `on` — активна вкладка диспетчера. Пока она на экране — замер раз в секунду.
   function render(on) {
     if (on === shown) { if (on) sync(); return; }
     shown = on;
     clearInterval(poll);
     if (!on) { tip.classList.remove('on'); return; }
-    hist = [];
     page.scrollTop = 0;
-    ask();
-    poll = setInterval(ask, 1000);
+    schedule();
     if (last) { renderTabs(last); }
   }
 
-  return { render, onData, sync, isShown: () => shown, last: () => last };
+  return { render, onData, sync, power, isShown: () => shown, last: () => last };
 }
 
 // Плашка памяти во вкладке под курсором: навели на вкладку — через секунду в ней

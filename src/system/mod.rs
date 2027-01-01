@@ -17,6 +17,7 @@ mod linux;
 pub mod memory;
 #[cfg(windows)]
 pub mod mixer;
+pub mod power;
 pub mod profile_shortcut;
 #[cfg(windows)]
 mod refresh;

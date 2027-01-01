@@ -11,6 +11,51 @@ use wry::WebView;
 
 use crate::events::UserEvent;
 
+/// Одно окружение клавиатуры на процесс профиля. Назначения меняются
+/// атомарно во всех окнах, в том числе в уже открытых WebView.
+const DEFAULT_KEYS: [u8; 5] = *b"AYEFB";
+static KEYS: std::sync::RwLock<[u8; 5]> = std::sync::RwLock::new(DEFAULT_KEYS);
+
+fn mapping(value: &str) -> [u8; 5] {
+    if let Ok(keys) = <[u8; 5]>::try_from(value.as_bytes())
+        && keys
+            .iter()
+            .enumerate()
+            .all(|(i, k)| b"AYEFBGHLMOPUS".contains(k) && !keys[..i].contains(k))
+    {
+        keys
+    } else {
+        DEFAULT_KEYS
+    }
+}
+pub(crate) fn valid_mapping(value: &str) -> bool {
+    value.as_bytes() == mapping(value)
+}
+
+pub fn configure(settings: &crate::settings::Settings) {
+    let value = settings
+        .appearance
+        .get("shortcuts")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    if let Ok(mut keys) = KEYS.write() {
+        *keys = mapping(value);
+    }
+}
+
+fn remapped(k: u32, keys: [u8; 5]) -> Option<Hotkey> {
+    let index = keys.iter().position(|v| u32::from(*v) == k)?;
+    Some(
+        [
+            Hotkey::TabLibrary,
+            Hotkey::VerticalTabs,
+            Hotkey::Desk,
+            Hotkey::FocusMode,
+            Hotkey::BookmarksBar,
+        ][index],
+    )
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hotkey {
     NewTab,
@@ -226,6 +271,14 @@ impl Hotkey {
         const VK_OEM_PLUS: u32 = 0xBB;
         const VK_OEM_MINUS: u32 = 0xBD;
         let key = |c: u8| u32::from(c);
+        if ctrl
+            && shift
+            && !alt
+            && let Ok(keys) = KEYS.read()
+            && let Some(hotkey) = remapped(vk, *keys)
+        {
+            return Some(hotkey);
+        }
         Some(match (vk, ctrl, shift, alt) {
             (v, true, true, false) if v == key(b'T') => Self::RestoreTab,
             (v, true, true, false) if v == key(b'R') => Self::HardReload,
@@ -256,11 +309,6 @@ impl Hotkey {
             (VK_ESCAPE, false, true, false) => Self::TaskManager,
             (VK_COMMA, true, false, false) => Self::Settings,
             (v, true, false, false) if v == key(b'D') => Self::Bookmark,
-            (v, true, true, false) if v == key(b'A') => Self::TabLibrary,
-            (v, true, true, false) if v == key(b'Y') => Self::VerticalTabs,
-            (v, true, true, false) if v == key(b'E') => Self::Desk,
-            (v, true, true, false) if v == key(b'F') => Self::FocusMode,
-            (v, true, true, false) if v == key(b'B') => Self::BookmarksBar,
             (v, true, false, false) if v == key(b'J') => Self::Downloads,
             (v, true, false, false) if v == key(b'H') => Self::History,
             (VK_LEFT, false, false, true) => Self::Back,
@@ -535,6 +583,17 @@ fn vk_from_keyval(keyval: u32) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcut_assignment_is_atomic_and_avoids_reserved_combinations() {
+        let map = mapping("GPBFA");
+        assert_eq!(remapped(u32::from(b'G'), map), Some(Hotkey::TabLibrary));
+        assert_eq!(remapped(u32::from(b'A'), map), Some(Hotkey::BookmarksBar));
+        assert_eq!(remapped(u32::from(b'E'), map), None);
+        for bad in ["AYEFA", "AYEFT", "AYEFV", "AYE", "аBCD", "AYEFW"] {
+            assert_eq!(mapping(bad), DEFAULT_KEYS);
+        }
+    }
 
     #[test]
     fn names_roundtrip() {

@@ -5,14 +5,14 @@ pkgver=1.0.0
 pkgrel=1
 pkgdesc='Silqo — браузер на Rust с интерфейсом на русском и английском языках'
 arch=('x86_64')
-url='https://github.com/Vanilla-SilQ-HD/Axiom'
+url='https://github.com/Vanilla-SilQ-HD/Silqo'
 license=('MIT')
 # Видео: H.264/HEVC/AAC (mp4) декодирует gst-libav, VP8/VP9 — gst-plugins-good. Без них
 # WebKitGTK показывает вместо видео чёрный прямоугольник.
 # Библиотеки — по DT_NEEDED бинарника (libdbus-1 тянет tao); xdg-utils и curl — внешние команды.
-depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'gdk-pixbuf2' 'dbus' 'libgcc' 'libstdc++' 'glibc'
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'gdk-pixbuf2' 'dbus' 'libgcc' 'glibc'
          'xdg-utils' 'hicolor-icon-theme' 'curl' 'gst-plugins-good' 'gst-libav')
-optdepends=('libsecret: password manager via Secret Service')
+optdepends=('libsecret: password manager and saved sync connection via Secret Service')
 makedepends=('cargo')
 options=('!lto' '!debug')
 # Локальный git archive из Release или README.

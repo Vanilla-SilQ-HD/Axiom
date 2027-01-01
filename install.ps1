@@ -5,7 +5,7 @@ param([switch]$Stable, [switch]$CheckOnly)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$repo = 'Vanilla-SilQ-HD/Axiom'
+$repo = 'Vanilla-SilQ-HD/Silqo'
 $releases = "https://github.com/$repo/releases"
 $name = 'Silqo-windows-x64.exe'
 

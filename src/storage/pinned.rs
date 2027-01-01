@@ -24,7 +24,7 @@ pub struct Pin {
     pub title: String,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Pinned {
     items: Vec<Pin>,
 }
@@ -55,6 +55,14 @@ impl Pinned {
     /// Список маленький и меняется по клику: пишем сразу.
     pub fn save(&self, paths: &Paths) -> anyhow::Result<()> {
         write_json(&paths.root.join(FILE), &self.items)
+    }
+
+    pub(super) fn pins(&self) -> &[Pin] {
+        &self.items
+    }
+    pub(super) fn merge_pins(&mut self, rows: Vec<Pin>) {
+        self.items.extend(rows);
+        *self = Self::from_items(std::mem::take(&mut self.items));
     }
 
     pub fn contains(&self, url: &str) -> bool {

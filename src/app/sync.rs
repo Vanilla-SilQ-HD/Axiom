@@ -12,7 +12,7 @@ use crate::{
     storage::{
         notebook::Notebook,
         now_secs,
-        sync::{Client, Error, Received, Report, Seen, Snapshot},
+        sync::{Client, Connection, Error, Filter, Received, Remember, Report, Seen, Snapshot},
         tab_library::Library,
     },
     system::dialog::{Pick, pick},
@@ -35,9 +35,18 @@ pub(super) struct Sync {
     report: Option<Report>,
     error: Option<Error>,
     seen: Seen,
+    filter: Filter,
+    saved: bool,
+    pending: Option<Connection>,
 }
 
 impl Sync {
+    pub(super) fn load(paths: &crate::storage::Paths) -> Self {
+        Self {
+            saved: Remember::exists(paths),
+            ..Self::default()
+        }
+    }
     fn send(&self, win: &Win) {
         if win.private {
             return;
@@ -52,6 +61,8 @@ impl Sync {
             &win.ui,
             &ToUi::SyncStatus {
                 mode: self.mode,
+                saved: self.saved,
+                filter: self.filter,
                 folder,
                 base: &self.base,
                 busy: self.busy,
@@ -69,6 +80,7 @@ impl Sync {
         }
         self.generation = self.generation.wrapping_add(1);
         self.mode = None;
+        self.pending = None;
         self.automatic = false;
         self.next = None;
         self.busy = false;
@@ -98,7 +110,7 @@ impl App {
                 self.sync.report = None;
                 self.sync.last = 0;
             }
-            SyncAction::Pick {} if self.sync.client.is_none() => {
+            SyncAction::Pick {} if self.sync.client.is_none() && !self.sync.busy => {
                 let title = if self.settings.ui_language == Language::En {
                     "Select a shared folder for Silqo"
                 } else {
@@ -123,35 +135,124 @@ impl App {
                 base,
                 token,
                 automatic,
-            } if self.sync.client.is_none() => {
-                let client = match mode {
-                    SyncMode::Folder => self
-                        .sync
-                        .folder
-                        .as_ref()
-                        .filter(|(w, _)| *w == self.cur)
-                        .ok_or(Error::Folder)
-                        .and_then(|(_, path)| Client::folder(&self.paths, path.clone(), key)),
-                    SyncMode::Server => Client::server(&self.paths, base.clone(), token, key),
+                remember,
+                filter,
+            } if self.sync.client.is_none() && !self.sync.busy => {
+                let folder = if mode == SyncMode::Folder {
+                    let Some((_, path)) = self.sync.folder.as_ref().filter(|(w, _)| *w == self.cur)
+                    else {
+                        self.sync.error = Some(Error::Folder);
+                        self.publish_sync();
+                        return;
+                    };
+                    Some(path.clone())
+                } else {
+                    None
                 };
-                match client {
-                    Ok(client) => {
-                        self.sync.client = Some(Arc::new(client));
-                        self.sync.mode = Some(mode);
-                        self.sync.automatic = automatic;
-                        self.sync.report = None;
-                        self.sync.last = 0;
-                        if mode == SyncMode::Server {
-                            self.sync.base = base;
-                        }
-                        self.exchange();
-                    }
-                    Err(e) => self.sync.error = Some(e),
+                self.connect_sync(
+                    Connection {
+                        folder,
+                        key,
+                        base,
+                        token,
+                        automatic,
+                        filter,
+                    },
+                    remember,
+                );
+            }
+            SyncAction::Recall {}
+                if self.sync.saved && !self.sync.busy && self.sync.client.is_none() =>
+            {
+                let id = self.sync.generation;
+                let paths = self.paths.clone();
+                let events = self.events.clone();
+                self.sync.busy = true;
+                self.sync.error = None;
+                if std::thread::Builder::new()
+                    .name("silqo-sync-open".into())
+                    .spawn(move || {
+                        let result = Connection::recall(&paths);
+                        let _ = events.send_event(UserEvent::SyncRecall(id, Box::new(result)));
+                    })
+                    .is_err()
+                {
+                    self.sync.busy = false;
+                    self.sync.error = Some(Error::Vault);
                 }
+            }
+            SyncAction::Forget {} if !self.sync.busy && self.sync.saved => {
+                self.sync.error = Remember::forget(&self.paths).err();
+                self.sync.saved = Remember::exists(&self.paths);
             }
             SyncAction::Run {} if !self.sync.busy => self.exchange(),
             _ => (),
         }
+        self.publish_sync();
+    }
+
+    fn connect_sync(&mut self, data: Connection, remember: bool) {
+        match data.client(&self.paths) {
+            Ok(client) => {
+                self.sync.client = Some(Arc::new(client));
+                self.sync.mode = Some(if data.folder.is_some() {
+                    SyncMode::Folder
+                } else {
+                    SyncMode::Server
+                });
+                self.sync.automatic = data.automatic;
+                self.sync.filter = data.filter;
+                self.sync.report = None;
+                self.sync.last = 0;
+                self.sync.folder = data.folder.clone().map(|p| (self.cur, p));
+                self.sync.base = data.base.clone();
+                self.sync.pending = remember.then_some(data);
+                self.exchange();
+            }
+            Err(e) => self.sync.error = Some(e),
+        }
+    }
+
+    pub(super) fn sync_recalled(&mut self, id: u64, result: Result<Connection, Error>) {
+        if self.sync.generation != id || !self.sync.busy {
+            return;
+        }
+        self.sync.busy = false;
+        if !self.wins.iter().any(|w| !w.private) {
+            return;
+        }
+        match result {
+            Ok(data) => self.connect_sync(data, false),
+            Err(e) => self.sync.error = Some(e),
+        }
+        self.publish_sync();
+    }
+
+    fn remember_sync(&mut self, data: Connection) {
+        let paths = self.paths.clone();
+        let id = self.sync.generation;
+        let events = self.events.clone();
+        self.sync.busy = true;
+        if std::thread::Builder::new()
+            .name("silqo-sync-store".into())
+            .spawn(move || {
+                let value = data.prepare(&paths);
+                let _ = events.send_event(UserEvent::SyncSave(id, Box::new(value)));
+            })
+            .is_err()
+        {
+            self.sync.busy = false;
+            self.sync.error = Some(Error::Vault);
+        }
+    }
+
+    pub(super) fn sync_saved(&mut self, id: u64, result: Result<Remember, Error>) {
+        if self.sync.generation != id || !self.sync.busy {
+            return;
+        }
+        self.sync.busy = false;
+        self.sync.error = result.and_then(|v| v.save(&self.paths)).err();
+        self.sync.saved = Remember::exists(&self.paths);
         self.publish_sync();
     }
 
@@ -229,6 +330,9 @@ impl App {
                     }
                 }
                 self.sync.report = Some(report);
+                if let Some(data) = self.sync.pending.take() {
+                    self.remember_sync(data);
+                }
             }
             Err(error) => {
                 self.sync.error = Some(error);

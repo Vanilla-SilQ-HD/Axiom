@@ -3,7 +3,7 @@ name = "silqo"
 version = "1.0.0"
 edition = "2024"
 description = "Silqo — браузер на Rust с интерфейсом на русском и английском языках"
-repository = "https://github.com/Vanilla-SilQ-HD/Axiom"
+repository = "https://github.com/Vanilla-SilQ-HD/Silqo"
 readme = "README.md"
 license = "MIT"
 publish = false
@@ -56,6 +56,7 @@ windows = { version = "0.62", features = [
     # WARP: usque в задании, которое система закрывает вместе с Axiom (src/net/warp.rs).
     "Win32_Security",
     "Win32_System_JobObjects",
+    "Win32_System_Power",
     "Win32_System_Threading",
     # Релей прокси: чей сокет подключился (src/net/peer.rs).
     "Win32_NetworkManagement_IpHelper",

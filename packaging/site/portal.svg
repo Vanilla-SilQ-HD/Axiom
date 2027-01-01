@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 820" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="top" x1="0" x2="1" y1=".9" y2="0">
+      <stop stop-color="#290976"/><stop offset=".48" stop-color="#5123e4"/><stop offset=".78" stop-color="#7c4cff"/><stop offset="1" stop-color="#c5a5ff"/>
+    </linearGradient>
+    <linearGradient id="front" x1="0" x2=".95" y1=".95" y2=".2">
+      <stop stop-color="#5221d2"/><stop offset=".55" stop-color="#9f72fd"/><stop offset="1" stop-color="#e0baff"/>
+    </linearGradient>
+    <linearGradient id="under" x1="0" x2="1" y1="0" y2=".4">
+      <stop stop-color="#16093d"/><stop offset=".51" stop-color="#33099a"/><stop offset="1" stop-color="#7243fd"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M0 0h32v32" fill="none" stroke="#cec4fd" stroke-opacity=".08"/>
+    </pattern>
+    <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".7" stop-color="white"/></linearGradient>
+    <mask id="only"><path fill="url(#fade)" d="M0 0h1100v820H0z"/></mask>
+  </defs>
+  <g transform="rotate(-9 550 410)" mask="url(#only)">
+    <path d="M-50 -100H1180V940H-50z" fill="url(#grid)"/>
+    <path d="M-45 410 558-186 1207 455 1092 567 558 48 69 526Z" fill="none" stroke="#bca2ff" stroke-width="1.2" stroke-opacity=".33"/>
+    <path d="m101 412 480 475 238-16-230-177L215 300Z" fill="url(#under)"/>
+    <path d="M96 414 592-80 1052 384 945 492 590 135 205 522Z" fill="url(#top)"/>
+    <path d="M585 687 945 327 1054 435 807 682 1010 683 1183 856 858 856 802 801 585 801Z" fill="url(#front)"/>
+    <path d="M65 461 532 928M1076 453 866 663H1256M310 445 590 165 862 437" fill="none" stroke="#daccff" stroke-opacity=".36"/>
+  </g>
+</svg>

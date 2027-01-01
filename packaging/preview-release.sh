@@ -9,6 +9,7 @@ version=$(sed -n '/^\[package\]$/,/^\[dependencies\]$/s/^version = "\(.*\)"/\1/p
 # При параллельной публикации пересоберите пакеты с актуальным номером.
 [[ $(python3 -B packaging/preview_notes.py --next "$GITHUB_SHA") == "$SILQO_BETA_BUILD" ]]
 tag="preview-$version-$SILQO_BETA_BUILD-${GITHUB_SHA:0:7}"
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
 repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 url="$repo/releases/download/$tag"
 
@@ -20,7 +21,7 @@ if grep -Fxq "refs/tags/$tag" <<< "$existing"; then
 fi
 
 cd dist
-files=(Silqo-windows-x64.exe Silqo-windows-x64.zip silqo-linux-x86_64.tar.gz silqo_amd64.deb silqo-x86_64.pkg.tar.zst)
+files=(Silqo-setup-windows-x64.exe Silqo-windows-x64.exe Silqo-windows-x64.zip silqo-linux-x86_64.tar.gz silqo_amd64.deb silqo-x86_64.pkg.tar.zst)
 for file in "${files[@]}"; do
   [[ -s $file && ! -L $file ]] || { echo "::error::Нет файла $file"; exit 1; }
 done
@@ -52,17 +53,19 @@ python3 ../packaging/preview_notes.py "$version" "$SILQO_BETA_BUILD" "$GITHUB_SH
 sha256sum "${files[@]}" LICENSE.txt NOTES.txt > SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
 
-signature=""
+signature="Установщик без цифровой подписи · Unsigned installer"
 if [[ ${SIGNED:-false} != true ]]; then
-  signature="Windows EXE без цифровой подписи · Unsigned Windows EXE"
+  signature="Установщик и EXE без цифровой подписи · Unsigned Windows installer and EXE"
 fi
 
 cat > ../notes.md <<EOF
 **Silqo $version-beta.$SILQO_BETA_BUILD · RU/EN · Windows & Linux x64**
 
+[Сайт](https://vanilla-silq-hd.github.io/Silqo/) · [Website](https://vanilla-silq-hd.github.io/Silqo/en/)
+
 | Система / Platform | Скачать / Download |
 | --- | --- |
-| Windows 10/11 · WebView2 | [EXE]($url/Silqo-windows-x64.exe) · [ZIP]($url/Silqo-windows-x64.zip) |
+| Windows 10/11 · WebView2 | [Установщик / Setup]($url/Silqo-setup-windows-x64.exe) · [EXE]($url/Silqo-windows-x64.exe) · [ZIP]($url/Silqo-windows-x64.zip) |
 | Ubuntu 22.04+, Debian 12+, Kali | [DEB]($url/silqo_amd64.deb) |
 | Arch Linux | [pkg.tar.zst]($url/silqo-x86_64.pkg.tar.zst) |
 | Linux x86_64 · WebKitGTK 4.1 | [tar.gz]($url/silqo-linux-x86_64.tar.gz) |
@@ -75,9 +78,9 @@ $(cat ../changes.md)
 
 Переключение языка — **Настройки → Внешний вид → Язык интерфейса → English**.
 
-**Отдельная установка.** Silqo можно установить рядом с [Axiom](https://github.com/mylifeitsbest/axiom). Новый профиль создаётся при первом запуске. Для перехода с Axiom или Preview 5 скачайте один из файлов выше. В **Настройки → Данные** можно перенести закладки, историю и выбранные параметры Axiom. Исходный профиль останется на месте. На Windows откройте EXE и выберите **Настройки → Система → Установить**. На Linux команда запуска — **silqo-browser**. Обновления доступны в [Releases форка]($repo/releases).
+**Отдельная установка.** Silqo можно установить рядом с [Axiom](https://github.com/mylifeitsbest/axiom). Новый профиль создаётся при первом запуске. Для перехода с Axiom или Preview 5 скачайте один из файлов выше. В **Настройки → Данные** можно перенести закладки, историю и выбранные параметры Axiom. Исходный профиль останется на месте. На Windows закройте Silqo и запустите установщик. Обычный EXE и ZIP доступны для запуска без установки. На Linux команда запуска — **silqo-browser**. Обновления доступны в [Releases форка]($repo/releases).
 
-**Separate installation.** Silqo can run alongside Axiom. To switch from Axiom or Preview 5, download one of the files above. Open **Settings → Data** to import bookmarks, history and selected Axiom preferences. The original profile stays in place. On Windows, run the EXE and select **Settings → System → Install**. On Linux, run **silqo-browser**. Updates come from [this fork]($repo/releases).
+**Separate installation.** Silqo can run alongside Axiom. To switch from Axiom or Preview 5, download one of the files above. Open **Settings → Data** to import bookmarks, history and selected Axiom preferences. The original profile stays in place. On Windows, close Silqo and run Setup. The standalone EXE and ZIP also work without installation. On Linux, run **silqo-browser**. Updates come from [this fork]($repo/releases).
 
 [SHA-256]($url/SHA256SUMS.txt) · [Исходники / Source]($repo/tree/$GITHUB_SHA) · [Сборка / Build]($repo/actions/runs/$GITHUB_RUN_ID) · [MIT]($url/LICENSE.txt) · [EasyList & RuAdList]($repo/tree/$GITHUB_SHA/assets/adblock) · [adblock (MPL-2.0)](https://github.com/brave/adblock-rust)
 EOF

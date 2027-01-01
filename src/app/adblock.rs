@@ -24,6 +24,7 @@ impl App {
         self.send(&ToUi::Blocked {
             id,
             count: crate::adblock::blocked(id),
+            days: crate::adblock::week(),
             total: self.adblock.view(&self.settings.adblock()).total,
         });
     }

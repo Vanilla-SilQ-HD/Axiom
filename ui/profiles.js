@@ -116,16 +116,19 @@ function createProfiles({ esc, send, setOverlay, incognito }) {
   let prefs = {};
   let tab = null;
   let rename = false;
+  let containersOnly = false;
+  let containers = new Set();
   let draft = {};
   let pending = null;
   let photoRequest = 0;
   let decoding = false;
   button.hidden = incognito;
 
-  function current(entry, look) {
+  function current(entry, look, container = false) {
     if (incognito) return;
     active = entry;
-    button.title = heading + ' · ' + profileLabel(entry);
+    button.classList.toggle('pf-isolated', !!container);
+    button.title = (container ? uiText('Контейнер') : heading) + ' · ' + profileLabel(entry);
     button.setAttribute('aria-label', button.title);
     if (entry.id === 'default' && !look?.avatar && !look?.color) button.innerHTML = icon('profile');
     else button.replaceChildren(profileAvatar(entry, look));
@@ -160,23 +163,31 @@ function createProfiles({ esc, send, setOverlay, incognito }) {
     dialog.scrollTop = 0;
   }
 
-  function open(source) {
+  function open(source, isolated = false) {
     if (incognito || dialog.open || pending) return;
     tab = source;
+    containersOnly = isolated;
     setOverlay('profiles', true);
     dialog.showModal();
     showList();
   }
 
-  function openTab(source) {
-    open({ id: source.id, url: source.url });
+  function openTab(source, isolated = false) {
+    open({ id: source.id, url: source.url }, isolated);
   }
 
   function showList() {
     if (pending) return;
     photoRequest++;
     decoding = false;
-    page(picker, tab ? uiText('Открыть в другом профиле') : heading);
+    page(picker, containersOnly ? uiText(tab ? 'Открыть в контейнере' : 'Контейнеры')
+      : tab ? uiText('Открыть в другом профиле') : heading);
+    for (const [id, on] of [['#profileAll', !containersOnly], ['#profileContainers', containersOnly]]) {
+      $(id).classList.toggle('on', on);
+      $(id).setAttribute('aria-pressed', String(on));
+    }
+    $('#profileContainerNote').hidden = !containersOnly;
+    $('#profileAdd').innerHTML = icon('plus') + uiText(containersOnly ? 'Новый контейнер' : 'Новый профиль');
     rows.replaceChildren();
     const note = $('#profileTabInfo');
     note.hidden = !tab;
@@ -196,23 +207,26 @@ function createProfiles({ esc, send, setOverlay, incognito }) {
     return el;
   }
 
-  function list(data, preferences) {
+  function list(data, preferences, ids) {
     if (!received()) return;
     entries = data;
+    containers = new Set(Array.isArray(ids) ? ids : []);
     prefs = preferences || { startup: 'default', external: 'default', looks: {}, sites: {} };
     if (!routing.hidden) { renderRouting(); return; }
     rows.replaceChildren();
     for (const entry of entries) {
+      const isolated = containers.has(entry.id);
+      if (containersOnly && !isolated) continue;
       const here = entry.id === active.id;
       if (here && tab) continue;
       const row = document.createElement('div');
       row.className = 'pf-row';
       const identity = document.createElement(here ? 'div' : 'button');
       identity.className = 'pf-open';
-      const flags = [];
+      const flags = isolated ? [uiText('Контейнер')] : [];
       if (entry.id === prefs.startup) flags.push(uiText('При запуске'));
       if (entry.id === prefs.external) flags.push(uiText('Внешние ссылки'));
-      identity.append(...profileIdentity(entry, prefs.looks[entry.id], tab ? '' : flags.join(' · ')));
+      identity.append(...profileIdentity(entry, prefs.looks[entry.id], tab && !isolated ? '' : flags.join(' · ')));
       row.append(identity);
       if (here) {
         row.classList.add('pf-current');
@@ -226,7 +240,7 @@ function createProfiles({ esc, send, setOverlay, incognito }) {
         row.append(badge, editBtn);
       } else {
         identity.dataset.profile = entry.id;
-        identity.onclick = () => request({ cmd: 'profile_open', id: entry.id, ...(tab && { tab }) });
+        identity.onclick = () => request({ cmd: 'profile_open', id: entry.id, ...(isolated && { container: true }), ...(tab && { tab }) });
         if (tab) identity.insertAdjacentHTML('beforeend', icon('fwd'));
       }
       if (!tab) {
@@ -236,6 +250,12 @@ function createProfiles({ esc, send, setOverlay, incognito }) {
         row.append(shortcut);
       }
       rows.append(row);
+    }
+    if (containersOnly && !rows.childElementCount) {
+      const empty = document.createElement('p');
+      empty.className = 'pf-note';
+      empty.textContent = uiText('Создайте контейнер, чтобы открыть сайт с отдельным входом.');
+      rows.append(empty);
     }
     $('#profileFooter').hidden = false;
     if (tab) (rows.querySelector('button') || $('#profileAdd')).focus();
@@ -346,7 +366,9 @@ function createProfiles({ esc, send, setOverlay, incognito }) {
   function edit(renaming) {
     if (pending) return;
     rename = renaming;
-    page(form, rename ? uiText('Изменить профиль') : uiText('Новый профиль'));
+    const isolated = rename ? containers.has(active.id) : containersOnly;
+    page(form, rename ? uiText('Изменить профиль') : uiText(isolated ? 'Новый контейнер' : 'Новый профиль'));
+    $('label[for="profileName"]').textContent = uiText(isolated ? 'Имя контейнера' : 'Имя профиля');
     const look = rename ? prefs.looks[active.id] : null;
     draft = {
       avatar: look?.avatar || (rename && active.id === 'default' ? 'profile' : 'initial'),
@@ -355,6 +377,7 @@ function createProfiles({ esc, send, setOverlay, incognito }) {
     input.value = rename ? profileLabel(active) : '';
     $('#profileHelp').textContent = rename
       ? uiText('Оформление и имя изменятся во всех окнах этого профиля.')
+      : isolated ? uiText('Строгая защита от слежки включена. Подсказки поиска и восстановление вкладок выключены. Эти настройки можно изменить.')
       : uiText('Новый профиль откроется в отдельном окне. У него будут свои вкладки, закладки, история и входы на сайты.');
     save.textContent = rename ? uiText('Сохранить') : uiText('Создать и открыть');
     paint();
@@ -451,6 +474,8 @@ function createProfiles({ esc, send, setOverlay, incognito }) {
     e.preventDefault();
     if (site.value.trim()) request({ cmd: 'profile_site', site: site.value.trim(), id: destination.value });
   };
+  $('#profileAll').onclick = () => { if (!pending) { containersOnly = false; showList(); } };
+  $('#profileContainers').onclick = () => { if (!pending) { containersOnly = true; showList(); } };
   $('#profileAdd').onclick = () => edit(false);
   $('#profileBack').onclick = $('#profileReturn').onclick = showList;
   input.oninput = () => { message(); preview(); };
@@ -460,7 +485,7 @@ function createProfiles({ esc, send, setOverlay, incognito }) {
     const text = input.value.trim();
     if (!text || Array.from(text).length > 40) { message(errors.name); input.focus(); return; }
     const name = rename && !active.name && text === profileLabel(active) ? '' : text;
-    request({ cmd: rename ? 'profile_rename' : 'profile_create', name, look: draft, ...(tab && { tab }) });
+    request({ cmd: rename ? 'profile_rename' : 'profile_create', name, look: draft, ...(!rename && containersOnly && { container: true }), ...(tab && { tab }) });
   };
   $('#profileClose').onclick = () => dialog.close();
   dialog.addEventListener('click', (e) => {

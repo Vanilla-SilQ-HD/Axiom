@@ -15,23 +15,23 @@ function createAdblock(ax) {
   let V = { enabled: true, updates: true, sites: [], lists: [], checked: 0, checking: false, error: null, total: 0, ready: false };
   let cardTab = null;
 
-  const num = (n) => Number(n || 0).toLocaleString('ru-RU');
+  const num = (n) => Number(n || 0).toLocaleString(uiLocale);
   const hostOf = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; } };
   const plural = (n, one, few, many) => {
     const a = n % 10, b = n % 100;
     return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
   };
   const when = (secs) => {
-    if (!secs) return 'ещё не проверялись';
+    if (!secs) return uiText('ещё не проверялись');
     const d = new Date(secs * 1000);
     const days = Math.floor((Date.now() - d.getTime()) / 86400000);
-    const day = days <= 0 ? 'сегодня' : days === 1 ? 'вчера' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-    return `проверены ${day}`;
+    const day = days <= 0 ? uiText('сегодня') : days === 1 ? uiText('вчера') : d.toLocaleDateString(uiLocale, { day: 'numeric', month: 'long' });
+    return uiLanguage === 'en' ? `Checked ${day}` : `проверены ${day}`;
   };
   // «27 Nov 2026 19:02 UTC» из заголовка списка → «27 ноября».
   const listDate = (l) => {
     const t = Date.parse(String(l.modified || '').replace(' UTC', 'Z'));
-    return Number.isFinite(t) ? new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : '';
+    return Number.isFinite(t) ? new Date(t).toLocaleDateString(uiLocale, { day: 'numeric', month: 'long' }) : '';
   };
 
   // ---------- щит в адресной строке ----------
@@ -53,8 +53,10 @@ function createAdblock(ax) {
       btn.classList.toggle('off', !on);
       btn.innerHTML = `${icon('shield')}${n ? `<b class="ab-n">${n > 99 ? '99+' : n}</b>` : ''}`;
     }
-    const title = !on ? `Реклама на ${host} не блокируется`
-      : n ? `Заблокировано рекламы на странице: ${num(n)}` : 'Блокировка рекламы';
+    const title = uiLanguage === 'en'
+      ? !on ? `Ads allowed on ${host}` : n ? `Blocked on this page · ${num(n)}` : uiText('Блокировка рекламы')
+      : !on ? `Реклама на ${host} не блокируется`
+      : n ? `Заблокировано рекламы на странице: ${num(n)}` : uiText('Блокировка рекламы');
     if (btn.title !== title) btn.title = title;
     if (cardOpen()) fillCard();
   }
@@ -87,7 +89,7 @@ function createAdblock(ax) {
     card.innerHTML = `<div class="trp-head"><span class="trp-ic" id="abcIc">${icon('shield')}</span>
         <span class="trp-t"><b id="abcHead"></b><small id="abcSub"></small></span></div>
       <label class="trp-row ab-row"><span class="pm-name"><span id="abcSite"></span></span><input type="checkbox" class="tg" id="abSite"></label>
-      <div class="pm-foot"><button class="lnk" data-ab-act="settings">${icon('shield')}Настройки блокировки</button></div>`;
+      <div class="pm-foot"><button class="lnk" data-ab-act="settings">${icon('shield')}${uiText('Настройки блокировки')}</button></div>`;
   }
 
   function fillCard() {
@@ -97,13 +99,19 @@ function createAdblock(ax) {
     const on = t.ads_blocked !== false;
     const n = Number(t.blocked || 0);
     const set = (id, text) => { const el = $('#' + id, card); if (el && el.textContent !== text) el.textContent = text; };
+    if (uiLanguage === 'en') {
+      set('abcHead', on ? n ? `${num(n)} ${n === 1 ? 'request' : 'requests'} blocked` : 'No ads detected on this page' : 'Ads are allowed');
+      set('abcSub', on ? `${num(V.total)} all time${V.ready ? '' : ' · Loading filters'}` : `Off for ${host}. Turning it on reloads the page.`);
+      set('abcSite', `Block ads on ${host}`);
+    } else {
     set('abcHead', on
-      ? (n ? `${num(n)} ${plural(n, 'запрос заблокирован', 'запроса заблокировано', 'запросов заблокировано')}` : 'Рекламы на странице не найдено')
-      : 'Реклама не блокируется');
+      ? (n ? `${num(n)} ${plural(n, 'запрос заблокирован', 'запроса заблокировано', 'запросов заблокировано')}` : uiText('Рекламы на странице не найдено'))
+      : uiText('Реклама не блокируется'));
     set('abcSub', on
       ? `${num(V.total)} за всё время${V.ready ? '' : ' · списки ещё загружаются'}`
       : `На ${host} выключено — включите, и страница обновится`);
     set('abcSite', `Блокировать на ${host}`);
+    }
     $('#abcIc', card)?.classList.toggle('off', !on);
     const box = $('#abSite', card);
     if (box && box.checked !== on) box.checked = on;
@@ -178,34 +186,59 @@ function createAdblock(ax) {
     const row = (title, note, control, extra = '') =>
       `<div class="srow" ${extra}><span class="sl"><b>${title}</b>${note ? `<small>${note}</small>` : ''}</span><span class="sc">${control}</span></div>`;
     return `
-      <h4>Реклама</h4>
+      <h4>${uiText('Реклама')}</h4>
       <div class="card">
-        ${row('Блокировать рекламу', '<span id="abNote"></span>', '<input type="checkbox" class="tg" data-bkey="adblock">', 'data-kw="реклама блокировка блокировщик adblock баннеры ublock фильтры"')}
-        ${row('Обновлять списки фильтров', 'Раз в 4 дня Silqo скачивает свежие EasyList и RuAdList с easylist-downloads.adblockplus.org — только сами списки, ничего о вас. Выключите — останутся списки, встроенные в Silqo', '<input type="checkbox" class="tg" data-bkey="adblock_updates">', 'data-kw="списки фильтров easylist ruadlist обновление реклама"')}
-        <div class="srow" data-kw="списки фильтров easylist ruadlist версия проверить"><span class="sl"><b>Списки</b><small id="abLists"></small></span><span class="sc"><button class="btn" data-ab-act="update" id="abUpd">Проверить</button></span></div>
+        ${row(uiText('Блокировать рекламу'), '<span id="abNote"></span>', '<input type="checkbox" class="tg" data-bkey="adblock">', 'data-kw="реклама блокировка блокировщик adblock баннеры ublock фильтры"')}
+        ${row(uiText('Строгая защита от слежки'), uiText('Дополнительно блокирует запросы к известным сторонним трекерам. Если сайт работает с ошибками, добавьте его в исключения.'), '<input type="checkbox" class="tg" data-bkey="adblock_strict">', 'data-kw="tracking privacy trackers слежка трекеры защита"')}
+        <div class="srow ab-stats" id="abStats" data-kw="статистика за неделю блокировки statistics protection"></div>
+        ${row(uiText('Обновлять списки фильтров'), uiText('Раз в 4 дня Silqo скачивает свежие EasyList и RuAdList с easylist-downloads.adblockplus.org — только сами списки, ничего о вас. Выключите — останутся списки, встроенные в Silqo'), '<input type="checkbox" class="tg" data-bkey="adblock_updates">', 'data-kw="списки фильтров easylist ruadlist обновление реклама"')}
+        <div class="srow" data-kw="списки фильтров easylist ruadlist версия проверить"><span class="sl"><b>${uiText('Списки')}</b><small id="abLists"></small></span><span class="sc"><button class="btn" data-ab-act="update" id="abUpd">${uiText('Проверить')}</button></span></div>
       </div>
-      <h4>Сайты без блокировки</h4>
+      <h4>${uiText('Сайты без блокировки')}</h4>
       <div class="card">
-        ${row('Не блокировать на сайтах', 'Здесь реклама показывается, как без блокировщика — если сайт без неё не работает. example.com — это и www.example.com, и другие его поддомены. Добавить сайт можно и щитом в адресной строке', '', 'data-kw="не блокировать исключения разрешить рекламу сайты белый список"')}
-        <div class="srow" data-kw="не блокировать сайт добавить"><span class="inline"><input type="text" id="abIn" placeholder="example.com" spellcheck="false" maxlength="2048"><button class="btn primary" data-ab-act="add">Добавить</button></span></div>
+        ${row(uiText('Не блокировать на сайтах'), uiText('Здесь реклама показывается, как без блокировщика — если сайт без неё не работает. example.com — это и www.example.com, и другие его поддомены. Добавить сайт можно и щитом в адресной строке'), '', 'data-kw="не блокировать исключения разрешить рекламу сайты белый список"')}
+        <div class="srow" data-kw="не блокировать сайт добавить"><span class="inline"><input type="text" id="abIn" placeholder="example.com" spellcheck="false" maxlength="2048"><button class="btn primary" data-ab-act="add">${uiText('Добавить')}</button></span></div>
         <div class="ns-list" id="abSites"></div>
       </div>`;
+  }
+
+  function renderStats() {
+    const box = $('#abStats', sheet);
+    if (!box) return;
+    const days = Array.from({ length: 7 }, (_, i) => Math.max(0, +V.days?.[i] || 0));
+    const max = Math.max(1, ...days);
+    const total = days.reduce((sum, n) => sum + n, 0);
+    const label = uiLanguage === 'en'
+      ? `${num(total)} blocked in 7 days` : `За 7 дней заблокировано ${num(total)}`;
+    const detail = uiLanguage === 'en'
+      ? `Today ${num(days[6])} · UTC · Excludes private tabs`
+      : `Сегодня ${num(days[6])} · UTC · Без вкладок инкогнито`;
+    const day = new Intl.DateTimeFormat(uiLocale, { weekday: 'short', timeZone: 'UTC' });
+    const chart = days.map((n, i) => {
+      const title = day.format(Date.now() - (6 - i) * 86400000);
+      return `<span title="${esc(title)} · ${num(n)}"><i style="height:${n ? Math.max(3, Math.round(32*n/max)) : 1}px"></i>${esc(title)}</span>`;
+    }).join('');
+    box.innerHTML = `<span class="sl"><b>${label}</b><small>${detail}</small></span><div class="ab-week" role="img" aria-label="${days.map(num).join(', ')}">${chart}</div>`;
   }
 
   function syncSheet() {
     const note = $('#abNote', sheet);
     if (!note) return;
+    renderStats();
+    const strict = $('[data-bkey="adblock_strict"]', sheet);
+    if (strict) strict.disabled = !V.enabled;
     note.textContent = V.enabled
-      ? `Реклама не загружается и не видна — во вкладках и встроенных в страницы фреймах. Заблокировано: ${num(V.total)}`
-      : 'Выключено: сайты показывают рекламу';
-    const lists = (V.lists || []).map((l) => `${l.title}${listDate(l) ? ` от ${listDate(l)}` : ''}`).join(', ');
-    $('#abLists', sheet).textContent = V.checking ? 'Проверяем…'
-      : V.error ? `${lists ? `${lists} · ` : ''}${V.error}`
-      : `${lists || 'Загружаются…'} · ${when(V.checked)}`;
+      ? uiLanguage === 'en' ? `Block ads on pages and in embedded frames. Total blocked · ${num(V.total)}`
+      : `Реклама не загружается и не видна — во вкладках и встроенных в страницы фреймах. Заблокировано: ${num(V.total)}`
+      : uiText('Выключено: сайты показывают рекламу');
+    const lists = (V.lists || []).map((l) => `${l.title}${listDate(l) ? ` · ${listDate(l)}` : ''}`).join(', ');
+    $('#abLists', sheet).textContent = V.checking ? uiText('Проверяем…')
+      : V.error ? `${lists ? `${lists} · ` : ''}${uiLanguage === 'en' ? 'Cannot update filters' : V.error}`
+      : `${lists || uiText('Загружаются…')} · ${when(V.checked)}`;
     $('#abUpd', sheet).disabled = !!V.checking;
     const sites = Array.isArray(V.sites) ? V.sites : [];
     $('#abSites', sheet).innerHTML = sites.map((s) => `<div class="srow"><span class="sl"><b>${esc(s)}</b></span>
-      <span class="sc"><button class="ib sm" data-ab-forget="${esc(s)}" title="Снова блокировать рекламу">${icon('x')}</button></span></div>`).join('');
+      <span class="sc"><button class="ib sm" data-ab-forget="${esc(s)}" title="${uiText('Снова блокировать рекламу')}">${icon('x')}</button></span></div>`).join('');
   }
 
   const addSite = () => {
@@ -238,6 +271,8 @@ function createAdblock(ax) {
     const t = ax.tabs().find((x) => x.id === m.id);
     if (t) t.blocked = m.count;
     V.total = m.total;
+    if (m.days) V.days = m.days;
+    if ($('#abStats', sheet)) renderStats();
     if (m.id === ax.activeTab()?.id) renderOmni(t);
   }
 

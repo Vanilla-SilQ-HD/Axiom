@@ -10,7 +10,7 @@
     <parameter name="version" required="true" />
   </parameters>
   <zip-file>
-    <pe-file path="Silqo-windows-x64.exe" product-name="Silqo" product-version="${version}" company-name="Silqo" copyright="Axiom contributors">
+    <pe-file path="Silqo-windows-x64.exe" product-name="Silqo" product-version="${version}" company-name="Silqo" copyright="Silqo and Axiom contributors">
       <authenticode-sign />
     </pe-file>
   </zip-file>

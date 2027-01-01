@@ -6,27 +6,27 @@
 
 // Виды разрешений — те же, что Perm в src/storage/permissions.rs.
 const PERMS = {
-  microphone: { icon: 'mic', name: 'Микрофон', ask: 'Использовать микрофон' },
-  camera: { icon: 'camera', name: 'Камера', ask: 'Использовать камеру' },
-  geolocation: { icon: 'pin', name: 'Местоположение', ask: 'Знать, где вы находитесь' },
-  notifications: { icon: 'bell', name: 'Уведомления', ask: 'Показывать уведомления' },
-  clipboard: { icon: 'clipboard', name: 'Буфер обмена', ask: 'Читать скопированный текст и картинки' },
-  midi: { icon: 'midi', name: 'MIDI-устройства', ask: 'Полностью управлять MIDI-устройствами' },
-  fonts: { icon: 'font', name: 'Шрифты компьютера', ask: 'Видеть шрифты, установленные на компьютере' },
-  windows: { icon: 'windows', name: 'Окна на экранах', ask: 'Открывать и расставлять окна на всех экранах' },
-  downloads: { icon: 'download', name: 'Несколько загрузок', ask: 'Скачивать несколько файлов подряд' },
-  files: { icon: 'file', name: 'Изменение файлов', ask: 'Изменять файлы и папки, которые вы откроете' },
-  screen: { icon: 'monitor', name: 'Экран', ask: 'Показывать ваш экран' },
+  microphone: { icon: 'mic', name: uiText('Микрофон'), ask: uiText('Использовать микрофон') },
+  camera: { icon: 'camera', name: uiText('Камера'), ask: uiText('Использовать камеру') },
+  geolocation: { icon: 'pin', name: uiText('Местоположение'), ask: uiText('Знать, где вы находитесь') },
+  notifications: { icon: 'bell', name: uiText('Уведомления'), ask: uiText('Показывать уведомления') },
+  clipboard: { icon: 'clipboard', name: uiText('Буфер обмена'), ask: uiText('Читать скопированный текст и картинки') },
+  midi: { icon: 'midi', name: uiText('MIDI-устройства'), ask: uiText('Полностью управлять MIDI-устройствами') },
+  fonts: { icon: 'font', name: uiText('Шрифты компьютера'), ask: uiText('Видеть шрифты, установленные на компьютере') },
+  windows: { icon: 'windows', name: uiText('Окна на экранах'), ask: uiText('Открывать и расставлять окна на всех экранах') },
+  downloads: { icon: 'download', name: uiText('Несколько загрузок'), ask: uiText('Скачивать несколько файлов подряд') },
+  files: { icon: 'file', name: uiText('Изменение файлов'), ask: uiText('Изменять файлы и папки, которые вы откроете') },
+  screen: { icon: 'monitor', name: uiText('Экран'), ask: uiText('Показывать ваш экран') },
 };
 const PERM_ORDER = Object.keys(PERMS);
 // «Не спрашивать» в настройках — для самых частых просьб.
 const PERM_DEFAULTS = ['notifications', 'geolocation', 'camera', 'microphone', 'clipboard'];
 // Ссылки на приложения: понятное имя вместо схемы, где оно известно.
 const APP_NAMES = {
-  tg: 'Telegram', mailto: 'Почта', steam: 'Steam', discord: 'Discord', zoommtg: 'Zoom', zoomus: 'Zoom',
+  tg: 'Telegram', mailto: uiText('Почта'), steam: 'Steam', discord: 'Discord', zoommtg: 'Zoom', zoomus: 'Zoom',
   spotify: 'Spotify', slack: 'Slack', vscode: 'VS Code', msteams: 'Microsoft Teams', skype: 'Skype',
-  whatsapp: 'WhatsApp', viber: 'Viber', magnet: 'Торрент-клиент', tel: 'Звонки', sms: 'Сообщения',
-  'ms-settings': 'Параметры Windows', obsidian: 'Obsidian', notion: 'Notion', figma: 'Figma',
+  whatsapp: 'WhatsApp', viber: 'Viber', magnet: uiText('Торрент-клиент'), tel: uiText('Звонки'), sms: uiText('Сообщения'),
+  'ms-settings': uiText('Параметры Windows'), obsidian: 'Obsidian', notion: 'Notion', figma: 'Figma',
 };
 
 function createPermissions(ax) {
@@ -48,7 +48,7 @@ function createPermissions(ax) {
   let cardChanged = false;
   // Строки, что были в карточке при открытии: «Спрашивать» не убирает строку из-под мыши.
   let cardKinds = [];
-  let findQ = '';
+  let findQ = '', kindQ = '', decisionQ = '', confirmKind = '';
 
   const known = (k) => Object.prototype.hasOwnProperty.call(PERMS, k);
   const permIcon = (k) => icon(PERMS[k]?.icon || 'shield');
@@ -56,13 +56,13 @@ function createPermissions(ax) {
   const originOf = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) && u.hostname ? u.origin : null; } catch { return null; } };
   const siteOf = (origin) => L.sites.find((s) => s.site === origin) || null;
   const linksOf = (origin) => L.app_links.filter((l) => l.site === origin);
-  const appName = (scheme) => APP_NAMES[scheme] ? `${APP_NAMES[scheme]} (${scheme}:)` : `Ссылки ${scheme}:`;
+  const appName = (scheme) => APP_NAMES[scheme] ? `${APP_NAMES[scheme]} (${scheme}:)` : `${uiText('Ссылки')} ${scheme}:`;
   const sortKinds = (list) => list.filter(known).sort((a, b) => PERM_ORDER.indexOf(a) - PERM_ORDER.indexOf(b));
 
   function decisionSelect(site, kind, value) {
     const opt = (v, t) => `<option value="${v}"${v === value ? ' selected' : ''}>${t}</option>`;
     return `<select class="pm-sel ${value}" data-pm-site="${esc(site)}" data-pm-kind="${esc(kind)}" aria-label="${esc(PERMS[kind].name)}">
-      ${opt('ask', 'Спрашивать')}${opt('allow', 'Разрешить')}${opt('block', 'Запретить')}</select>`;
+      ${opt('ask', uiText('Спрашивать'))}${opt('allow', uiText('Разрешить'))}${opt('block', uiText('Запретить'))}</select>`;
   }
 
   function placeBelowOmni(panel, width, alignLeft) {
@@ -88,18 +88,18 @@ function createPermissions(ax) {
   function renderPrompt() {
     const kinds = sortKinds(req.kinds);
     const screenOnly = kinds.length === 1 && kinds[0] === 'screen';
-    const who = req.site || 'Эта страница';
-    const sub = req.page ? `<small>Встроен в страницу ${esc(req.page)}</small>`
-      : screenOnly ? '<small>Что именно показать, спросит система</small>'
-      : !req.remember ? '<small>Решение не запомнится: у страницы нет адреса сайта</small>' : '';
+    const who = req.site || uiText('Эта страница');
+    const sub = req.page ? `<small>${uiText('Встроен в страницу')} ${esc(req.page)}</small>`
+      : screenOnly ? `<small>${uiText('Что именно показать, спросит система')}</small>`
+      : !req.remember ? `<small>${uiText('Решение не запомнится: у страницы нет адреса сайта')}</small>` : '';
     // «Только сейчас» — когда решение иначе запомнилось бы (и не для экрана: он и так на раз).
     const once = req.remember && !screenOnly;
     prompt.innerHTML = `<div class="trp-head"><span class="trp-ic">${permIcon(kinds[0])}</span>
-        <span class="trp-t"><b>${esc(who)} хочет</b>${sub}</span>
-        <button class="ib sm pm-x" data-pm="dismiss" title="Не сейчас (Esc)">${icon('x')}</button></div>
+        <span class="trp-t"><b>${esc(who)} ${uiText('хочет')}</b>${sub}</span>
+        <button class="ib sm pm-x" data-pm="dismiss" title="${uiText('Не сейчас (Esc)')}">${icon('x')}</button></div>
       <div class="pm-list">${kinds.map((k) => `<div class="pm-row">${permIcon(k)}<span>${esc(PERMS[k].ask)}</span></div>`).join('')}</div>
-      <div class="xap-acts pm-acts"><button class="btn ghost" data-pm="block">Запретить</button><span class="grow"></span>
-        ${once ? '<button class="btn" data-pm="once">Только сейчас</button>' : ''}<button class="btn primary" data-pm="allow">Разрешить</button></div>`;
+      <div class="xap-acts pm-acts"><button class="btn ghost" data-pm="block">${uiText('Запретить')}</button><span class="grow"></span>
+        ${once ? `<button class="btn" data-pm="once">${uiText('Только сейчас')}</button>` : ''}<button class="btn primary" data-pm="allow">${uiText('Разрешить')}</button></div>`;
   }
 
   function openPrompt(m) {
@@ -135,7 +135,7 @@ function createPermissions(ax) {
     ax.send({ cmd: 'permission', id: req.id, answer: a });
     const site = req.site;
     closePrompt();
-    if (a === 'dismiss' && site) ax.toast('Передумаете — нажмите на замок слева от адреса');
+    if (a === 'dismiss' && site) ax.toast(uiText('Передумаете — нажмите на замок слева от адреса'));
   }
 
   prompt.addEventListener('click', (e) => {
@@ -167,15 +167,15 @@ function createPermissions(ax) {
     const links = linksOf(cardSite);
     const rows = kinds.map((k) => `<div class="trp-row pm-crow"><span class="pm-name">${permIcon(k)}<span>${esc(PERMS[k].name)}</span></span>${decisionSelect(cardSite, k, own?.perms[k] || 'ask')}</div>`).join('');
     const linkRows = links.map((l) => `<div class="trp-row pm-crow"><span class="pm-name">${icon('popout')}<span>${esc(appName(l.scheme))}</span></span>
-      <button class="ib sm" data-pm-link="${esc(l.site)}" data-pm-scheme="${esc(l.scheme)}" title="Снова спрашивать перед запуском">${icon('x')}</button></div>`).join('');
+      <button class="ib sm" data-pm-link="${esc(l.site)}" data-pm-scheme="${esc(l.scheme)}" title="${uiText('Снова спрашивать перед запуском')}">${icon('x')}</button></div>`).join('');
     card.innerHTML = `<div class="trp-head"><span class="trp-ic${secure ? '' : ' warn'}">${icon(secure ? 'lock' : 'globe')}</span>
-        <span class="trp-t"><b>${esc(host)}</b><small>${secure ? 'Соединение защищено' : 'Соединение не защищено: не вводите здесь пароли и карты'}</small></span></div>
-      <div class="pm-h">Разрешения</div>
-      <div class="trp-list pm-clist">${rows || '<div class="pm-none">Сайт пока ни о чём не просил</div>'}</div>
-      ${links.length ? `<div class="pm-h">Открывать приложения без вопроса</div><div class="trp-list pm-clist">${linkRows}</div>` : ''}
-      ${cardChanged ? `<div class="pm-reload"><span>Изменения вступят в силу после обновления страницы</span><button class="btn primary" data-pm-act="reload">Обновить</button></div>` : ''}
-      <div class="pm-foot"><button class="lnk" data-pm-act="all">${icon('shield')}Все сайты</button>
-        ${decided.length ? '<button class="lnk" data-pm-act="forget">Сбросить разрешения</button>' : ''}</div>`;
+        <span class="trp-t"><b>${esc(host)}</b><small>${secure ? uiText('Соединение защищено') : uiText('Соединение не защищено: не вводите здесь пароли и карты')}</small></span></div>
+      <div class="pm-h">${uiText('Разрешения')}</div>
+      <div class="trp-list pm-clist">${rows || `<div class="pm-none">${uiText('Сайт пока ни о чём не просил')}</div>`}</div>
+      ${links.length ? `<div class="pm-h">${uiText('Открывать приложения без вопроса')}</div><div class="trp-list pm-clist">${linkRows}</div>` : ''}
+      ${cardChanged ? `<div class="pm-reload"><span>${uiText('Изменения вступят в силу после обновления страницы')}</span><button class="btn primary" data-pm-act="reload">${uiText('Обновить')}</button></div>` : ''}
+      <div class="pm-foot"><button class="lnk" data-pm-act="all">${icon('shield')}${uiText('Все сайты')}</button>
+        ${decided.length ? `<button class="lnk" data-pm-act="forget">${uiText('Сбросить разрешения')}</button>` : ''}</div>`;
     // Высота могла измениться (подсказка «Обновить»): над панелью снизу окошко растёт вверх.
     if (cardOpen()) placeCard();
   }
@@ -256,7 +256,7 @@ function createPermissions(ax) {
   function renderOmni(t) {
     const origin = ax.isPage(t) ? originOf(t.url) : null;
     $('#omniIc').classList.toggle('pm-click', !!origin);
-    $('#omniIc').title = origin ? 'Сведения о сайте и разрешения' : '';
+    $('#omniIc').title = origin ? uiText('Сведения о сайте и разрешения') : '';
     const btn = $('#permBtn');
     const own = origin ? siteOf(origin) : null;
     const blocked = own ? sortKinds(Object.keys(own.perms)).filter((k) => own.perms[k] === 'block') : [];
@@ -264,29 +264,50 @@ function createPermissions(ax) {
     if (blocked.length) {
       const k = blocked[0];
       if (btn.dataset.k !== k) { btn.innerHTML = permIcon(k); btn.dataset.k = k; }
-      btn.title = blocked.length === 1 ? `${PERMS[k].name}: запрещено для этого сайта` : `Запрещено для этого сайта: ${blocked.map((x) => PERMS[x].name.toLowerCase()).join(', ')}`;
+      btn.title = uiLanguage === 'en'
+        ? `Blocked on this site · ${blocked.map(x => PERMS[x].name).join(', ')}`
+        : blocked.length === 1 ? `${PERMS[k].name}: запрещено для этого сайта` : `Запрещено для этого сайта: ${blocked.map((x) => PERMS[x].name.toLowerCase()).join(', ')}`;
     }
     if (cardOpen() && cardSite !== origin) closeCard();
   }
 
   // ---------- Настройки → Безопасность ----------
   function sectionHtml() {
-    const seg = (k) => `<span class="seg" data-pm-def="${k}"><button data-v="ask">Спрашивать</button><button data-v="block">Запрещать</button></span>`;
+    const seg = (k) => `<span class="seg" data-pm-def="${k}"><button data-v="ask">${uiText('Спрашивать')}</button><button data-v="block">${uiText('Запрещать')}</button></span>`;
     return `
-      <h4>Сайты</h4>
+      <h4>${uiText('Сайты')}</h4>
       <div class="card pm-sites">
-        <div class="srow pm-findrow" id="pmFindRow" data-kw="разрешения сайтов микрофон камера местоположение уведомления доступ"><label class="sfind pm-find">${icon('search')}<input id="pmFind" type="text" placeholder="Найти сайт" spellcheck="false"></label></div>
+        <div class="srow pm-filters" data-kw="права доступ разрешения permissions">
+          <span class="sl"><b>${uiText('Разрешения сайтов')}</b><small id="pmTotals"></small></span>
+          <select id="pmType" aria-label="${uiText('Вид разрешения')}"><option value="">${uiText('Все виды')}</option>${PERM_ORDER.filter(k => k !== 'screen').map(k => `<option value="${k}">${esc(PERMS[k].name)}</option>`).join('')}</select>
+          <select id="pmStatus" aria-label="${uiText('Решение')}"><option value="">${uiText('Все решения')}</option><option value="allow">${uiText('Разрешено')}</option><option value="block">${uiText('Запрещено')}</option></select>
+        </div>
+        <div class="srow pm-filters" id="pmRevokeRow" hidden>
+          <span class="sl"><small id="pmRevokeInfo"></small></span>
+          <button class="btn" id="pmRevoke"></button><button class="btn ghost" id="pmCancel" hidden>${uiText('Отмена')}</button>
+        </div>
+        <div class="srow pm-findrow" id="pmFindRow" data-kw="разрешения сайтов микрофон камера местоположение уведомления доступ"><label class="sfind pm-find">${icon('search')}<input id="pmFind" type="text" placeholder="${uiText('Найти сайт')}" spellcheck="false"></label></div>
         <div id="pmSites"></div>
       </div>
       <div class="card pm-links" id="pmLinksCard" hidden>
-        <div class="srow" data-kw="приложения ссылки telegram mailto steam всегда разрешать"><span class="sl"><b>Открывать приложения без вопроса</b><small>Сайты, которым вы разрешили запускать программы по ссылкам</small></span></div>
+        <div class="srow" data-kw="приложения ссылки telegram mailto steam всегда разрешать"><span class="sl"><b>${uiText('Открывать приложения без вопроса')}</b><small>${uiText('Сайты, которым вы разрешили запускать программы по ссылкам')}</small></span></div>
         <div class="ns-list" id="pmLinks"></div>
       </div>
-      <h4>Не спрашивать</h4>
+      <h4>${uiText('Не спрашивать')}</h4>
       <div class="card">
-        ${PERM_DEFAULTS.map((k) => `<div class="srow" data-kw="не спрашивать запрещать всем ${esc(PERMS[k].ask.toLowerCase())}"><span class="sl"><b>${esc(PERMS[k].name)}</b><small>${k === 'notifications' ? 'Запрещать — и сайты перестанут спрашивать про уведомления' : 'Запрещать — и сайты не смогут даже спросить'}</small></span><span class="sc">${seg(k)}</span></div>`).join('')}
+        ${PERM_DEFAULTS.map((k) => `<div class="srow" data-kw="не спрашивать запрещать всем ${esc(PERMS[k].ask.toLowerCase())}"><span class="sl"><b>${esc(PERMS[k].name)}</b><small>${k === 'notifications' ? uiText('Запрещать — и сайты перестанут спрашивать про уведомления') : uiText('Запрещать — и сайты не смогут даже спросить')}</small></span><span class="sc">${seg(k)}</span></div>`).join('')}
       </div>
-      <div class="note">${icon('shield')}<span>Когда сайт просит микрофон, камеру или что-то ещё, Silqo спрашивает вас под адресной строкой. Решения хранятся только на этом компьютере; исключения из «Запрещать» — разрешённые вами сайты. Отозванное разрешение действует после обновления страницы, а разрешения конкретного сайта видно по клику на замок слева от адреса.</span></div>`;
+      <h4>${uiText('При выходе из Silqo')}</h4>
+      <div class="card">
+        ${[
+          ['exit_history', 'История посещений Silqo', 'Открытые вкладки, сеанс и история движка могут сохраниться.'],
+          ['exit_downloads', 'Список завершённых загрузок', 'Скачанные файлы останутся на диске.'],
+          ['exit_permissions', 'Решения для отдельных сайтов', 'Общие запреты сохранятся.'],
+          ['exit_blocked', 'Статистика блокировщика', 'Обнуляет недельный и общий счётчики.'],
+        ].map(([key, title, note]) => `<label class="srow" data-kw="очистка приватность при выходе clear exit privacy"><span class="sl"><b>${uiText(title)}</b><small>${uiText(note)}</small></span><span class="sc"><input type="checkbox" class="tg" data-bkey="${key}"></span></label>`).join('')}
+      </div>
+      <div class="note">${icon('shield')}<span>${uiText('Выбранные данные очищаются при штатном завершении работы профиля. Пароли и cookies сохраняются.')}</span></div>
+      <div class="note">${icon('shield')}<span>${uiText('Когда сайт просит микрофон, камеру или что-то ещё, Silqo спрашивает вас под адресной строкой. Решения хранятся только на этом компьютере; исключения из «Запрещать» — разрешённые вами сайты. Отозванное разрешение действует после обновления страницы, а разрешения конкретного сайта видно по клику на замок слева от адреса.')}</span></div>`;
   }
 
   function syncSheet() {
@@ -294,21 +315,43 @@ function createPermissions(ax) {
     if (!box) return;
     const q = findQ.trim().toLowerCase();
     const sites = L.sites.slice().sort((a, b) => b.at - a.at);
-    $('#pmFindRow', sheet).hidden = sites.length < 6;
-    const shown = q ? sites.filter((s) => s.site.toLowerCase().includes(q)) : sites;
+    $('#pmFindRow', sheet).hidden = !sites.length && !q;
+    $('#pmType', sheet).value = kindQ;
+    $('#pmStatus', sheet).value = decisionQ;
+    const input = $('#pmFind', sheet);
+    if (input.value !== findQ) input.value = findQ;
+    const all = sites.flatMap(s => Object.values(s.perms));
+    const allowed = all.filter(v => v === 'allow').length;
+    $('#pmTotals', sheet).textContent = uiLanguage === 'en'
+      ? `Allowed ${allowed} · Blocked ${all.length - allowed}`
+      : `Разрешено ${allowed} · Запрещено ${all.length - allowed}`;
+    const shown = sites.filter(s => !q || s.site.toLowerCase().includes(q)).map(s => ({
+      ...s, perms: Object.fromEntries(Object.entries(s.perms).filter(([k, v]) =>
+        (!kindQ || kindQ === k) && (!decisionQ || decisionQ === v)))
+    })).filter(s => Object.keys(s.perms).length);
+    const count = kindQ && !q && decisionQ !== 'block' ? shown.filter(s => s.perms[kindQ] === 'allow').length : 0;
+    $('#pmRevokeRow', sheet).hidden = !count;
+    if (count) {
+      const name = uiText(PERMS[kindQ].name);
+      $('#pmRevokeInfo', sheet).textContent = uiLanguage === 'en'
+        ? `${name} · Revoke saved access for all sites (${count})? Reload open tabs afterwards.`
+        : `${name} · Отозвать сохранённый доступ у всех сайтов (${count})? Затем обновите открытые вкладки.`;
+      $('#pmRevoke', sheet).textContent = uiText(confirmKind === kindQ ? 'Подтвердить отзыв' : 'Отозвать доступ');
+      $('#pmCancel', sheet).hidden = confirmKind !== kindQ;
+    }
     box.innerHTML = !sites.length
-      ? `<div class="srow pm-empty"><span class="sl"><b>Пока ни один сайт ничего не просил</b><small>Когда сайт попросит микрофон, камеру, место или уведомления, ваше решение появится здесь — его можно будет поменять</small></span></div>`
-      : !shown.length ? '<div class="srow pm-empty"><span class="sl"><small>Такого сайта в списке нет</small></span></div>'
+      ? `<div class="srow pm-empty"><span class="sl"><b>${uiText('Пока ни один сайт ничего не просил')}</b><small>${uiText('Когда сайт попросит микрофон, камеру, место или уведомления, ваше решение появится здесь — его можно будет поменять')}</small></span></div>`
+      : !shown.length ? `<div class="srow pm-empty"><span class="sl"><small>${uiText('Такого сайта в списке нет')}</small></span></div>`
       : shown.map((s) => {
         const kinds = sortKinds(Object.keys(s.perms));
         return `<div class="pm-site"><div class="pm-shead">${ax.favHtml(s.site)}<b>${esc(hostOf(s.site))}</b><span class="grow"></span>
-            <button class="btn ghost" data-pm-forget="${esc(s.site)}" title="Снова спрашивать обо всём">Забыть сайт</button></div>
+            <button class="btn ghost" data-pm-forget="${esc(s.site)}" title="${uiText('Снова спрашивать обо всём')}">${uiText('Забыть сайт')}</button></div>
           ${kinds.map((k) => `<div class="pm-prow"><span class="pm-name">${permIcon(k)}<span>${esc(PERMS[k].name)}</span></span>${decisionSelect(s.site, k, s.perms[k])}</div>`).join('')}</div>`;
       }).join('');
     const links = L.app_links.slice().sort((a, b) => b.at - a.at);
     $('#pmLinksCard', sheet).hidden = !links.length;
     $('#pmLinks', sheet).innerHTML = links.map((l) => `<div class="srow"><span class="sl"><b>${esc(hostOf(l.site))}</b><small>${esc(appName(l.scheme))}</small></span>
-      <span class="sc"><button class="ib sm" data-pm-link="${esc(l.site)}" data-pm-scheme="${esc(l.scheme)}" title="Снова спрашивать перед запуском">${icon('x')}</button></span></div>`).join('');
+      <span class="sc"><button class="ib sm" data-pm-link="${esc(l.site)}" data-pm-scheme="${esc(l.scheme)}" title="${uiText('Снова спрашивать перед запуском')}">${icon('x')}</button></span></div>`).join('');
     $$('[data-pm-def]', sheet).forEach((seg) => {
       const v = L.defaults[seg.dataset.pmDef] === 'block' ? 'block' : 'ask';
       $$('button', seg).forEach((b) => b.classList.toggle('on', b.dataset.v === v));
@@ -316,15 +359,31 @@ function createPermissions(ax) {
   }
 
   sheet.addEventListener('input', (e) => {
-    if (e.target.id === 'pmFind') { findQ = e.target.value; syncSheet(); }
+    if (e.target.id === 'pmFind') { findQ = e.target.value; confirmKind = ''; syncSheet(); }
   });
   sheet.addEventListener('change', (e) => {
+    if (e.target.id === 'pmType' || e.target.id === 'pmStatus') {
+      kindQ = $('#pmType', sheet).value;
+      decisionQ = $('#pmStatus', sheet).value;
+      confirmKind = '';
+      syncSheet();
+      return;
+    }
     const s = e.target.closest('select[data-pm-site]');
     if (s) setDecision(s.dataset.pmSite, s.dataset.pmKind, s.value);
   });
   sheet.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.id === 'pmCancel') { confirmKind = ''; syncSheet(); return; }
+    if (b.id === 'pmRevoke' && known(kindQ)) {
+      if (confirmKind === kindQ) {
+        confirmKind = '';
+        ax.send({ cmd: 'permission_revoke', kind: kindQ });
+      } else confirmKind = kindQ;
+      syncSheet();
+      return;
+    }
     if (b.dataset.pmForget) { ax.send({ cmd: 'forget_site', site: b.dataset.pmForget }); return; }
     if (b.dataset.pmLink) { ax.send({ cmd: 'forget_app_link', site: b.dataset.pmLink, scheme: b.dataset.pmScheme }); return; }
     const seg = b.closest('[data-pm-def]');
@@ -333,6 +392,7 @@ function createPermissions(ax) {
 
   // Из Rust: списки поменялись (или пришли при запуске).
   function onList(m) {
+    confirmKind = '';
     const sites = Array.isArray(m.sites) ? m.sites.filter((s) => s && typeof s.site === 'string' && s.perms && typeof s.perms === 'object') : [];
     L = {
       sites: sites.map((s) => ({ site: s.site, at: +s.at || 0, perms: Object.fromEntries(Object.entries(s.perms).filter(([k, v]) => known(k) && (v === 'allow' || v === 'block'))) })),

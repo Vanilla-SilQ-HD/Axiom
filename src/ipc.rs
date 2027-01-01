@@ -167,6 +167,8 @@ pub struct SettingsIn {
     pub double_search: bool,
     pub sleep_minutes: u32,
     pub live_tabs: u32,
+    pub memory_saver: Option<bool>,
+    pub energy_saver: Option<crate::system::power::Energy>,
     /// Сайты «не усыплять»; чистят настройки. Нет поля или не список — не менять.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub no_sleep_sites: Option<Vec<String>>,
@@ -182,6 +184,12 @@ pub struct SettingsIn {
     /// Блокировка рекламы и обновление её списков. Нет поля — не менять.
     #[serde(default)]
     pub adblock: Option<bool>,
+    pub adblock_strict: Option<bool>,
+    pub exit_history: Option<bool>,
+    pub exit_downloads: Option<bool>,
+    pub exit_permissions: Option<bool>,
+    pub exit_blocked: Option<bool>,
+
     #[serde(default)]
     pub adblock_updates: Option<bool>,
     /// Подсказки поисковой системы. Нет поля — не менять.
@@ -280,6 +288,39 @@ pub enum SyncMode {
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CenterAction {
+    Widgets,
+    Diagnostics,
+    Tasks,
+    Trash,
+    Restore {
+        id: String,
+    },
+    Discard {
+        id: String,
+        confirm: bool,
+    },
+    Recycle {
+        id: String,
+        version: String,
+    },
+    Export {
+        secret: Secret,
+        parts: crate::storage::archive::Selection,
+    },
+    Unlock {
+        secret: Secret,
+    },
+    Import {
+        token: u64,
+        parts: crate::storage::archive::Selection,
+        confirm: bool,
+    },
+    Dismiss,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SyncAction {
     Status {},
     Pick {},
@@ -289,7 +330,13 @@ pub enum SyncAction {
         base: String,
         token: Secret,
         automatic: bool,
+        #[serde(default)]
+        remember: bool,
+        #[serde(default)]
+        filter: crate::storage::sync::Filter,
     },
+    Recall {},
+    Forget {},
     Run {},
     Disconnect {},
 }
@@ -529,6 +576,9 @@ pub enum UiCmd {
     Library {
         action: LibraryAction,
     },
+    Center {
+        action: CenterAction,
+    },
     Sync {
         action: SyncAction,
     },
@@ -538,6 +588,8 @@ pub enum UiCmd {
     },
     ProfileList,
     ProfileCreate {
+        #[serde(default)]
+        container: bool,
         name: String,
         look: Option<crate::storage::profiles::Look>,
         tab: Option<TabRef>,
@@ -547,6 +599,8 @@ pub enum UiCmd {
         look: Option<crate::storage::profiles::Look>,
     },
     ProfileOpen {
+        #[serde(default)]
+        container: bool,
         id: String,
         tab: Option<TabRef>,
     },
@@ -1089,6 +1143,10 @@ pub enum UiCmd {
     },
     /// Проверить списки фильтров сейчас.
     AdblockUpdate,
+    /// Отозвать сохранённые разрешения одного вида. Запреты остаются.
+    PermissionRevoke {
+        kind: crate::storage::permissions::Perm,
+    },
     /// «Не спрашивать» для всех сайтов (`block`) или снова спрашивать.
     PermissionDefault {
         kind: crate::storage::permissions::Perm,
@@ -1591,7 +1649,9 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
                 short(scheme, 64, "scheme")?;
             }
         }
-        UiCmd::PermissionDefault { kind, .. } if !kind.remembered() => {
+        UiCmd::PermissionDefault { kind, .. } | UiCmd::PermissionRevoke { kind }
+            if !kind.remembered() =>
+        {
             return Err(IpcError::Invalid("permission"));
         }
         UiCmd::Report { text, files, .. } => {
@@ -1806,8 +1866,43 @@ pub enum ToUi<'a> {
     Settings {
         settings: &'a crate::settings::Settings,
     },
+    Recycle {
+        items: Vec<crate::storage::trash::Row>,
+    },
+    ArchiveResult {
+        stage: &'static str,
+        token: u64,
+        counts: Option<crate::storage::archive::Summary>,
+    },
+    CenterError {
+        error: crate::storage::tab_library::Error,
+    },
+    Diagnostics {
+        version: &'static str,
+        os: &'static str,
+        arch: &'static str,
+        ram: Option<(u64, u64)>,
+        tabs: usize,
+        sleeping: usize,
+        crashed: bool,
+        check: crate::update::Checked,
+        failed: bool,
+        preview: bool,
+        automatic: bool,
+    },
+    Power {
+        budget: crate::system::power::Budget,
+    },
+    HomeWidgets {
+        notes: usize,
+        reading: usize,
+        pinned: Option<&'a str>,
+        article: Option<&'a str>,
+    },
     SyncStatus {
         mode: Option<SyncMode>,
+        saved: bool,
+        filter: crate::storage::sync::Filter,
         folder: String,
         base: &'a str,
         busy: bool,
@@ -1860,10 +1955,12 @@ pub enum ToUi<'a> {
         error: Option<crate::storage::tab_library::Error>,
     },
     Profile {
+        container: bool,
         entry: &'a crate::storage::profiles::Entry,
         look: Option<&'a crate::storage::profiles::Look>,
     },
     Profiles {
+        containers: Vec<String>,
         entries: Vec<crate::storage::profiles::Entry>,
         preferences: crate::storage::profiles::Preferences,
     },
@@ -1962,6 +2059,7 @@ pub enum ToUi<'a> {
         id: u64,
         count: u32,
         total: u64,
+        days: [u64; 7],
     },
     /// Прокси вкладок: кнопка на панели и её окошко.
     Proxy(crate::net::View<'a>),

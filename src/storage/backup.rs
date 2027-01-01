@@ -161,6 +161,59 @@ fn transferable(b: &Bookmark) -> bool {
 }
 
 impl Backup {
+    /// В корзину записываем только удаляемый набор или одну ссылку.
+    pub(super) fn removed(lib: &Library, id: u64) -> Result<(Self, &'static str, String), Error> {
+        let mut data = Self {
+            format: FORMAT.into(),
+            version: 1,
+            created: now_secs(),
+            bookmarks: None,
+            collections: None,
+            sessions: None,
+            settings: None,
+        };
+        if let Some(s) = lib.sessions.iter().find(|s| s.id == id) {
+            data.sessions = Some(vec![Saved {
+                name: s.name.clone(),
+                created: s.created,
+                favorite: s.favorite,
+                session: s.session.clone(),
+            }]);
+            return Ok((data, "session", s.name.clone()));
+        }
+        let c = lib
+            .collections
+            .iter()
+            .find(|c| c.id == id || c.links.iter().any(|l| l.id == id))
+            .ok_or(Error::Changed)?;
+        let links = c
+            .links
+            .iter()
+            .filter(|l| c.id == id || l.id == id)
+            .map(|l| Site {
+                title: l.title.clone(),
+                url: l.url.clone(),
+            })
+            .collect();
+        data.collections = Some(vec![Sites {
+            name: c.name.clone(),
+            links,
+        }]);
+        if c.id == id {
+            return Ok((data, "collection", c.name.clone()));
+        }
+        let link = c.links.iter().find(|l| l.id == id).ok_or(Error::Changed)?;
+        Ok((
+            data,
+            "link",
+            if link.title.is_empty() {
+                link.url.clone()
+            } else {
+                link.title.clone()
+            },
+        ))
+    }
+
     pub fn collect(
         parts: Parts,
         lib: &Library,
@@ -231,11 +284,24 @@ impl Backup {
         settings: false,
     };
 
+    /// Сохраняем пустые массивы для совместимости со снимками Preview 15.
+    pub(super) fn restrict(&mut self, parts: Parts) {
+        if !parts.bookmarks {
+            self.bookmarks = Some(Vec::new());
+        }
+        if !parts.collections {
+            self.collections = Some(Vec::new());
+        }
+        if !parts.sessions {
+            self.sessions = Some(Vec::new());
+        }
+    }
+
     pub(super) fn valid_exchange(&self) -> bool {
         self.parts() == Self::EXCHANGE && self.valid()
     }
 
-    fn valid(&self) -> bool {
+    pub(super) fn valid(&self) -> bool {
         self.format == FORMAT
             && self.version == 1
             && (self.bookmarks.is_some()

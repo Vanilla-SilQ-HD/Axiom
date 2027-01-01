@@ -273,7 +273,10 @@ impl App {
             }
             LibraryEdit::Rename { id, name } => library.rename(id, &name),
             LibraryEdit::Favorite { id, value } => library.favorite(id, value),
-            LibraryEdit::Remove { id, .. } => library.remove(id),
+            LibraryEdit::Remove { id, .. } => {
+                crate::storage::trash::Trash::library(&self.paths, library, id)?;
+                library.remove(id)
+            }
         }
     }
 

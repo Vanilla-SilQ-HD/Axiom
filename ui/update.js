@@ -286,6 +286,7 @@ function createUpdate(ax) {
     U = m;
     if (m.manual) {
       if (m.latest) ax.toast(`${uiText('Доступна версия Silqo')} ${m.latest}`);
+      else if (m.checked === 'empty') ax.toast(uiText(m.beta ? 'В этом канале пока нет сборок для вашей системы.' : 'Стабильный выпуск пока не опубликован.'));
       else if (m.checked === 'failed') ax.toast(`${uiText('Не удалось проверить:')} ${m.check_error}`);
       else ax.toast(`${uiText('Новых версий Silqo нет')} · Silqo ${m.current}`);
     } else if (m.latest && m.latest !== announced && later !== m.latest) {

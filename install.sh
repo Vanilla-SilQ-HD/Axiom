@@ -47,7 +47,7 @@ if best:
 }
 
 main() {
-    repo=Vanilla-SilQ-HD/Axiom
+    repo=Vanilla-SilQ-HD/Silqo
     releases="https://github.com/$repo/releases"
     channel=all
     check=no

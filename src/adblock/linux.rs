@@ -56,9 +56,12 @@ struct StampList {
 
 /// Отпечаток списков, из которых собирались бы правила: встроенных (отпечаток вшит
 /// build.rs) и скачанных (размер и время записи) — без чтения самих списков.
-fn fingerprint(dir: &Path) -> String {
+fn fingerprint(dir: &Path, strict: bool) -> String {
     let mut sha = Sha256::new();
     sha.update(FORMAT);
+    if strict {
+        sha.update(super::TRACKING);
+    }
     sha.update(env!("CARGO_PKG_VERSION"));
     sha.update(env!("SILQO_ADBLOCK_LISTS"));
     for source in &lists::SOURCES {
@@ -80,9 +83,9 @@ fn fingerprint(dir: &Path) -> String {
 }
 
 /// Правила этих списков уже скомпилированы: что за списки (для настроек).
-pub fn compiled(dir: &Path) -> Option<Vec<ListInfo>> {
+pub fn compiled(dir: &Path, strict: bool) -> Option<Vec<ListInfo>> {
     let stamp: Stamp = crate::storage::read_json(&dir.join(STAMP))?;
-    if stamp.fingerprint != fingerprint(dir) || !dir.join(STORE).is_dir() {
+    if stamp.fingerprint != fingerprint(dir, strict) || !dir.join(STORE).is_dir() {
         return None;
     }
     Some(
@@ -111,9 +114,9 @@ pub struct Rules {
 
 impl Rules {
     /// В фоновом потоке.
-    pub fn build(dir: &Path, texts: Vec<String>, lists: &[ListInfo]) -> Self {
+    pub fn build(dir: &Path, texts: Vec<String>, lists: &[ListInfo], strict: bool) -> Self {
         let stamp = Stamp {
-            fingerprint: fingerprint(dir),
+            fingerprint: fingerprint(dir, strict),
             lists: lists
                 .iter()
                 .map(|l| StampList {
@@ -396,8 +399,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("silqo-adblock-stamp-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join(STORE)).unwrap();
-        let before = fingerprint(&dir);
-        assert_eq!(before, fingerprint(&dir));
+        let before = fingerprint(&dir, false);
+        assert_ne!(before, fingerprint(&dir, true));
+        assert_eq!(before, fingerprint(&dir, false));
         let stamp = Stamp {
             fingerprint: before.clone(),
             lists: vec![StampList {
@@ -408,11 +412,11 @@ mod tests {
             }],
         };
         crate::storage::write_json(&dir.join(STAMP), &stamp).unwrap();
-        assert_eq!(compiled(&dir).unwrap()[0].title, "EasyList");
+        assert_eq!(compiled(&dir, false).unwrap()[0].title, "EasyList");
         // Скачали свежий список — прежние правила не годятся.
         fs::write(dir.join("easylist.txt"), "[Adblock Plus 2.0]").unwrap();
-        assert_ne!(fingerprint(&dir), before);
-        assert!(compiled(&dir).is_none());
+        assert_ne!(fingerprint(&dir, false), before);
+        assert!(compiled(&dir, false).is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -1,8 +1,10 @@
 //! Обмен Silqo. Один зашифрованный снимок на устройство в общей папке
 //! или на личном сервере. Сетевой поток работает только с копией данных,
-//! соединение и ключ существуют до отключения или выхода из приложения.
+//! по выбору пользователя подключение можно сохранить под защитой ОС.
 
+mod connection;
 mod folder;
+pub use connection::{Connection, Filter, Remember};
 mod server;
 
 use std::{
@@ -42,6 +44,8 @@ const NONCE: usize = 12;
 pub enum Error {
     #[error("не удалось прочитать или записать данные профиля")]
     Storage,
+    #[error("системное хранилище ключей недоступно")]
+    Vault,
     #[error("проверьте папку")]
     Folder,
     #[error("задан некорректный адрес сервера")]
@@ -64,7 +68,7 @@ pub enum Error {
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// Единственное, что сохраняется в профиле для подключения — номер устройства.
+/// Случайный номер устройства создаётся отдельно для каждого профиля.
 fn device(paths: &Paths) -> Result<String> {
     let path = paths.root.join("sync-device.json");
     match read_checked::<String>(&path, 128).map_err(|_| Error::Storage)? {
@@ -108,6 +112,17 @@ impl Snapshot {
         Ok(snapshot)
     }
 
+    fn restrict(&mut self, filter: Filter) {
+        self.library.restrict(filter.parts());
+        self.entries.retain(|e| {
+            if e.body.is_some() {
+                filter.notes
+            } else {
+                filter.reading
+            }
+        });
+    }
+
     fn check(&self) -> Result<()> {
         if self.library.valid_exchange() && Notebook::valid(&self.entries) {
             Ok(())
@@ -120,6 +135,7 @@ impl Snapshot {
 #[derive(Default, Debug, Clone, Serialize)]
 pub struct Report {
     pub devices: usize,
+    pub device_list: Vec<String>,
     pub uploaded: bool,
     pub entries: usize,
     pub added: Counts,
@@ -200,6 +216,7 @@ pub struct Client {
     id: String,
     key: Zeroizing<[u8; 32]>,
     target: Target,
+    filter: Filter,
     stop: AtomicBool,
 }
 
@@ -237,6 +254,7 @@ impl Client {
             id: device(paths)?,
             key,
             target,
+            filter: Filter::default(),
             stop: AtomicBool::new(false),
         })
     }
@@ -298,8 +316,9 @@ impl Client {
 
     /// Проверяем все изменившиеся файлы до выгрузки своего. Не затираем
     /// чужой снимок при ошибке ключа, переименовании или повреждении.
-    pub fn exchange(&self, local: Snapshot, last: Seen) -> Result<Received> {
+    pub fn exchange(&self, mut local: Snapshot, last: Seen) -> Result<Received> {
         self.running()?;
+        local.restrict(self.filter);
         let clear = Zeroizing::new(serde_json::to_vec(&local).map_err(|_| Error::Format)?);
         drop(local);
         if clear.len() + MAGIC.len() + NONCE + 16 > MAX_FILE {
@@ -354,9 +373,10 @@ impl Client {
                 upload = *plain != *clear;
                 own_size = bytes.len();
             } else {
-                let snapshot: Snapshot =
+                let mut snapshot: Snapshot =
                     serde_json::from_slice(&plain).map_err(|_| Error::Format)?;
                 snapshot.check()?;
+                snapshot.restrict(self.filter);
                 data.push(snapshot);
             }
         }
@@ -375,6 +395,13 @@ impl Client {
             report.uploaded = true;
         }
         report.devices = seen.0.len();
+        report.device_list.push(self.id[..10].to_owned());
+        report.device_list.extend(
+            seen.0
+                .keys()
+                .filter(|id| **id != self.id)
+                .map(|id| id[..10].to_owned()),
+        );
         Ok(Received { data, report, seen })
     }
 }
@@ -495,6 +522,62 @@ mod tests {
             .apply(other, &mut other_marks, &mut b)?;
         assert_eq!(again.added, Counts::default());
         assert_eq!(again.entries, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn categories_filter_both_directions_and_keep_local_data() -> anyhow::Result<()> {
+        let d = tempfile::tempdir()?;
+        let a = profile(d.path(), "A")?;
+        let b = profile(d.path(), "B")?;
+        let shared = profile(d.path(), "Shared")?.root;
+        let mut first = Client::folder(&a, shared.clone(), KEY.into())?;
+        let second = Client::folder(&b, shared, KEY.into())?;
+        first.filter = Filter {
+            notes: false,
+            bookmarks: false,
+            ..Default::default()
+        };
+        let mut settings = Settings::default();
+        let mut marks = Bookmarks::default();
+        marks.toggle("https://a.test/", "Private A");
+        let mut a_book = Notebook::default();
+        a_book.note("", "", "Local A".into(), "Not sent".into(), None)?;
+        a_book.read_later("One", "https://first.test/")?;
+        a_book.save(&a)?;
+        let one = first.exchange(Snapshot::current(&a, &marks, &settings)?, Seen::default())?;
+        assert_eq!(one.report.device_list, vec![first.id[..10].to_string()]);
+        let mut other_marks = Bookmarks::default();
+        other_marks.toggle("https://b.test/", "Bookmark B");
+        let mut b_book = Notebook::default();
+        b_book.note("", "", "Private B".into(), "Not accepted".into(), None)?;
+        b_book.read_later("Two", "https://second.test/")?;
+        b_book.save(&b)?;
+        let two = second.exchange(
+            Snapshot::current(&b, &other_marks, &settings)?,
+            Seen::default(),
+        )?;
+        let (report, _) = two.apply(&b, &mut other_marks, &mut settings)?;
+        assert_eq!(report.device_list.len(), 2);
+        assert!(report.device_list[0] == second.id[..10]);
+        assert_eq!(other_marks.items().len(), 1);
+        assert_eq!(report.entries, 1);
+        assert_eq!(Notebook::load(&b)?.entries.len(), 3);
+        let back = first.exchange(Snapshot::current(&a, &marks, &settings)?, one.seen)?;
+        let (report, _) = back.apply(&a, &mut marks, &mut settings)?;
+        assert_eq!(report.entries, 1);
+        assert_eq!(marks.items().len(), 1);
+        assert_eq!(Notebook::load(&a)?.entries.len(), 3);
+        // Новый выбор после переподключения читает прежние файлы заново.
+        first.filter = Filter {
+            reading: false,
+            ..Default::default()
+        };
+        let all = first.exchange(Snapshot::current(&a, &marks, &settings)?, Seen::default())?;
+        let (report, _) = all.apply(&a, &mut marks, &mut settings)?;
+        assert_eq!(report.entries, 1);
+        assert_eq!(marks.items().len(), 2);
+        assert_eq!(Notebook::load(&a)?.entries.len(), 4);
         Ok(())
     }
 

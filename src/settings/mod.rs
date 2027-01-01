@@ -118,6 +118,9 @@ pub struct Settings {
     /// Сколько фоновых вкладок держать загруженными (0 — без ограничения).
     /// Лишние, самые давние, засыпают сразу.
     pub live_tabs: u32,
+    pub memory_saver: bool,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub energy_saver: crate::system::power::Energy,
     /// Сайты, вкладки которых не засыпают, как с «не усыплять»: `youtube.com` —
     /// это и `www.youtube.com`, и `m.youtube.com` (см. `tabs::sleep::site`).
     #[serde(deserialize_with = "sleep::lenient_sites")]
@@ -152,6 +155,13 @@ pub struct Settings {
     pub usage_stats: bool,
     /// Блокировать рекламу во вкладках (см. `adblock`).
     pub adblock: bool,
+    pub adblock_strict: bool,
+    /// Действуют только при штатном выходе из этого профиля.
+    pub exit_history: bool,
+    pub exit_downloads: bool,
+    pub exit_permissions: bool,
+    pub exit_blocked: bool,
+
     /// Раз в несколько дней скачивать свежие списки фильтров рекламы (PRIVACY.md).
     pub adblock_updates: bool,
     /// Сайты, где реклама не блокируется: `example.com` — и его поддомены.
@@ -196,6 +206,8 @@ impl Default for Settings {
             download_dir: String::new(),
             sleep_minutes: 5,
             live_tabs: 3,
+            memory_saver: false,
+            energy_saver: Default::default(),
             no_sleep_sites: Vec::new(),
             colors: ThemeColors::default(),
             onboarded: false,
@@ -210,6 +222,12 @@ impl Default for Settings {
             crash_reports: false,
             usage_stats: false,
             adblock: true,
+            adblock_strict: false,
+            exit_history: false,
+            exit_downloads: false,
+            exit_permissions: false,
+            exit_blocked: false,
+
             adblock_updates: true,
             adblock_sites: Vec::new(),
             user_agent: Agent::Default,
@@ -275,6 +293,12 @@ impl Settings {
         self.double_search = incoming.double_search;
         self.sleep_minutes = incoming.sleep_minutes.min(MAX_SLEEP_MINUTES);
         self.live_tabs = incoming.live_tabs.min(MAX_LIVE_TABS);
+        if let Some(value) = incoming.memory_saver {
+            self.memory_saver = value;
+        }
+        if let Some(value) = incoming.energy_saver {
+            self.energy_saver = value;
+        }
         // Интерфейс без списка сайтов поле не шлёт — тогда не трогаем.
         if let Some(sites) = incoming.no_sleep_sites {
             self.no_sleep_sites = sleep::clean_sites(&sites);
@@ -288,6 +312,21 @@ impl Settings {
         }
         if let Some(on) = incoming.adblock {
             self.adblock = on;
+        }
+        if let Some(on) = incoming.exit_history {
+            self.exit_history = on;
+        }
+        if let Some(on) = incoming.exit_downloads {
+            self.exit_downloads = on;
+        }
+        if let Some(on) = incoming.exit_permissions {
+            self.exit_permissions = on;
+        }
+        if let Some(on) = incoming.exit_blocked {
+            self.exit_blocked = on;
+        }
+        if let Some(on) = incoming.adblock_strict {
+            self.adblock_strict = on;
         }
         if let Some(on) = incoming.adblock_updates {
             self.adblock_updates = on;
@@ -348,6 +387,7 @@ impl Settings {
     pub fn adblock(&self) -> crate::adblock::Prefs {
         crate::adblock::Prefs {
             enabled: self.adblock,
+            strict: self.adblock_strict,
             // Свежие списки — после приветствия: до него хватает встроенных, а
             // неподписанная программа, которая в первые секунды первого запуска
             // сама качает файлы, для поведенческих антивирусов похожа на троян.
