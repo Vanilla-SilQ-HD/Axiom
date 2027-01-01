@@ -23,7 +23,8 @@ function createHub(ax) {
   const pages = { search: t('Поиск', 'Search'), today:t('Сегодня','Today'), projects: t('Проекты', 'Projects'), rules: t('Правила', 'Rules') };
   const names = {task:t('Задачи','Tasks'),article:t('Статьи','Articles'),quote:t('Цитаты','Quotes'),tab:t('Вкладки','Tabs'),bookmark:t('Закладки','Bookmarks'),note:t('Заметки','Notes'),
     reading:t('Чтение','Reading list'),history:t('История','History'),project:t('Проекты','Projects'),cmd:t('Команды','Commands')};
-  let page = 'search', board, selected, editing, pending, discard, timer, request = 0, wanted = null;
+  const lookup=createLookupDelay(140);
+  let page = 'search', board, selected, editing, pending, discard, request = 0, wanted = null;
   let input, matches = [], filter = '', cursor = 0, choices = [], buttons = [];
   let prefs = { previews:false, gestures:false, pins:[] };
   const extra = new Map();
@@ -107,7 +108,7 @@ function createHub(ax) {
   }
   function close() {
     if (!dialog.open || !canLeave()) return;
-    clearTimeout(timer);
+    lookup.reset();
     ++request;
     extra.get(page)?.leave?.();
     dialog.close();
@@ -137,7 +138,7 @@ function createHub(ax) {
     if(next==='projects' && plan==='calendar' && page==='search' && !wanted?.project)selected=null;
     editing=false;
     info();
-    clearTimeout(timer);
+    lookup.reset();
     ++request;
     if(next!==page)extra.get(page)?.leave?.();
     if(page==='devices' && next!==page)board=null;
@@ -214,6 +215,7 @@ function createHub(ax) {
     if (!ax.private) {
       for (const [k,title] of [['',t('Всё','All')],...Object.entries(names)]) {
         const b=button(title,()=>{
+          lookup.cancelEnter();
           filter=k;cursor=0;
           for(const btn of filters.children)btn.setAttribute('aria-pressed',String(btn===b));
           suggestions(); input.focus();
@@ -227,18 +229,25 @@ function createHub(ax) {
     body.append(bar,filters,list);
     input.oninput=()=>{
       ++request;
-      clearTimeout(timer);
+      lookup.reset();
       matches=[]; cursor=0;
       const query=input.value.trim();
       if (!ax.private && query && !query.startsWith('>')) {
         const n=request;
-        timer=setTimeout(()=>send('find',{request:n,query}),140);
+        lookup.schedule(()=>send('find',{request:n,query}));
       }
       suggestions();
     };
+    input.onblur=lookup.cancelEnter;
     input.onkeydown=e=>{
       if(e.isComposing)return;
-      if(e.key==='Enter'){e.preventDefault();choices[cursor]?.go();return;}
+      if(e.key==='Enter'){
+        e.preventDefault();
+        if(choices[cursor])choices[cursor].go();
+        else lookup.submit();
+        return;
+      }
+      lookup.cancelEnter();
       if(!['ArrowUp','ArrowDown'].includes(e.key)||!choices.length)return;
       e.preventDefault();
       selectRow((cursor+(e.key==='ArrowDown'?1:-1)+choices.length)%choices.length,true);
@@ -302,7 +311,8 @@ function createHub(ax) {
       return b;
     });
     list.replaceChildren(...buttons);
-    if(!buttons.length)list.append(desc(raw?t('Ничего не найдено','No results'):t('Введите часть названия или адреса','Type part of a name or URL')));
+    if(!buttons.length)list.append(desc(lookup.waiting()?t('Поиск…','Searching…'):
+      raw?t('Ничего не найдено','No results'):t('Введите часть названия или адреса','Type part of a name or URL')));
     selectRow(Math.min(cursor,Math.max(0,buttons.length-1)),true);
   }
   function switchTo(id) {
@@ -642,7 +652,14 @@ function createHub(ax) {
       } else if (page==='search') suggestions();
       else if(!editing)render();
     },
-    found(m){if(dialog.open && page==='search' && m.request===request){matches=m.results;suggestions();}},
+    found(m){
+      if(!dialog.open || page!=='search' || m.request!==request || !lookup.waiting())return;
+      const enter=lookup.finish();
+      matches=m.results;
+      suggestions();
+      // Не запускаем не показанную пользователю команду или внешний адрес.
+      if(enter && document.hasFocus() && document.activeElement===input && choices[0]?.kind==='tab')choices[0].go();
+    },
     arranged(m){info(t('Обновлено вкладок','Tabs updated')+' · '+m.count);},error,
   };
 }

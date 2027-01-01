@@ -1871,8 +1871,8 @@
     hideMsg();
     isl.onOmniFocus();
     if (mode === 'url') fillField();
-    requestAnimationFrame(() => { if (document.activeElement === inp) inp.select(); });
   });
+  selectAddressOnFocus(inp);
   inp.addEventListener('blur', () => {
     keepDraft();
     // Фокус ушёл из окна интерфейса — на страницу или в другое окно. Поле при этом
@@ -1899,8 +1899,10 @@
   const looksLikeUrl = (q) => !/\s/.test(q) && (/^[a-z][a-z0-9+.-]*:\/\//i.test(q) || /^localhost(:\d+)?(\/|$)/i.test(q) || /^[^/?#]+\.[\p{L}]{2,}(:\d+)?([/?#]|$)/u.test(q)
     || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?([/?#]|$)/.test(q) || /^\[[0-9a-f:.]+\](:\d+)?([/?#]|$)/i.test(q));
 
-  const localAddress=createAddressTools({hub,send,privateMode:INCOGNITO,prefs:()=>B,redraw:()=>{
-    if(sugQ && document.activeElement===sugSrc)renderSug();
+  const localAddress=createAddressTools({hub,send,privateMode:INCOGNITO,prefs:()=>B,redraw:enter=>{
+    if(!sugQ || document.activeElement!==sugSrc)return;
+    renderSug();
+    if(enter && document.hasFocus() && sugItems[0]?.kind==='result')runItem(sugItems[0],false);
   }});
   let sugQ = '';
   let sugHist = [];
@@ -2057,6 +2059,7 @@
       else if (e.key === 'Escape') { e.preventDefault(); inp.blur(); }
       return;
     }
+    if(e.key!=='Enter')localAddress.cancelEnter();
     const open = $('#sug').classList.contains('on');
     if (e.key === 'ArrowDown' && open) { e.preventDefault(); moveSel(1); }
     else if (e.key === 'ArrowUp' && open) { e.preventDefault(); moveSel(-1); }
@@ -2068,7 +2071,10 @@
         updateSug(e.currentTarget);
         return;
       }
-      if (localAddress.items().length){runItem(sugItems[sugSel],e.altKey);return;}
+      if (localAddress.items().length){
+        if(!localAddress.submit())runItem(sugItems[sugSel],e.altKey);
+        return;
+      }
       if (e.ctrlKey || e.metaKey) { askAi(q); return; }
       const fallback = looksLikeUrl(q) ? { kind: 'go', input: q } : { kind: 'search', input: q };
       runItem(open ? sugItems[sugSel] : fallback, e.altKey);

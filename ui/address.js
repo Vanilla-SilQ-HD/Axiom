@@ -1,5 +1,58 @@
 'use strict';
 
+// После клика адрес выделяется в следующем кадре. Если до него уже
+// начался ввод, выделение затрёт первые символы, включая локальный префикс @.
+function selectAddressOnFocus(field) {
+  let frame = null;
+  function cancel() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  }
+  field.addEventListener('focus', () => {
+    cancel();
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      if (document.activeElement === field) field.select();
+    });
+  });
+  for (const event of ['blur', 'input', 'compositionstart']) field.addEventListener(event, cancel);
+}
+
+// Enter может прийти до ответа локального поиска. Ускоряем ожидающий
+// запрос, но не переносим нажатие на другой текст или в другое окно.
+function createLookupDelay(ms) {
+  let timer, dispatch, waiting=false, submitted=null;
+  function cancelEnter(){submitted=null;}
+  function reset(){
+    clearTimeout(timer);
+    dispatch=null;
+    waiting=false;
+    cancelEnter();
+  }
+  function schedule(send){
+    reset();
+    waiting=true;
+    dispatch=()=>{
+      clearTimeout(timer);
+      dispatch=null;
+      send();
+    };
+    timer=setTimeout(dispatch,ms);
+  }
+  function submit(){
+    if(!waiting)return false;
+    submitted=performance.now();
+    dispatch?.();
+    return true;
+  }
+  function finish(){
+    const enter=submitted!==null && performance.now()-submitted<2000;
+    reset();
+    return enter;
+  }
+  return {schedule,submit,finish,cancelEnter,reset,waiting:()=>waiting};
+}
+
 function otherKeyboard(text) {
   const latin="`qwertyuiop[]asdfghjkl;'zxcvbnm,.", russian='ёйцукенгшщзхъфывапролджэячсмитьбю';
   const low=text.toLowerCase();
@@ -72,11 +125,12 @@ function createAddressTools({hub,send,privateMode,prefs,redraw}) {
     ['projects','проекты','project','work',t('Проекты','Projects')],
     ['quotes','цитаты','quote','compose',t('Цитаты','Quotes')]
   ];
-  let timer=0,request=2147483648, active=null,entries=[],used=false;
+  const lookup=createLookupDelay(45);
+  let request=2147483648, active=null,entries=[],used=false;
   const status=title=>({kind:'status',title,ic:'search',sub:''});
   const empty=()=>[status(t('Ничего не найдено','No results'))];
   function reset(closing=false) {
-    clearTimeout(timer);
+    lookup.reset();
     active=null;entries=[];
     request=request>=4294967294?2147483648:request+1;
     if(closing&&used){send({cmd:'work',action:{op:'dismiss'}});used=false;}
@@ -96,7 +150,8 @@ function createAddressTools({hub,send,privateMode,prefs,redraw}) {
       const q=active.alternative;active.alternative='';request++;find(q);return;
     }
     if(!entries.length)entries=empty();
-    redraw();
+    active=null;
+    redraw(lookup.finish() && kind==='tab');
   }
   function start(value) {
     reset();
@@ -122,7 +177,7 @@ function createAddressTools({hub,send,privateMode,prefs,redraw}) {
       if(scope&&query){
         entries=[status(t('Поиск…','Searching…'))];
         active={scope,alternative:otherKeyboard(query)};
-        timer=setTimeout(()=>find(query),45);
+        lookup.schedule(()=>find(query));
       }else {
         entries=scopes.filter(([en,ru])=>en.startsWith(tag)||ru.startsWith(tag)||(corrected&&(en.startsWith(corrected)||ru.startsWith(corrected)))).map(([en,ru,,ic,title])=>({
           kind:'prefix',ic,title,sub:'@'+en,fill:'@'+(uiLanguage==='en'?en:ru)+' '
@@ -144,5 +199,5 @@ function createAddressTools({hub,send,privateMode,prefs,redraw}) {
     }
     return true;
   }
-  return {start,accept,reset,items:()=>entries};
+  return {start,accept,reset,items:()=>entries,submit:lookup.submit,cancelEnter:lookup.cancelEnter};
 }

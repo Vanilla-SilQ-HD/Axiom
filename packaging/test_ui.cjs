@@ -270,7 +270,7 @@ test('A 1000-tab chain remains iterable, collapses and restores in branch order'
   assert.equal(damaged.branch(99).length, 0);
 });
 
-function address(privateMode=false) {
+function address(privateMode=false,redraw=()=>{}) {
   const ctx = { TextEncoder, URL, uiLanguage:'en', clearTimeout:()=>{}, setTimeout:fn=>fn() };
   const helper = read('ui/settings.js').match(/function searchTemplateOk\(t\) \{[\s\S]+?\n\}/);
   assert.ok(helper);
@@ -278,9 +278,33 @@ function address(privateMode=false) {
   const calls = [];
   const hub = {commands:()=>[{title:'Today',words:'Today',go(){}}]};
   const prefs = () => ({search_shortcuts:[{key:'gh',template:'https://github.com/search?q=%s'}]});
-  const bar = ctx.createAddressTools({privateMode,hub,prefs,send:m=>calls.push(m),redraw(){}});
+  const bar = ctx.createAddressTools({privateMode,hub,prefs,send:m=>calls.push(m),redraw});
   return {ctx,bar,calls};
 }
+
+test('Delayed selection leaves typed and pasted prefixes, IME input and a different field intact', () => {
+  const {ctx} = address();
+  let selected=0, id=0;
+  const frames=new Map(), field=new EventTarget();
+  field.select=()=>selected++;
+  ctx.document={activeElement:field};
+  ctx.requestAnimationFrame=fn=>{frames.set(++id,fn);return id;};
+  ctx.cancelAnimationFrame=key=>frames.delete(key);
+  const event=type=>field.dispatchEvent(new Event(type));
+  const paint=()=>{const run=[...frames.values()];frames.clear();run.forEach(fn=>fn());};
+  ctx.selectAddressOnFocus(field);
+  event('focus');paint();
+  assert.equal(selected,1);
+  for(const name of ['input','compositionstart','blur']){
+    event('focus');event(name);paint();
+    assert.equal(selected,1);
+  }
+  event('focus');ctx.document.activeElement={};paint();
+  assert.equal(selected,1);
+  ctx.document.activeElement=field;
+  event('focus');event('blur');event('focus');paint();
+  assert.equal(selected,2);
+});
 
 test('Scoped lookup ignores late replies, retries the other keyboard layout and stays local', () => {
   const {ctx,bar,calls} = address();
@@ -311,6 +335,67 @@ test('Scoped lookup ignores late replies, retries the other keyboard layout and 
   assert.ok(priv.bar.start('>Today'));
   assert.equal(priv.bar.items()[0].kind,'command');
   assert.equal(priv.calls.length,0);
+});
+
+test('Early Enter runs a pending lookup once, and edits, blur or expiry cancel submission', () => {
+  let now=0;
+  const timers=new Set(), calls=[];
+  const ctx={
+    performance:{now:()=>now}, clearTimeout:fn=>timers.delete(fn),
+    setTimeout:fn=>{timers.add(fn);return fn;}
+  };
+  vm.runInNewContext(read('ui/address.js'),ctx);
+  const lookup=ctx.createLookupDelay(140);
+  assert.equal(lookup.submit(),false);
+  lookup.schedule(()=>calls.push('first'));
+  assert.ok(lookup.submit());
+  assert.ok(lookup.submit());
+  assert.equal(timers.size,0);
+  assert.deepEqual(calls,['first']);
+  assert.ok(lookup.finish());
+  assert.equal(lookup.finish(),false);
+  lookup.schedule(()=>calls.push('second'));
+  for(const fire of timers)fire();
+  lookup.submit();
+  lookup.cancelEnter();
+  assert.equal(lookup.finish(),false);
+  assert.deepEqual(calls,['first','second']);
+  lookup.schedule(()=>calls.push('old'));
+  lookup.schedule(()=>calls.push('new'));
+  lookup.submit();
+  now+=2500;
+  assert.equal(lookup.finish(),false);
+  lookup.schedule(()=>calls.push('closed'));
+  lookup.reset();
+  assert.equal(timers.size,0);
+  assert.equal(lookup.waiting(),false);
+  assert.deepEqual(calls,['first','second','new']);
+});
+
+test('Deferred tab selection follows a keyboard retry but never a stale result or a web address', () => {
+  const submitted=[];
+  const {ctx,bar,calls}=address(false,enter=>submitted.push(enter));
+  ctx.performance={now:()=>42};
+  const latest=()=>calls.at(-1).action.request;
+  const result={kind:'tab',id:'5',title:'github'};
+  bar.start('@tabs пшерги');
+  assert.ok(bar.submit());
+  bar.accept({request:latest(),results:[]});
+  assert.equal(calls.at(-1).action.query,'github');
+  bar.accept({request:latest(),results:[result]});
+  bar.accept({request:latest(),results:[result]});
+  assert.deepEqual(submitted,[true]);
+  bar.start('@tabs previous');
+  bar.submit();
+  const old=latest();
+  bar.start('@tabs changed');
+  bar.accept({request:old,results:[result]});
+  bar.accept({request:latest(),results:[result]});
+  bar.start('@history saved');
+  bar.submit();
+  bar.accept({request:latest(),results:[{kind:'history',url:'https://example.test/'}]});
+  assert.deepEqual(submitted,[true,false,false]);
+  assert.equal(bar.submit(),false);
 });
 
 test('Custom searches encode a single query without exposing credentials or switching hosts', () => {
