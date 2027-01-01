@@ -132,6 +132,7 @@ function createPageTools(ax){
       watching:t('Отслеживание настроено.','Monitoring configured.'),
       unchanged:t('Текст не изменился.','Text unchanged.'),
       selection:t('Выделите фразу на сайте вне поля ввода.','Select text outside form fields on the page.'),
+      inbox:t('Снимок в разделе «Сегодня → Входящие».','Screenshot saved to Today → Inbox.'),
       image:t('Снимок сохранён.','Screenshot saved.'),
       saved:t('Копия сохранена для чтения без сети.','Saved for offline reading.'),
       empty:t('Не удалось получить содержимое этой страницы.','Could not capture content from this page.'),

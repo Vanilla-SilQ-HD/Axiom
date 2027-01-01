@@ -26,7 +26,8 @@
 #studio .studio-options,#studio .studio-sample{display:flex;gap:5px;flex-wrap:wrap}
 #studio .studio-sample{border:1px solid var(--line);background:var(--bg);padding:11px 14px;gap:14px;justify-content:center;border-radius:var(--r)}
 #studio .studio-sample.tight{padding:6px 9px;gap:7px}
-#studio .studio-sample.tight svg{width:14px;height:14px}
+#studio .studio-sample svg{width:calc(18px * var(--sample-scale,1));height:calc(18px * var(--sample-scale,1))}
+#studio .studio-sample.tight svg{width:calc(14px * var(--sample-scale,1));height:calc(14px * var(--sample-scale,1))}
 #studio .studio-toggle{gap:9px;cursor:pointer}
 #studio input[type=checkbox]{margin:0;width:16px;height:16px;accent-color:var(--acc);cursor:pointer}
 #studio .hub-field,#studio .studio-toggle{background:var(--s2);border:none;min-width:0}
@@ -49,13 +50,13 @@
 .studio-pane i{width:61%;height:7px;border-radius:7px;background:currentColor;opacity:.22}
 .studio-pane i+i{width:25%;height:5px;background:var(--swatch);opacity:.86}
 @media(max-height:510px){#studio .studio-title{display:none}#studio>.hub-row{padding:5px 8px}#studio .studio-nav{gap:2px}#studio button{padding:6px}}
-.app.compact-chrome .bar{height:34px;gap:3px}
+.app.compact-chrome .bar{height:calc(34px * var(--ctl,1));gap:3px}
 .app.compact-chrome .nav,.app.compact-chrome .acts{gap:1px}
-.app.compact-chrome :is(.nav,.acts,.tabs,.omni) .ib{width:25px;height:25px}
-.app.compact-chrome .omni{height:27px}
-.app.compact-chrome .tab:not(.gx){height:26px}
+.app.compact-chrome :is(.nav,.acts,.tabs,.omni) .ib{width:calc(25px * var(--ctl,1));height:calc(25px * var(--ctl,1))}
+.app.compact-chrome .omni{height:calc(27px * var(--ctl,1))}
+.app.compact-chrome .tab:not(.gx){height:calc(26px * var(--ctl,1))}
 .app.compact-chrome .bmbar{min-height:24px;padding-top:1px;padding-bottom:1px}
-.app.compact-chrome #sideFind{height:27px}
+.app.compact-chrome #sideFind{height:calc(27px * var(--ctl,1))}
 .app.compact-chrome .clock{font-size:clamp(38px,8cqw,65px)}
 .app.compact-chrome .nt-search{height:42px;margin-top:18px}
 .app.compact-chrome .home-widget{padding:10px 12px}

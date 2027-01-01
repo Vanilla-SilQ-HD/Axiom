@@ -252,3 +252,137 @@ test('Calendar groups deadlines by local day and skips archived projects and com
   assert.deepEqual(elements.filter(el=>el.cls==='planner-title').map(el=>el.text),['First','Evening']);
   assert.equal(planner.opener(board,board.projects[0]).text,'Board · 2');
 });
+
+test('A 1000-tab chain remains iterable, collapses and restores in branch order', () => {
+  const ctx = {};
+  vm.runInNewContext(read('ui/tab-map.js'), ctx);
+  const tabs = Array.from({length:1000}, (_,i) => ({id:i+1,parent:i || null}));
+  const deep = ctx.tabForest(tabs);
+  assert.equal(deep.rows.length, 1000);
+  assert.equal(deep.rows.at(-1).level, 999);
+  assert.equal(deep.branch(1).length, 1000);
+  const folded = ctx.tabForest(tabs, new Set([12]));
+  assert.equal(folded.rows.length, 12);
+  assert.deepEqual(Array.from(folded.branch(998), v=>v.id), [998,999,1000]);
+  const damaged = ctx.tabForest([{id:1,parent:2},{id:2,parent:1},{id:3,parent:9},{id:4,parent:4}]);
+  assert.equal(new Set(damaged.rows.map(r=>r.tab.id)).size, 4);
+  assert.equal(damaged.branch(1).length, 2);
+  assert.equal(damaged.branch(99).length, 0);
+});
+
+function address(privateMode=false) {
+  const ctx = { TextEncoder, URL, uiLanguage:'en', clearTimeout:()=>{}, setTimeout:fn=>fn() };
+  const helper = read('ui/settings.js').match(/function searchTemplateOk\(t\) \{[\s\S]+?\n\}/);
+  assert.ok(helper);
+  vm.runInNewContext(helper[0]+'\n'+read('ui/address.js'), ctx);
+  const calls = [];
+  const hub = {commands:()=>[{title:'Today',words:'Today',go(){}}]};
+  const prefs = () => ({search_shortcuts:[{key:'gh',template:'https://github.com/search?q=%s'}]});
+  const bar = ctx.createAddressTools({privateMode,hub,prefs,send:m=>calls.push(m),redraw(){}});
+  return {ctx,bar,calls};
+}
+
+test('Scoped lookup ignores late replies, retries the other keyboard layout and stays local', () => {
+  const {ctx,bar,calls} = address();
+  assert.equal(ctx.otherKeyboard('Привет'), 'ghbdtn');
+  assert.equal(ctx.otherKeyboard('ghbdtn'), 'привет');
+  assert.equal(ctx.otherKeyboard('А1b'), '');
+  assert.equal(ctx.otherKeyboard('ёж'), "`;");
+  assert.ok(bar.start('@закладки пример'));
+  const old = calls.at(-1).action.request;
+  assert.ok(bar.start('@ефылы цфеср'));
+  const current = calls.at(-1).action.request;
+  bar.accept({request:old,results:[{kind:'bookmark',title:'Wrong'}]});
+  assert.equal(bar.items()[0].kind,'status');
+  bar.accept({request:current,results:[{kind:'note',title:'Wrong'}]});
+  const corrected = calls.at(-1).action;
+  assert.equal(corrected.query,'watch');
+  assert.equal(corrected.scope,'task');
+  bar.accept({request:corrected.request,results:[{kind:'task',title:'Watch'}]});
+  assert.equal(bar.items()[0].title,'Watch');
+  bar.start('@history '+'a'.repeat(124)+'🪐');
+  assert.ok(calls.at(-1).action.query.endsWith('🪐'));
+  bar.reset(true);
+  assert.equal(calls.at(-1).action.op, 'dismiss');
+  assert.ok(calls.every(m=>m.cmd==='work'));
+  const priv = address(true);
+  assert.ok(priv.bar.start('@tasks today'));
+  assert.equal(priv.bar.items()[0].kind,'status');
+  assert.ok(priv.bar.start('>Today'));
+  assert.equal(priv.bar.items()[0].kind,'command');
+  assert.equal(priv.calls.length,0);
+});
+
+test('Custom searches encode a single query without exposing credentials or switching hosts', () => {
+  const {ctx,bar,calls}=address();
+  const valid=template=>ctx.searchShortcutOK('gh',template);
+  for (const url of ['http://example.test/%s','https://%s.example.test/','https://example.test?q=%s#view',
+    'https://example.test/%s?q=%s','https://user@example.test/%s','https://example.test']) {
+    assert.equal(valid(url),false,url);
+  }
+  assert.ok(valid('https://example.test/search?q=%s'));
+  assert.equal(bar.start('GH λ+ & text'),true);
+  assert.equal(bar.items()[0].input,'https://github.com/search?q='+encodeURIComponent('λ+ & text'));
+  assert.ok(bar.start('gh \ud800'));
+  assert.equal(bar.items()[0].kind,'status');
+  assert.ok(!bar.start('https://example.test'));
+  assert.equal(calls.length,0);
+});
+
+test('Quote lookup waits for article text and respects navigation and user input', () => {
+  const source = 'https://reader.test/guide';
+  const create = (href=source) => {
+    const listeners = new Map(), pending = [], bounds = [], nodes = [];
+    const block = {};
+    const add = (data, skip=false) => nodes.push({data, parentElement:{
+      closest:selector=>selector.startsWith('script') ? skip : block,
+      getClientRects:()=>[1], scrollIntoView:()=>{},
+    }});
+    const range = {
+      setStart:(n,i)=>bounds.push([n.data,i]), setEnd:(n,i)=>bounds.push([n.data,i]),
+      getClientRects:()=>[1], getBoundingClientRect:()=>({height:24,top:15}),
+    };
+    const window = {
+      addEventListener:(k,fn)=>listeners.set(k,fn), removeEventListener:k=>listeners.delete(k),
+      getSelection:()=>({removeAllRanges(){},addRange(){}}), scrollBy(){},
+    };
+    window.top=window;
+    const ctx = {window, location:{href}, innerHeight:720, NodeFilter:{SHOW_TEXT:4},
+      document:{
+        body:{}, createRange:()=>range,
+        createTreeWalker:()=>{const seq=nodes.values();return {nextNode:()=>seq.next().value};},
+      },
+      setTimeout:fn=>pending.push(fn),
+    };
+    const locate = vm.runInNewContext(read('src/tabs/locate.js'),ctx);
+    return {add, run:()=>locate(source,'Текст    🌒 в статье'), pending, bounds, listeners,
+      redirect:()=>{ctx.location.href=source+'?redirected';}};
+  };
+  const doc = create();
+  doc.add('Текст 🌒 в статье',true);
+  doc.run();
+  assert.equal(doc.pending.length,1);
+  assert.deepEqual(doc.bounds,[]);
+  doc.add('  Вводный Текст  ');
+  doc.add(' 🌒\n   в статье. ');
+  doc.pending.shift()();
+  assert.deepEqual(doc.bounds,[['  Вводный Текст  ',10],[' 🌒\n   в статье. ',15]]);
+  assert.equal(doc.listeners.size,0);
+  assert.equal(doc.pending.length,0);
+  for (const action of ['keydown','wheel','pointerdown','pagehide','redirect']) {
+    const d = create();
+    d.run();
+    d.add('Текст 🌒 в статье');
+    if(action==='redirect')d.redirect(); else d.listeners.get(action)();
+    d.pending.shift()();
+    assert.deepEqual(d.bounds,[]);
+    assert.equal(d.pending.length+d.listeners.size,0);
+  }
+  const missing = create();
+  missing.run();
+  for(let i=0;i<4;i++)missing.pending.shift()();
+  assert.equal(missing.pending.length+missing.listeners.size,0);
+  const moved=create(source+'?another');
+  moved.run();
+  assert.equal(moved.pending.length+moved.listeners.size,0);
+});

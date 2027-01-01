@@ -56,6 +56,7 @@ function createTabMenu(ax) {
   // Страница меню вкладки: '' — основная, 'groups' — «Добавить в группу», 'spaces' —
   // «Переместить в пространство».
   let page = '';
+  const trail = [];
   let at = { x: 0, y: 0 };
   let sel = -1;
   let shown = '';
@@ -135,16 +136,22 @@ function createTabMenu(ax) {
     const elsewhere = sp ? (sp.some((x) => x.id !== t.space)
       ? [{ a: 's-pick', ic: 'layers', t: uiText('Переместить в пространство'), sub: true }]
       : [{ a: 's-new', ic: 'layers', t: uiText('Переместить в новое пространство') }]) : [];
-    return [
-      { a: 'reload', ic: 'reload', t: uiText('Перезагрузить'), k: 'Ctrl+R', off: !pageOn },
-      { a: 'duplicate', ic: 'copy', t: uiText('Дублировать') },
-      ...(ax.batch && !t.ai && profileLink(t.url) ? [{a:'batch',ic:'layers',t:uiLanguage==='en'?'Tab actions…':'Действия с вкладками…', k:'Ctrl / Shift'}] : []),
-      t.pinned ? { a: 'unpin', ic: 'untack', t: uiText('Открепить вкладку') } : { a: 'pin', ic: 'tack', t: uiText('Закрепить вкладку') },
+    const layout = { a:'layout', ic:'layout', sub:true, t:uiText('Группы и окна') };
+    const tools = { a:'tools', ic:'layers', sub:true, t:uiText('Работа со вкладкой') };
+    const closing = { a:'closing', ic:'x', sub:true, t:uiText('Закрыть несколько') };
+    const back = it => ({a:'back',ic:'back',t:it.t});
+    if (page === 'layout') return [
+      back(layout), null,
       groups ? { a: 'g-pick', ic: 'grp', t: uiText('Добавить в группу'), sub: true } : { a: 'g-new', ic: 'grp', t: uiText('Добавить в новую группу') },
       ...(t.group != null ? [{ a: 'g-out', ic: 'ungrp', t: uiText('Убрать из группы') }] : []),
       ...split,
       // Единственная вкладка и так одна в своём окне.
       { a: 'window', ic: 'popout', t: uiText('Переместить в новое окно'), off: all.length < 2 },
+      ...elsewhere,
+    ];
+    if (page === 'tools') return [
+      back(tools), null,
+      ...(ax.batch && !t.ai && profileLink(t.url) ? [{a:'batch',ic:'layers',t:uiLanguage==='en'?'Tab actions…':'Действия с вкладками…', k:'Ctrl / Shift'}] : []),
       ...(ax.readLater && profileLink(t.url)
         ? [{ a: 'readLater', ic: 'clock', t: uiText('Читать позже') }] : []),
       ...(ax.collect && profileLink(t.url)
@@ -153,19 +160,31 @@ function createTabMenu(ax) {
         ? [{ a: 'container', ic: 'shield', t: uiText('Открыть в контейнере') }] : []),
       ...(ax.profile && profileLink(t.url)
         ? [{ a: 'profile', ic: 'profile', t: uiText('Открыть в другом профиле') }] : []),
-      ...elsewhere,
+      { a: 'nosleep', ic: 'cup', t: uiText('Не усыплять'), check: !!t.no_sleep || site, off: !pageOn || site },
+      { a: 'sitesleep', ic: 'globe', t: site ? uiText('Снова усыплять на этом сайте') : uiText('Не усыплять на этом сайте'), off: !/^https?:/i.test(t.url) },
+    ];
+    if (page === 'closing') return [
+      back(closing), null,
+      { a: 'others', t: uiText('Закрыть другие вкладки'), off: !others },
+      { a: 'right', t: uiText('Закрыть вкладки справа'), off: !right },
+    ];
+    return [
+      { a: 'reload', ic: 'reload', t: uiText('Перезагрузить'), k: 'Ctrl+R', off: !pageOn },
+      { a: 'duplicate', ic: 'copy', t: uiText('Дублировать') },
+      t.pinned ? { a: 'unpin', ic: 'untack', t: uiText('Открепить вкладку') } : { a: 'pin', ic: 'tack', t: uiText('Закрепить вкладку') },
+      null,
+      ...(ax.keep && !t.ai && profileLink(t.url) ? [{a:'keep',ic:'work',t:uiLanguage==='en'?'Save to project':'Сохранить в проект'}] : []),
+      ...(ax.map && !t.ai && profileLink(t.url) ? [{a:'map',ic:'grp',t:uiLanguage==='en'?'Tab map':'Карта вкладок'}] : []),
+      layout, tools,
+      null,
       { a: 'mute', ic: t.muted ? 'vol' : 'mute', t: t.muted ? uiText('Включить звук') : uiText('Выключить звук'), k: 'Ctrl+M', off: !pageOn },
       // Значение ползунка в ключ не входит: меню не перестраивается, пока его тянут.
       // У служебных вкладок (новая, настройки) страницы нет — и громкости тоже.
       { vol: true, off: isInternal(t) },
-      { a: 'nosleep', ic: 'cup', t: uiText('Не усыплять'), check: !!t.no_sleep || site, off: !pageOn || site },
-      { a: 'sitesleep', ic: 'globe', t: site ? uiText('Снова усыплять на этом сайте') : uiText('Не усыплять на этом сайте'), off: !/^https?:/i.test(t.url) },
-      null,
-      { a: 'close', ic: 'x', t: uiText('Закрыть'), k: 'Ctrl+W' },
-      { a: 'others', t: uiText('Закрыть другие вкладки'), off: !others },
-      { a: 'right', t: uiText('Закрыть вкладки справа'), off: !right },
       null,
       { a: 'restore', ic: 'undo', t: uiText('Открыть закрытую вкладку'), k: 'Ctrl+Shift+T', off: !ax.canRestore() },
+      { ...closing, off: !others && !right },
+      { a: 'close', ic: 'x', t: uiText('Закрыть'), k: 'Ctrl+W' },
     ];
   }
 
@@ -214,10 +233,12 @@ function createTabMenu(ax) {
     if (mode === 'group') { renderGroup(); return; }
     if (mode === 'space') { renderSpace(); return; }
     const list = items(t);
-    const key = page + JSON.stringify(list);
+    const title = mode==='tab' && !page ? String(t.title || t.site || uiText('Вкладка')).trim().slice(0,128) : '';
+    const key = JSON.stringify([page,title,list]);
     if (key === shown) { syncVolume(t, false); return; }
     shown = key;
-    menu.innerHTML = itemsHtml(list);
+    menu.innerHTML = (title ? `<div class="tm-caption" dir="auto">${ax.esc(title)}</div>` : '') + itemsHtml(list);
+    menu.scrollTop=0;
     highlight();
     syncVolume(t, true);
   }
@@ -378,6 +399,7 @@ function createTabMenu(ax) {
 
   function show(x, y) {
     at = { x, y };
+    trail.length=0;
     sel = -1;
     shown = '';
     render(mode === 'tab' ? tab() : {});
@@ -456,18 +478,27 @@ function createTabMenu(ax) {
 
   // Другая страница того же меню (вкладка та же): пункты меняются, меню остаётся.
   function turn(to) {
-    page = to;
-    sel = -1;
+    if (to) {
+      trail.push({page,sel});
+      page=to;
+      sel=1;
+    } else {
+      const prev=trail.pop();
+      page=prev?.page || '';
+      sel=prev?.sel ?? -1;
+    }
     const t = tab();
     if (!t) { close(); return; }
     render(t);
     place();
+    highlight(true);
   }
 
   function run(a, b) {
+    if (['layout','tools','closing'].includes(a)) { turn(a); return; }
     if (a === 'g-pick') { turn('groups'); return; }
     if (a === 's-pick') { turn('spaces'); return; }
-    if (a === 'g-back' || a === 's-back') { turn(''); return; }
+    if (a === 'back' || a === 'g-back' || a === 's-back') { turn(''); return; }
     if (a === 'gm-fold') {
       const g = group();
       if (g) ax.send({ cmd: 'collapse_group', id: g.id, collapsed: !g.collapsed });
@@ -477,7 +508,7 @@ function createTabMenu(ax) {
     const id = tabId;
     const gid = groupId;
     const sid = spaceId;
-    const source = ['profile', 'container', 'collect', 'readLater','batch'].includes(a) ? tab() : null;
+    const source = ['profile', 'container', 'collect', 'readLater','batch','map','keep'].includes(a) ? tab() : null;
     if (source) ax[a](source);
     close();
     if (source) return;
@@ -495,8 +526,14 @@ function createTabMenu(ax) {
   }
 
   const enabled = () => Array.from(menu.querySelectorAll('.tm-i:not([disabled])'));
-  function highlight() {
-    enabled().forEach((b, i) => b.classList.toggle('on', i === sel));
+  function highlight(keyboard=false) {
+    const list=enabled();
+    if (sel>=list.length) sel=list.length-1;
+    list.forEach((b,i)=>b.classList.toggle('on',i===sel));
+    if (keyboard && list[sel]) {
+      list[sel].focus({preventScroll:true});
+      list[sel].scrollIntoView({block:'nearest'});
+    }
   }
 
   // Вкладку закрыли или она поменялась (звук, «не усыплять», группа) — меню вслед за ней.
@@ -564,11 +601,12 @@ function createTabMenu(ax) {
     if (b && !b.disabled) run(b.dataset.a, b);
   });
   menu.addEventListener('mousemove', (e) => {
+    if (!e.movementX && !e.movementY) return;
     const b = e.target.closest('.tm-i');
     const i = b ? enabled().indexOf(b) : -1;
     if (i !== sel) { sel = i; highlight(); }
   });
-  menu.addEventListener('mouseleave', () => { sel = -1; highlight(); });
+  menu.addEventListener('mouseleave', () => { if (!menu.contains(document.activeElement)) { sel = -1; highlight(); } });
   // Клик мимо закрывает меню. Правый клик по другой вкладке или метке сразу откроет её меню.
   document.addEventListener('mousedown', (e) => {
     if (!isOpen() || e.target.closest('#tabm')) return;
@@ -599,13 +637,16 @@ function createTabMenu(ax) {
       if (!list.length) return;
       const n = list.length;
       sel = e.key === 'ArrowDown' ? (sel + 1) % n : sel < 0 ? n - 1 : (sel - 1 + n) % n;
-      highlight();
+      highlight(true);
+    } else if (e.key==='Home' || e.key==='End') {
+      stop();
+      sel=e.key==='Home'?0:list.length-1;
+      highlight(true);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       stop();
       const r = slider();
       if (page && e.key === 'ArrowLeft') turn('');
-      else if (list[sel]?.dataset.a === 'g-pick' && e.key === 'ArrowRight') turn('groups');
-      else if (list[sel]?.dataset.a === 's-pick' && e.key === 'ArrowRight') turn('spaces');
+      else if (list[sel]?.hasAttribute('aria-haspopup') && e.key === 'ArrowRight') run(list[sel].dataset.a,list[sel]);
       else if (r && !r.disabled) setVolume(volStep(+r.value, e.key === 'ArrowRight'));
     } else if ((e.key === 'Enter' || e.key === ' ') && list[sel]) { stop(); run(list[sel].dataset.a, list[sel]); }
     else if (e.key === 'Tab') stop();

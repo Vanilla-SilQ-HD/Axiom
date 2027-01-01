@@ -4,7 +4,7 @@ use super::{Answer, App, Event, Result};
 use crate::{
     events::UserEvent,
     ipc::ToUi,
-    storage::tab_library::Error,
+    storage::{projects::Link, tab_library::Error},
     tabs::{TabId, script, snapshot},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -91,6 +91,7 @@ fn png_size(bytes: &[u8]) -> Result<(u32, u32)> {
 }
 
 pub(super) struct Upload {
+    source: Link,
     token: u32,
     bytes: Vec<u8>,
     original: (u32, u32),
@@ -161,10 +162,24 @@ impl App {
     }
     pub(super) fn show_photo(&mut self, bytes: &[u8], full: bool) -> Result<()> {
         let original = png_size(bytes)?;
+        let tab = self
+            .active_tab()
+            .filter(|t| super::web(t))
+            .ok_or(Error::Changed)?;
+        let source = Link {
+            title: tab
+                .label()
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(400)
+                .collect(),
+            url: tab.url.clone(),
+        };
         let state = &mut self.win_mut().page_tools;
         let token = state.photo_number.wrapping_add(1);
         state.photo_number = token;
         state.upload = Some(Upload {
+            source,
             token,
             bytes: Vec::new(),
             original,
@@ -183,6 +198,7 @@ impl App {
         offset: usize,
         data: &str,
         done: bool,
+        inbox: bool,
     ) -> Result<()> {
         let upload = self
             .win_mut()
@@ -202,7 +218,46 @@ impl App {
         if w > upload.original.0 || h > upload.original.1 {
             return Err(Error::Limit);
         }
-        self.save_screenshot(&bytes, true)
+        if !inbox {
+            return self.save_screenshot(&bytes, true);
+        }
+        let source = upload.source.clone();
+        if self.safe || self.win().private {
+            return Err(Error::Changed);
+        }
+        self.board
+            .as_mut()
+            .ok_or(Error::Storage)?
+            .keep_image(&self.paths, source, |path| super::write_png(path, &bytes))?;
+        self.board_changed();
+        self.notify_event(crate::storage::notices::Kind::Material);
+        self.tool_result("inbox");
+        Ok(())
+    }
+
+    pub(super) fn material_image(&self, id: &str) -> Result<()> {
+        if self.safe || self.win().private {
+            return Err(Error::Changed);
+        }
+        let path = self
+            .board
+            .as_ref()
+            .ok_or(Error::Storage)?
+            .image_path(&self.paths, id)?;
+        let meta = std::fs::symlink_metadata(&path).map_err(|_| Error::Storage)?;
+        if !meta.is_file() || meta.len() > MAX_PNG as u64 {
+            return Err(Error::Storage);
+        }
+        use std::io::Read;
+        let mut bytes = Vec::with_capacity(meta.len() as usize);
+        std::fs::File::open(&path)
+            .and_then(|f| f.take((MAX_PNG + 1) as u64).read_to_end(&mut bytes))
+            .map_err(|_| Error::Storage)?;
+        png_size(&bytes)?;
+        self.send(&ToUi::MaterialImage {
+            png: STANDARD.encode(bytes),
+        });
+        Ok(())
     }
 }
 
@@ -217,6 +272,10 @@ mod tests {
             assert!(png_size(&pixel[..len]).is_err());
         }
         let mut u = Upload {
+            source: Link {
+                title: String::new(),
+                url: "https://example.test/".into(),
+            },
             bytes: vec![],
             token: 1,
             original: (1, 1),

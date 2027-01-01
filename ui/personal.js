@@ -205,7 +205,7 @@ function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf })
     const node = document.createElement(action ? 'button' : 'div');
     node.className = 'home-widget';
     node.dataset.widget = key;
-    const glyph=hub.context.glyph(({project:'work',article:'file',later:'clock',reading:'library',notes:'compose',zone:'globe',tasks:'cpu'})[key]);
+    const glyph=hub.context.glyph(({today:'clock',project:'work',article:'file',later:'clock',reading:'library',notes:'compose',zone:'globe',tasks:'cpu'})[key]);
     node.append(glyph);
     node.title=line;
     for (const [tag, value] of [['span', text], ['b', count], ['small', line]]) {
@@ -232,6 +232,16 @@ function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf })
     }
     if (settings.homeReading) out.push(card('reading', en ? 'Unread' : 'Не прочитано', stats?.reading ?? '—', stats?.article || uiText('Список чтения'), () => desk.reveal('reading')));
     if (settings.homeNotes) out.push(card('notes', uiText('Заметки'), stats?.notes ?? '—', stats?.pinned || uiText('Боковая панель'), () => desk.reveal('notes')));
+    const due=hub.prefs().deadlines;
+    if(settings.homeToday && due?.length) {
+      const now=Date.now(),tomorrow=new Date(now);
+      tomorrow.setHours(24,0,0,0);
+      const late=due.filter(at=>at*1000<now).length;
+      const count=due.filter(at=>at*1000<tomorrow.getTime()).length;
+      const when=new Date(due[0]*1000).toLocaleString(uiLocale,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+      const line=late?(en?'Overdue':'Просрочено')+' · '+late:(en?'Next':'Ближайшая')+' · '+when;
+      out.push(card('today',en?'Today':'Сегодня',count,line,()=>hub.showWork()));
+    }
     const project=hub.prefs().projects?.[0];
     if(settings.homeProject && project) {
       const summary=(en?'Tabs':'Вкладки')+' · '+project.tabs+'   '+(en?'Notes':'Заметки')+' · '+project.notes;
@@ -250,7 +260,7 @@ function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf })
       const rows=batch.rows();
       out.push(card('later',en?'Snoozed':'Отложено',rows.length,rows[0].title||rows[0].url,()=>batch.open('list')));
     }
-    const order=orderOf(settings.widgetOrder,['project','article','later','tasks','reading','notes','zone']);
+    const order=orderOf(settings.widgetOrder,['today','project','article','later','tasks','reading','notes','zone']);
     out.sort((a,b)=>order.indexOf(a.dataset.widget)-order.indexOf(b.dataset.widget));
     root.replaceChildren(...out);
     root.hidden = !out.length;
@@ -258,13 +268,13 @@ function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf })
   function render(on, a) {
     visible = on && !incognito;
     if (a.homeArticle !== settings.homeArticle || a.homeNotes !== settings.homeNotes || a.homeReading !== settings.homeReading || !visible) { stats = null; requested = false; }
-    settings = {homeArticle:a.homeArticle,homeLater:a.homeLater,homeProject:a.homeProject,widgetOrder:a.widgetOrder, homeZone: a.homeZone, homeNotes: a.homeNotes, homeReading: a.homeReading, homeResources: a.homeResources };
+    settings = {homeToday:a.homeToday,homeArticle:a.homeArticle,homeLater:a.homeLater,homeProject:a.homeProject,widgetOrder:a.widgetOrder, homeZone: a.homeZone, homeNotes: a.homeNotes, homeReading: a.homeReading, homeResources: a.homeResources };
     if (visible && (a.homeArticle || a.homeNotes || a.homeReading) && !requested) {
       requested = true;
       send({cmd:'center', action:{op:'widgets'}});
     }
     clearInterval(timer);
-    if (visible && a.homeZone) timer = setInterval(draw, 15000);
+    if (visible && (a.homeZone || a.homeToday)) timer = setInterval(()=>{if(a.homeZone || hub.prefs().deadlines?.length)draw();}, a.homeZone ? 15000 : 60000);
     draw();
   }
   function refresh() {

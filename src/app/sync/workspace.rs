@@ -17,7 +17,7 @@ type Result<T> = std::result::Result<T, Error>;
 const PAGE: usize = 40;
 
 impl App {
-    pub(super) fn workspace_summary(&self, current: &Workspace) -> Value {
+    pub(super) fn workspace_summary(&self, peer: &str, current: &Workspace) -> Value {
         let incoming: Vec<_> = current
             .deliveries
             .iter()
@@ -25,7 +25,8 @@ impl App {
             .map(|w| json!({"id":w.id,"sent":w.sent,"tabs":w.session.tabs.len()}))
             .collect();
         json!({"windows":current.windows,"incoming":incoming,"quotes":current.quotes.len(),
-            "tags":current.tags.len(),"boards":current.boards.len()})
+            "tags":current.tags.len(),"boards":current.boards.len(),
+            "desks":self.sync.seen.4.get(peer).map_or(0,|p|p.shared.items.len())})
     }
 
     pub(super) fn workspace_action(&mut self, req: WorkspaceRequest) -> Result<()> {
@@ -100,7 +101,17 @@ impl App {
         }
         let materials = part == Part::Materials;
         let mut book = Study::default();
-        let (rows, missing, rev) = if materials {
+        let mut hash = &snapshot.hash;
+        let (rows, missing, rev) = if part == Part::Desks {
+            if !self.sync.devices.task_pages {
+                return Err(Error::Changed);
+            }
+            let data = self.sync.seen.4.get(&peer).ok_or(Error::Changed)?;
+            hash = &data.hash;
+            let b = self.board.as_ref().ok_or(Error::Storage)?;
+            let (rows, missing) = data.shared.changes(b, &self.sync.devices);
+            (rows, missing, b.revision)
+        } else if materials {
             if !self.sync.devices.quotes && !self.sync.devices.tags {
                 return Err(Error::Changed);
             }
@@ -114,7 +125,7 @@ impl App {
             let (rows, missing) = other.tasks(b);
             (rows, missing, b.revision)
         };
-        let token = version((&peer, part, &snapshot.hash, rev, &rows));
+        let token = version((&peer, part, hash, rev, &rows));
         let end = offset.saturating_add(PAGE).min(rows.len());
         let Some(page) = rows.get(offset..end) else {
             return Err(Error::Changed);
@@ -146,14 +157,16 @@ impl App {
             changes::save_materials(book, selected, &self.paths)?;
             self.invalidate_search();
         } else {
-            changes::save_tasks(
-                self.board.as_mut().ok_or(Error::Storage)?,
-                selected,
-                &self.paths,
-            )?;
+            let board = self.board.as_mut().ok_or(Error::Storage)?;
+            if part == Part::Desks {
+                crate::storage::sync::desks::apply(board, selected, &self.paths)?;
+            } else {
+                changes::save_tasks(board, selected, &self.paths)?;
+            }
             self.board_changed();
         }
         point.commit(&self.paths, &self.bookmarks, &self.settings)?;
+        self.notify_event(crate::storage::notices::Kind::Import);
         self.sync
             .journal
             .append(&self.paths, Outcome::Applied, None)

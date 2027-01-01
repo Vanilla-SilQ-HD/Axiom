@@ -57,7 +57,7 @@
 #hub .hub-symbol[data-color=orange]{--p:#ef9342}
 #hub .hub-symbol[data-color=grey]{--p:#9192a8}
 #hub h2{color:var(--t1);font-size:1.21em;margin:0;line-height:1.4}
-#hub .hub-btn{border:1px solid var(--line);background:var(--s2);font-weight:500;min-height:35px}
+#hub .hub-btn{border:1px solid var(--line);background:var(--s2);font-weight:500;min-height:calc(35px * var(--ctl,1))}
 #hub .hub-btn.hub-primary:not(:disabled){background:var(--acc);color:var(--acc-fg);border-color:transparent}
 #hub .hub-btn.hub-primary:not(:disabled):hover{filter:brightness(.93)}
 #hub .hub-field{color:var(--t1);background:var(--bg);border:1px solid var(--line);font:inherit;width:100%;padding:9px 11px;min-height:38px;border-radius:var(--hr);outline:none;min-width:0}

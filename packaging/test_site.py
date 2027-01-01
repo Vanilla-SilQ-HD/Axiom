@@ -29,13 +29,13 @@ class SilqoSite(unittest.TestCase):
         current, previous, draft, future = map(published, (25, 20, 24, 26))
         draft["draft"] = True
         for item in (current, previous, draft, future):
-            item["body"] = ("### Что нового\r\n\r\n- Поиск\r\n\r\n### What’s new\n\n"
+            item["body"] = ("### Что нового\r\n\r\n- Поиск &#64;задачи\r\n\r\n### What’s new\n\n"
                             "- Search <script>bad</script> &amp; text\n- Ctrl+Shift+P\n\n"
                             "Untrusted title\n- other text")
         items = [draft, future, previous, current]
         ru = pages.changelog(items, 25, "ru", "Релиз")
         en = pages.changelog(items, 25, "en", "Release")
-        self.assertIn("Поиск", ru)
+        self.assertIn("Поиск @задачи", ru)
         self.assertNotIn("Поиск", en)
         self.assertIn("Search &lt;script&gt;bad&lt;/script&gt; &amp; text", en)
         self.assertNotIn("<script>", en)
@@ -47,7 +47,7 @@ class SilqoSite(unittest.TestCase):
         self.assertEqual(pages.release_notes(None, "en"), [])
 
     def test_pages_match_the_signed_off_tag(self):
-        item = published(35)
+        item = published(40)
         item["assets"][0]["digest"] = "sha256:" + "f0" * 32
         item["assets"][1]["digest"] = "sha256:<script>bad</script>"
         with tempfile.TemporaryDirectory() as output:
@@ -59,7 +59,10 @@ class SilqoSite(unittest.TestCase):
             for folder, lang in [(root, "ru"), (root / "en", "en")]:
                 page = (folder / "index.html").read_text(encoding="utf-8")
                 self.assertIn(f'<html lang="{lang}">', page)
-                self.assertIn("Silqo Preview 35", page)
+                self.assertIn("Silqo Preview 40", page)
+                self.assertIn("Sync 5.0", page)
+                self.assertNotIn("Sync 4.0", page)
+                self.assertIn("@tasks" if lang == "en" else "@задачи", page)
                 self.assertIn("Silqo-setup-windows-x64.exe", page)
                 self.assertNotIn("Vanilla-SilQ-HD/Axiom", page)
                 self.assertIn('downloads/"', page)
@@ -78,6 +81,6 @@ class SilqoSite(unittest.TestCase):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--preview":
-        pages.render([published(35)], Path(sys.argv[2]))
+        pages.render([published(40)], Path(sys.argv[2]))
     else:
         unittest.main()

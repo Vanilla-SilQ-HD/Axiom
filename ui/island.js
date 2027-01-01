@@ -95,7 +95,7 @@ function createIsland(ax) {
   let overlay = false;
 
   // ---------- что показывать ----------
-  const running = (d) => d.status === 'active' && !d.ask;
+  const running = (d) => d.status === 'active' && !d.ask && !d.queued;
   // Видео, которое смотрят (не немое превью и не просто звук).
   const isVideo = (id) => { const i = media.get(id); return !!i && i.video && !i.muted; };
   function videoTab() {

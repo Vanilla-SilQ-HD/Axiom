@@ -83,8 +83,8 @@
     bgDim: 0.25, bgNewtab: true, glass: 0.5, glassBlur: 18, depth: 0,
     windowIcon: 'classic', homeClock: true, homeDate: true, homeSearch: true,
     ...(betaBuild ? { liquidGlass: false } : {}),
-    compactChrome:false,homeProject:true,homeArticle:false,homeLater:true,
-    widgetOrder:['project','article','later','tasks','reading','notes','zone'],
+    compactChrome:false,controlSize:100,homeToday:true,homeProject:true,homeArticle:false,homeLater:true,
+    widgetOrder:['today','project','article','later','tasks','reading','notes','zone'],
     homeZone: '', homeReading: false, homeNotes: false, homeResources: false,
     homeTiles: true, homeSize: 'normal', homeLinks: true,
     // Свои цвета частей поверх темы; пусто — из темы.
@@ -272,6 +272,8 @@
   // ---------- меню вкладки (ui/tabmenu.js) ----------
   const tm = createTabMenu({
     batch:tab=>batch.open(null,tab),
+    keep:INCOGNITO?null:tab=>hub.keep(tab),
+    map:INCOGNITO?null:tab=>batch.open('map',tab),
     profile: INCOGNITO ? null : (tab) => profiles.openTab(tab),
     container: INCOGNITO ? null : (tab) => profiles.openTab(tab, true),
     collect: INCOGNITO ? null : (tab) => library.collect(tab),
@@ -321,7 +323,7 @@
     beforeOpen() { focusMode.stop(); if (panelOpen()) closeAi(); setPeek(false, true); },
   });
   const hub=createHub({
-    send, setOverlay, toast, hotkey, state:S, private:INCOGNITO, activeTab, spacesOn,
+    send, setOverlay, toast, hotkey, state:S, private:INCOGNITO, activeTab, spacesOn, inSpace,
     customize:which=>studio.show(which),note:id=>desk.openNote(id), quote:id=>pageTools.study.openQuote(id), sync:()=>syncPanel.open(),
   });
   const batch=createTabBatch({state:S,private:INCOGNITO,send,hub,inSpace,spacesOn,layout:queueLayout,toast,sendTabs:tabs=>devices.sendTabs(tabs)});
@@ -672,6 +674,7 @@
     st.setProperty('--r', clamp(A.radius, 0, 24, 10) + 'px');
     st.setProperty('--gap', clamp(A.gap, 0, 24, 6) + 'px');
     st.setProperty('--fs', clamp(A.fontSize, 10, 18, 12.5) + 'px');
+    st.setProperty('--ctl',clamp(A.controlSize,85,125,100)/100);
     st.setProperty('--k', speed());
     st.setProperty('--ai-w', clamp(A.aiWidth, 280, 2000, 400) + 'px');
     const custom = String(A.customFont || '').replace(/["\\;{}<>]/g, '').trim();
@@ -703,6 +706,14 @@
     panels.sync();
     sendThemeColors();
   }
+  reduceMotion.addEventListener('change', () => {
+    root.style.setProperty('--k',speed());
+    if (reduceMotion.matches) {
+      endSwap();
+      for (const motion of moving.values()) motion.cancel();
+      moving.clear();
+    }
+  });
   darkScheme.addEventListener('change', () => { if (A.mode === 'system') applyAppearance(); });
 
   // Окно инкогнито всегда тёмное и приглушённое, без своих обоев и цветов частей: его
@@ -757,6 +768,7 @@
   let pressedAt = null; // что под курсором на самом деле нажали, пока шёл круг
   function endSwap() {
     const vt = swapping;
+    if (!vt) return;
     swapping = null;
     // Круг — анимация на слое перехода. Не снять её до обрыва — и при частых щелчках
     // процесс интерфейса падал (STATUS_BREAKPOINT в WebView2 158): снимаем её первой.
@@ -795,6 +807,7 @@
         appearance: A,
         search_engine: String(B.search_engine || 'duckduckgo'),
         search_custom: String(B.search_custom || ''),
+        search_shortcuts: B.search_shortcuts || [],
         double_search: !!B.double_search,
         proxy_mode: B.proxy_mode === 'custom' ? 'custom' : 'warp',
         proxy_custom: String(B.proxy_custom || ''),
@@ -965,10 +978,15 @@
     if ($('.tab.drag', list)) { tabsLater = true; return; }
     tabsLater = false;
     const ids = new Set(S.tabs.map((t) => t.id));
-    const bulk = !tabEls.size && S.tabs.length > 40;
+    let removed=0;
+    for (const id of tabEls.keys()) if (!ids.has(id)) removed++;
+    // Не запускаем по три перехода на каждую из сотен закрываемых вкладок.
+    const added = ids.size - (tabEls.size - removed);
+    const bulk = !speed() || removed + added > 24;
     for (const [id, el] of tabEls) {
       if (ids.has(id)) continue;
       tabEls.delete(id);
+      if (bulk) { el.remove();continue; }
       el.classList.remove('in');
       el.classList.add('out');
       setTimeout(() => { el.remove(); fitStrip(); }, ms(420) + 30);
@@ -979,19 +997,19 @@
     const now = stripKeys().filter((k) => (k[0] === 'g' ? grpEls.has(+k.slice(1)) : tabEls.has(+k.slice(1))));
     const kept = new Set(now);
     const changed = was.filter((k) => kept.has(k)).join() !== now.join();
-    if (changed) flip(() => placeTabs(list));
+    if (changed && !bulk) flip(() => placeTabs(list));
     else placeTabs(list, bulk);
     fitStrip(changed || S.active !== previousActive);
     previousActive = S.active;
   }
-  function groupLabel(g, count) {
+  function groupLabel(g, count, bulk) {
     let el = grpEls.get(g.id);
     if (!el) {
       el = document.createElement('button');
-      el.className = 'tgrp in';
+      el.className = bulk ? 'tgrp' : 'tgrp in';
       el.dataset.g = g.id;
       el.innerHTML = `<span class="tgrp-n"></span><span class="tgrp-c"></span><span class="tgrp-ch">${icon('unfold')}</span>`;
-      el.addEventListener('animationend', () => el.classList.remove('in'), { once: true });
+      if(!bulk)el.addEventListener('animationend', () => el.classList.remove('in'), { once: true });
       grpEls.set(g.id, el);
     }
     if (!needsPaint(el, [g.color, g.name, g.collapsed, count])) return el;
@@ -1046,7 +1064,7 @@
     for (const t of S.tabs) {
       const g = t.group != null ? groups.get(t.group) : null;
       if (g && g.id !== open) {
-        const label = put(groupLabel(g, counts.get(g.id)));
+        const label = put(groupLabel(g, counts.get(g.id), bulk));
         label.classList.toggle('wsx', !shownGroups.has(g.id) || (!!filter && !filter.groupIds.has(g.id)));
       }
       open = g ? g.id : null;
@@ -1178,18 +1196,30 @@
     showVolTip(b, next, t.muted);
   }, { passive: false });
 
+  const moving = new Map();
   function flip(mutate) {
-    const els = $$('.tab, .tgrp', $('#tablist'));
-    const before = new Map(els.map((x) => [x, x.getBoundingClientRect()]));
+    const list=$('#tablist');
+    const duration=ms(220);
+    // В большой сессии обход с синхронным расчётом геометрии дороже самого перемещения.
+    if (!duration || list.childElementCount>144) { mutate(); return; }
+    const els=$$('.tab:not(.out,.gx,.wsx,.drag), .tgrp:not(.wsx)',list);
+    const visible=r=>r.width>0 && r.height>0 && r.bottom>0 && r.right>0 && r.top<innerHeight && r.left<innerWidth;
+    const before=els.map(x=>x.getBoundingClientRect());
+    for (const motion of moving.values()) motion.cancel();
+    moving.clear();
     mutate();
-    for (const x of els) {
-      if (x.classList.contains('drag')) continue;
-      const a = before.get(x);
-      const b = x.getBoundingClientRect();
-      const dx = a.left - b.left;
-      const dy = a.top - b.top;
-      if (dx || dy) x.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: ms(220), easing: 'cubic-bezier(.22,1,.36,1)' });
-    }
+    // Сначала обмерить все позиции, затем запустить анимации за один кадр.
+    const after=els.map(x=>x.getBoundingClientRect());
+    els.forEach((x,i)=>{
+      const a=before[i], b=after[i];
+      if (!visible(a) && !visible(b) || !x.isConnected || !a.width || !b.width) return;
+      const dx=a.left-b.left, dy=a.top-b.top;
+      if (!dx && !dy) return;
+      const motion=x.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],
+        {duration,easing:'cubic-bezier(.22,1,.36,1)'});
+      moving.set(x,motion);
+      motion.onfinish=motion.oncancel=()=>{if(moving.get(x)===motion)moving.delete(x);};
+    });
   }
 
   // Вкладку утащили из полосы дальше этого (px поперёк полосы) или за окно — она
@@ -1585,7 +1615,7 @@
   const tk = createTasks({ send, ms, speed, paintTabIcon, tabs: () => S.tabs, openSettings: (s) => openSettings(s) });
   const tmem = createTabMem({ send, tabs: () => S.tabs, last: () => tk.last() });
   // ---------- вкладка загрузок (ui/dlpage.js) ----------
-  const dp = createDlPage({ esc, send, toast: (t) => toast(t), copyText: (t) => copyText(t), dl });
+  const dp = createDlPage({ projects:()=>hub.prefs().projects||[], esc, send, toast: (t) => toast(t), copyText: (t) => copyText(t), dl });
   function renderContent() {
     const t = activeTab();
     // Новая вкладка на экране: активная или вторая половина пары рядом со страницей.
@@ -1869,6 +1899,9 @@
   const looksLikeUrl = (q) => !/\s/.test(q) && (/^[a-z][a-z0-9+.-]*:\/\//i.test(q) || /^localhost(:\d+)?(\/|$)/i.test(q) || /^[^/?#]+\.[\p{L}]{2,}(:\d+)?([/?#]|$)/u.test(q)
     || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?([/?#]|$)/.test(q) || /^\[[0-9a-f:.]+\](:\d+)?([/?#]|$)/i.test(q));
 
+  const localAddress=createAddressTools({hub,send,privateMode:INCOGNITO,prefs:()=>B,redraw:()=>{
+    if(sugQ && document.activeElement===sugSrc)renderSug();
+  }});
   let sugQ = '';
   let sugHist = [];
   // Прошлые запросы из истории и подсказки поисковой системы («пр» → «привет»).
@@ -1886,12 +1919,15 @@
   function updateSug(src = inp) {
     sugSrc = src;
     sugTyped = src.value;
+    sugSel=0;
     sugNav = false;
     const q = src.value.trim();
     sugQ = q;
     if (!q) { hideSug(); return; }
     clearTimeout(sugTimer);
-    sugTimer = setTimeout(() => send({ cmd: 'suggest', q }), 40);
+    if(localAddress.start(src.value)){
+      sugHist=[];sugPast=[];sugRemote={q:'',items:[]};
+    }else sugTimer = setTimeout(() => send({ cmd: 'suggest', q }), 40);
     renderSug();
   }
   const sugHost = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -1903,6 +1939,7 @@
   function renderSug() {
     const q = sugQ;
     if (!q) { hideSug(); return; }
+    if(localAddress.items().length)return drawSuggestions(localAddress.items(),q);
     const low = q.toLowerCase();
     const url = looksLikeUrl(q);
     const items = [];
@@ -1910,6 +1947,11 @@
     items.push({ kind: 'search', ic: 'search', title: q, sub: B.double_search ? `${searchEngineName(B)} ${uiText('+ ИИ')}` : searchEngineName(B), input: q });
     // Запросы: сначала свои прошлые, потом системы. Ответ на прежний текст, пока
     // не пришёл новый, годится только там, где он продолжает набранное.
+    if(!url){
+      const other=otherKeyboard(q);
+      if(other && !q.includes('://'))items.push({kind:'layout',ic:'keyboard',title:other,
+        sub:uiLanguage==='en'?'Switch keyboard layout':'В другой раскладке',input:other,fill:other});
+    }
     const seen = new Set([low]);
     const queries = [];
     for (const s of sugPast) {
@@ -1934,6 +1976,9 @@
     for (const s of queries) items.push({ kind: 'search', ic: s.past ? 'clock' : 'search', title: s.text, sub: '', input: s.text, fill: s.text, q: true });
     items.push(...sites);
     items.push({ kind: 'ai', ic: 'sparkles', title: uiText('Спросить ИИ'), sub: q, input: q, kbd: 'Ctrl+Enter' });
+    drawSuggestions(items,q);
+  }
+  function drawSuggestions(items,q) {
     sugItems = items;
     sugSel = Math.min(Math.max(sugSel, 0), items.length - 1);
     $('#sug').innerHTML = items.map((it, i) =>
@@ -1959,6 +2004,7 @@
     const up = own && barDown();
     el.classList.toggle('up', up);
     el.style.width = Math.round(w) + 'px';
+    el.style.maxHeight=Math.max(48,(up?r.top:innerHeight-r.bottom)-14)+'px';
     const top = up ? r.top - 6 - el.offsetHeight : r.bottom + 6;
     Object.assign(el.style, { left: Math.round(left) + 'px', top: Math.round(top) + 'px' });
   }
@@ -1981,6 +2027,7 @@
     // Запрос подсказок мог уйти, а ответ прийти уже после Enter: он не должен
     // открыть список снова (под ним вырез в странице).
     clearTimeout(sugTimer);
+    localAddress.reset(true);
     sugQ = '';
     sugHist = [];
     sugPast = [];
@@ -1988,7 +2035,10 @@
     sugSel = 0;
     sugNav = false;
   }
-  const markSel = () => $$('.si', $('#sug')).forEach((e, i) => e.classList.toggle('on', i === sugSel));
+  function markSel(){
+    $$('.si', $('#sug')).forEach((e,i)=>e.classList.toggle('on',i===sugSel));
+    $('#sug .si.on')?.scrollIntoView({block:'nearest'});
+  }
   $('#sug').addEventListener('mousedown', (e) => {
     e.preventDefault();
     const row = e.target.closest('.si');
@@ -2001,6 +2051,7 @@
 
   function onOmniKey(e) {
     sugSrc = e.currentTarget;
+    if(e.isComposing)return;
     if (mode === 'find') {
       if (e.key === 'Enter') { e.preventDefault(); find(e.shiftKey); }
       else if (e.key === 'Escape') { e.preventDefault(); inp.blur(); }
@@ -2013,6 +2064,11 @@
       e.preventDefault();
       const q = e.currentTarget.value.trim();
       if (!q) return;
+      if(!open && localAddress.start(q)){
+        updateSug(e.currentTarget);
+        return;
+      }
+      if (localAddress.items().length){runItem(sugItems[sugSel],e.altKey);return;}
       if (e.ctrlKey || e.metaKey) { askAi(q); return; }
       const fallback = looksLikeUrl(q) ? { kind: 'go', input: q } : { kind: 'search', input: q };
       runItem(open ? sugItems[sugSel] : fallback, e.altKey);
@@ -2029,8 +2085,17 @@
   }
   function runItem(it, newTab) {
     if (!it) return;
+    if(it.kind==='status')return;
+    if(it.kind==='prefix'){
+      sugSrc.value=it.fill;updateSug(sugSrc);sugSrc.focus();return;
+    }
+    if(it.act){
+      if(sugSrc===inp)dropDraft();
+      const field=sugSrc;
+      hideSug();field.blur();it.act();return;
+    }
     if (it.kind === 'ai') { askAi(it.input); return; }
-    send(newTab ? { cmd: 'new_tab', input: it.input } : { cmd: 'navigate', input: it.input });
+    send(newTab ? { cmd: 'new_tab', input: it.input } : { cmd: looksLikeUrl(it.input)?'open_or_focus':'navigate', input: it.input });
     if (it.kind === 'search' && B.double_search) send({ cmd: 'ai', open: true, query: it.input });
     if (sugSrc === inp) dropDraft();
     hideSug();
@@ -2642,7 +2707,7 @@
       if(Array.isArray(A.actsOrder)&&!A.actsOrder.includes('palette')){
         A.actsOrder=A.actsOrder.flatMap(k=>k==='desk'?['palette','desk']:[k]);
       }
-      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, memory_saver: !!s.memory_saver, energy_saver: s.energy_saver || 'off', no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_strict: !!s.adblock_strict, exit_history: !!s.exit_history, exit_downloads: !!s.exit_downloads, exit_permissions: !!s.exit_permissions, exit_blocked: !!s.exit_blocked, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: !!s.helper_ai, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
+      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, memory_saver: !!s.memory_saver, energy_saver: s.energy_saver || 'off', no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_strict: !!s.adblock_strict, exit_history: !!s.exit_history, exit_downloads: !!s.exit_downloads, exit_permissions: !!s.exit_permissions, exit_blocked: !!s.exit_blocked, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: !!s.helper_ai, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', search_shortcuts:s.search_shortcuts||[], user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       B.home_page = typeof s.home_page === 'string' ? s.home_page : '';
       batch.panes.update(s.pane_presets || []);
       pw.setEnabled(s.password_manager !== false);
@@ -2752,11 +2817,16 @@
     installed(m) { panels.onInstalled(m); },
     downloads(m) { dl.onList(m); isl.onDownloads(m); dp.onList(m); },
     download_progress(m) { dl.onProgress(m); isl.onProgress(m); dp.onProgress(m); },
+    download_filter(m){dp.project(m.project);},
     downloads_trashed(m) { dp.onTrashed(m); },
     media(m) { isl.onMedia(m); },
     peek(m) { isl.onPeek(m); },
     update(m) { upd.onState(m); },
     update_notes(m) { upd.onNotes(m); },
+    save_to_project(m) {
+      const tab=S.tabs.find(t=>t.id===m.id);
+      if(!INCOGNITO && tab && profileLink(tab.url))hub.keep(tab);
+    },
     translate(m) { tr.onState(m); },
     snapshot(m) { snap.onMessage(m); },
     // Закрыли активную вкладку настроек: лист уходит плавно, потом Rust покажет страницу.
@@ -2797,8 +2867,9 @@
     },
     startup_mode(m){diagnostic.status(m);},
     reminders(m){batch.reminders(m.rows);widgets.draw();},
+    closed_branches(m){batch.map.branches(m);},
     batch_result(m){batch.result(m);},
-    work_ready(m) { hub.ready(m);batch.setAgenda(m.agenda);pageTools.ready();widgets.draw(); },
+    work_ready(m) { hub.ready(m);dp.projects();batch.setAgenda(m.agenda);pageTools.ready();widgets.draw(); },
     preview_image(m){pageTools.preview(m);},
     qr_code(m){pageTools.qr(m);},
     study_state(m){pageTools.study.update(m);},
@@ -2809,14 +2880,16 @@
     offline_list(m){pageTools.list(m);},
     article_pair(m){pageTools.versions.pair(m);},
     page_watches(m){pageTools.versions.update(m);},
+    material_image(m){pageTools.photo.preview(m);},
     image_editor(m){pageTools.photo.start(m);},
     image_continue(m){pageTools.photo.chunk(m);},
     tool_result(m){pageTools.result(m);},
     work_state(m) { hub.update(m); },
+    notices(m) { hub.notices(m); },
     markdown_saved() { hub.context.info(uiLanguage==='en'?'Markdown file saved.':'Файл Markdown сохранён.'); },
     work_error(m) { hub.error(m.error); },
     work_arranged(m){ hub.arranged(m); },
-    work_matches(m) { hub.found(m); },
+    work_matches(m) { if(m.request>=2147483648)localAddress.accept(m);else hub.found(m); },
     home_widgets(m) { widgets.result(m); },
     notebook(m) { desk.onList(m.entries); widgets.refresh(); },
     notebook_change(m) { desk.onChange(m); widgets.refresh(); },

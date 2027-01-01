@@ -42,6 +42,8 @@ pub struct Options {
     pub comments: bool,
     pub tags: bool,
     pub boards: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub task_pages: bool,
     pub startup: bool,
 }
 impl Options {
@@ -60,6 +62,7 @@ impl Options {
     pub fn valid(&self) -> bool {
         valid_label(&self.name)
             && (!self.boards || self.projects)
+            && (!self.task_pages || self.boards)
             && (!self.comments || self.quotes)
             && self.project_ids.as_ref().is_none_or(|ids| {
                 let mut used = HashSet::new();
@@ -113,7 +116,13 @@ fn preference(k: &str, v: &Value) -> bool {
     // В канале v2 остаются поля, которые принимает и Preview 25.
     !matches!(
         k,
-        "compactChrome" | "widgetOrder" | "homeProject" | "homeArticle" | "homeLater"
+        "homeToday"
+            | "controlSize"
+            | "compactChrome"
+            | "widgetOrder"
+            | "homeProject"
+            | "homeArticle"
+            | "homeLater"
     ) && !(k == "actsOrder"
         && v.as_array()
             .is_some_and(|a| a.iter().any(|key| key == "palette")))
@@ -372,6 +381,7 @@ impl Client {
                 2 => "devices-v2",
                 3 => "reading-v3",
                 4 => "workspace-v4",
+                5 => "tasks-v5",
                 _ => return Err(Error::Format),
             })),
             _ => None,

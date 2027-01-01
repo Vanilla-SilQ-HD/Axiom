@@ -164,6 +164,7 @@ pub struct SettingsIn {
     pub search_engine: crate::tabs::omnibox::Engine,
     #[serde(default)]
     pub search_custom: String,
+    pub search_shortcuts: Option<Vec<crate::tabs::omnibox::Shortcut>>,
     pub double_search: bool,
     pub sleep_minutes: u32,
     pub live_tabs: u32,
@@ -387,7 +388,16 @@ pub enum ToolAction {
         tab: TabRef,
         full: bool,
     },
+    Locate {
+        quote: Option<String>,
+        material: Option<String>,
+    },
+    MaterialImage {
+        id: String,
+    },
     ImageChunk {
+        #[serde(default)]
+        inbox: bool,
         token: u32,
         offset: usize,
         data: String,
@@ -411,18 +421,66 @@ pub enum ToolAction {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum BatchAction {
+    Branch {
+        name: String,
+        project: Option<String>,
+        revision: u64,
+        close: bool,
+        confirmed: bool,
+    },
     Grid {},
-    Rename { name: String },
-    Move { space: Option<u64> },
-    Group { name: String },
+    Rename {
+        name: String,
+    },
+    Move {
+        space: Option<u64>,
+    },
+    Group {
+        name: String,
+    },
     Sleep {},
-    Later { when: u64, close: bool },
-    Remind { id: u64, url: String, open: bool },
+    Later {
+        when: u64,
+        close: bool,
+    },
+    Remind {
+        id: u64,
+        url: String,
+        open: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkScope {
+    Tab,
+    History,
+    Bookmark,
+    Project,
+    Task,
+    Note,
+    Quote,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkAction {
+    Notices {},
+    ReadNotices {
+        through: u64,
+    },
+    Alarm {
+        task: bool,
+        at: u64,
+    },
+    Branches {},
+    OpenDesk {
+        target: crate::storage::projects::materials::Destination,
+    },
+    OpenBranch {
+        project: String,
+        key: String,
+    },
     Markdown {
         project: Option<String>,
         revision: u64,
@@ -434,6 +492,7 @@ pub enum WorkAction {
     Find {
         request: u32,
         query: String,
+        scope: Option<WorkScope>,
     },
     Dismiss {},
     Switch {
@@ -496,6 +555,7 @@ pub enum DeviceAction {
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkspacePart {
+    Desks,
     Materials,
     Boards,
     Outgoing,
@@ -713,6 +773,9 @@ pub enum UiCmd {
     Layout {
         content: Rect,
         ai: Option<Rect>,
+    },
+    OpenOrFocus {
+        input: String,
     },
     Navigate {
         input: String,
@@ -1307,6 +1370,16 @@ pub enum UiCmd {
         id: u64,
     },
     DownloadsClear,
+    DownloadProceed {
+        id: u64,
+    },
+    DownloadEdit {
+        revision: u64,
+        edit: crate::downloads::queue::Edit,
+    },
+    DownloadsProject {
+        project: String,
+    },
     DownloadsFolder,
     /// «Изменить…» у папки загрузок (Настройки → Данные): системное окно выбора папки.
     DownloadsFolderPick,
@@ -1607,7 +1680,9 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
                 return Err(IpcError::Invalid("profile_id"));
             }
         }
-        UiCmd::Navigate { input } => short(input, MAX_INPUT, "input")?,
+        UiCmd::OpenOrFocus { input } | UiCmd::Navigate { input } => {
+            short(input, MAX_INPUT, "input")?
+        }
         UiCmd::NewTab { input: Some(input) } => short(input, MAX_INPUT, "input")?,
         UiCmd::Ai { query: Some(q), .. } | UiCmd::AiAsk { query: q } => {
             short(q, MAX_INPUT, "query")?
@@ -1756,6 +1831,13 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         #[cfg(windows)]
         UiCmd::FirefoxAddonInstall { slug } => short(slug, 256, "addon slug")?,
         UiCmd::SaveSettings { settings } => {
+            if settings
+                .search_shortcuts
+                .as_ref()
+                .is_some_and(|s| s.len() > 24)
+            {
+                return Err(IpcError::Invalid("search_shortcuts"));
+            }
             let size = serde_json::to_string(&settings.appearance)?.len();
             if size > MAX_APPEARANCE {
                 return Err(IpcError::Invalid("appearance"));
@@ -1982,6 +2064,8 @@ fn tab_default<T: Default + PartialEq>(value: &T) -> bool {
 
 #[derive(Debug, Serialize)]
 pub struct TabView<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<u64>,
     #[serde(skip_serializing_if = "tab_default")]
     pub alias: &'a str,
     pub id: u64,
@@ -2109,6 +2193,10 @@ pub struct Suggestion {
 
 #[derive(Debug, Serialize)]
 pub struct DownloadView {
+    pub category: crate::downloads::queue::Category,
+    pub queued: bool,
+    pub duplicate: bool,
+    pub project: Option<String>,
     pub id: u64,
     pub name: String,
     pub url: String,
@@ -2133,6 +2221,9 @@ pub struct DownloadView {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToUi<'a> {
+    ClosedBranches {
+        rows: Vec<crate::storage::tab_library::Card>,
+    },
     Reminders {
         rows: &'a [crate::storage::reminders::Reminder],
     },
@@ -2252,6 +2343,9 @@ pub enum ToUi<'a> {
         before: &'a crate::storage::offline::Article,
         after: &'a crate::storage::offline::Article,
     },
+    MaterialImage {
+        png: String,
+    },
     ImageEditor {
         token: u32,
         png: String,
@@ -2265,6 +2359,7 @@ pub enum ToUi<'a> {
         status: &'static str,
     },
     WorkReady {
+        deadlines: Vec<u64>,
         agenda: Vec<crate::storage::projects::tasks::Alarm<'a>>,
         projects: Vec<crate::storage::projects::Card<'a>>,
         autosaved: bool,
@@ -2272,6 +2367,10 @@ pub enum ToUi<'a> {
         previews: bool,
         gestures: bool,
         pins: &'a [crate::storage::projects::Link],
+    },
+    Notices {
+        items: &'a [crate::storage::notices::Item],
+        seen: u64,
     },
     WorkState {
         board: crate::storage::projects::View<'a>,
@@ -2432,8 +2531,13 @@ pub enum ToUi<'a> {
         ok: bool,
         error: &'a str,
     },
+    DownloadFilter {
+        project: String,
+    },
     Downloads {
         items: Vec<DownloadView>,
+        prefs: Option<&'a crate::downloads::queue::Preferences>,
+        queue: bool,
         can_cancel: bool,
         can_pause: bool,
         /// Скачанный файл можно перетащить из списка на сайт или в папку.
@@ -2482,6 +2586,9 @@ pub enum ToUi<'a> {
         page: String,
         sections: Vec<crate::update::NotesSection>,
         error: String,
+    },
+    SaveToProject {
+        id: crate::tabs::TabId,
     },
     Translate(crate::translate::View<'a>),
     /// Снимок страницы под окном (или «убрать снимок»).
@@ -2696,6 +2803,7 @@ mod tests {
     #[test]
     fn compact_tab_state_preserves_overrides() -> serde_json::Result<()> {
         let mut tab = TabView {
+            parent: None,
             alias: "",
             id: 33,
             title: "Test",
@@ -2752,6 +2860,14 @@ mod tests {
         assert!(!format!("{action:?}").contains("secret-"));
         assert!(parse(r#"{"cmd":"sync","action":{"op":"pick","path":"/tmp/data"}}"#).is_err());
         assert!(parse(r#"{"cmd":"sync","action":{"op":"connect","mode":"folder","key":"1","base":"","token":"","automatic":false,"folder":"x"}}"#).is_err());
+    }
+
+    #[test]
+    fn local_search_allows_known_scopes_and_unfiltered_palette() {
+        let q = r#"{"cmd":"work","action":{"op":"find","request":1,"query":"a","scope":"task"}}"#;
+        assert!(parse(q).is_ok());
+        assert!(parse(&q.replace(r#","scope":"task""#, "")).is_ok());
+        assert!(parse(&q.replace("task", "unknown")).is_err());
     }
 
     #[test]

@@ -51,6 +51,110 @@ pub(super) struct Origin {
 }
 
 impl App {
+    pub(super) fn pump_downloads(&mut self) {
+        use crate::downloads::{self, DownloadEvent, Outcome};
+        while let Some((id, path)) = self.downloads.take_ready() {
+            if !downloads::start(id, &path) {
+                downloads::cancel(id);
+                self.downloads.apply(DownloadEvent::Finished {
+                    id,
+                    outcome: Outcome::Failed("Не удалось начать загрузку".into()),
+                    path: None,
+                    received: None,
+                });
+            }
+        }
+    }
+
+    pub(super) fn edit_downloads(&mut self, revision: u64, edit: crate::downloads::queue::Edit) {
+        use crate::{
+            downloads::{
+                self,
+                queue::{Edit, When},
+            },
+            system::dialog,
+        };
+        if self.downloads_tab().is_none()
+            || self.win().private
+            || self.safe
+            || self.downloads.prefs_invalid
+        {
+            return;
+        }
+        if self.downloads.preferences.revision != revision {
+            self.push_downloads();
+            return;
+        }
+        let live = |id: &str| {
+            self.board
+                .as_ref()
+                .is_some_and(|b| b.get(id).is_some() && !b.archived.contains(id))
+        };
+        let mut next = self.downloads.preferences.clone();
+        match edit {
+            Edit::Options { limit, warn } => {
+                next.limit = limit;
+                next.warn = warn;
+            }
+            Edit::Tag { id, project } => {
+                if project.as_deref().is_none_or(live) {
+                    self.downloads.tag(id, project);
+                    self.push_downloads();
+                }
+                return;
+            }
+            Edit::Pick { when } => {
+                let Some(when) = when.clean() else {
+                    self.send(&ToUi::Toast {
+                        text: "Проверьте название сайта",
+                    });
+                    return;
+                };
+                if matches!(&when,When::Project(id) if !live(id)) {
+                    return;
+                }
+                let start = downloads::folder();
+                let lang = self.settings.ui_language;
+                let label = if lang == crate::ui::Language::En {
+                    "Folder for this rule"
+                } else {
+                    "Папка для этого правила"
+                };
+                let Some(folder) = dialog::pick(
+                    &self.win().window,
+                    dialog::Pick::Folder(lang),
+                    label,
+                    start.as_deref(),
+                    None,
+                )
+                .filter(|p| p.is_dir()) else {
+                    return;
+                };
+                next.pick(when, folder);
+            }
+            Edit::Enable { position, enabled } => {
+                let Some(r) = next.rules.get_mut(position) else {
+                    return;
+                };
+                r.enabled = enabled;
+            }
+            Edit::First { position } => {
+                if position >= next.rules.len() {
+                    return;
+                }
+                let r = next.rules.remove(position);
+                next.rules.insert(0, r);
+            }
+        }
+        if !self.downloads.preferences.save(next, &self.paths) {
+            self.send(&ToUi::Toast {
+                text: "Не удалось сохранить правила загрузок",
+            });
+        }
+        self.pump_downloads();
+        self.push_downloads();
+    }
+
     /// «Все загрузки»: вкладка загрузок одна — есть, так переходим на неё (из другого
     /// окна она переезжает сюда), нет — открываем рядом с активной (закроют — вернёмся
     /// туда же).
@@ -84,9 +188,14 @@ impl App {
 
     /// Выбранные строки — из списка. Файлы остаются, идущие загрузки — тоже.
     pub(super) fn downloads_remove(&mut self, ids: &[DownloadId]) {
+        if self.downloads_tab().is_none() || self.win().private {
+            return;
+        }
         let mut changed = false;
         for &id in ids {
-            changed |= self.downloads.remove(id);
+            if self.downloads.get(id).is_some_and(|d| !d.private) {
+                changed |= self.downloads.remove(id);
+            }
         }
         if changed {
             self.push_downloads();
@@ -96,6 +205,9 @@ impl App {
     /// «Очистить список» по условию. Список уходит в ответ всегда: интерфейс ждёт его,
     /// даже если убирать уже нечего (файл вернули на место).
     pub(super) fn downloads_prune(&mut self, what: Prune) {
+        if self.downloads_tab().is_none() || self.win().private {
+            return;
+        }
         self.downloads.prune(what);
         self.push_downloads();
     }
@@ -110,7 +222,7 @@ impl App {
         let Some(item) = self
             .downloads
             .get(id)
-            .filter(|d| d.status != Status::Active)
+            .filter(|d| !d.private && d.status != Status::Active)
         else {
             return;
         };
@@ -218,7 +330,7 @@ impl App {
         let mut files: Vec<(DownloadId, PathBuf)> = Vec::new();
         let mut changed = false;
         for &id in ids {
-            let Some(item) = self.downloads.get(id) else {
+            let Some(item) = self.downloads.get(id).filter(|d| !d.private) else {
                 continue;
             };
             if item.status == Status::Active {

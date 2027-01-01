@@ -64,10 +64,12 @@ function createDownloads(ax) {
   }
 
   // Файл опасного типа ждёт решения пользователя — кольцо его не ждёт.
-  const running = (d) => d.status === 'active' && !d.ask && !d.paused;
+  const running = (d) => d.status === 'active' && !d.ask && !d.paused && !d.queued;
 
   // ---------- строки списка ----------
   function progress(d) {
+    if(d.duplicate)return uiText('Совпадает адрес или имя файла. Сохранить ещё одну копию?');
+    if(d.queued)return uiText('В очереди');
     if (!d.received) return d.paused ? uiText('На паузе') : uiText('Начинается…');
     const bytes = d.total ? `${size(d.received)} ${uiText('из')} ${size(d.total)}` : size(d.received);
     if (d.paused) return `${uiText('На паузе ·')} ${bytes}`;
@@ -79,10 +81,10 @@ function createDownloads(ax) {
   }
   // Одни и те же действия в выпадающем списке, на странице и в островке.
   function controls(d) {
-    if (d.status !== 'active' || d.ask) return '';
+    if (d.status !== 'active' || d.ask||d.duplicate) return '';
     const b = (a, ic, t) => `<button class="ib sm" data-a="${a}" title="${t}" aria-label="${t}: ${ax.esc(d.name)}">${icon(ic)}</button>`;
     const pause = d.paused ? b('resume', 'play', uiText('Продолжить загрузку')) : b('pause', 'pause', uiText('Приостановить загрузку'));
-    return (canPause ? pause : '') + (canCancel ? b('cancel', 'x', uiText('Отменить')) : '');
+    return (canPause&&!d.queued ? pause : '') + (canCancel ? b('cancel', 'x', uiText('Отменить')) : '');
   }
   function sub(d) {
     switch (d.status) {
@@ -102,30 +104,33 @@ function createDownloads(ax) {
   function progressBar(d) {
     // При известном размере оставляем заполненную часть. Бегунок без размера
     // на паузе не нужен.
-    if (d.status !== 'active' || d.ask || (d.paused && !d.total)) return '';
+    if (d.status !== 'active' || d.queued || d.ask || (d.paused && !d.total)) return '';
     return `<span class="dl-bar${d.total ? '' : ' ind'}"><i style="--p:${pct(d).toFixed(1)}"></i></span>`;
   }
 
+  function repeat(){
+    return `<span class="dl-ask"><button class="btn" data-a="proceed">${uiText('Скачать копию')}</button><button class="btn ghost" data-a="cancel">${uiText('Отменить')}</button></span>`;
+  }
   function rowHtml(d) {
     const { ext, color } = badge(d.name);
     const active = d.status === 'active';
     const openable = d.status === 'done' && d.exists;
     const acts = [];
     // Решение о файле опасного типа — кнопками под именем, сбоку ничего.
-    if (!d.ask && d.status !== 'cancelled' && d.status !== 'failed' && (d.exists || active)) {
+    if (!d.ask && !d.queued && d.status !== 'cancelled' && d.status !== 'failed' && (d.exists || active)) {
       acts.push(`<button class="ib sm" data-a="show" title="${uiText('Показать в папке')}">${icon('folder')}</button>`);
     }
     if (active) acts.push(controls(d));
     if (!active) acts.push(`<button class="ib sm" data-a="remove" title="${uiText('Убрать из списка')}">${icon('x')}</button>`);
     const bar = progressBar(d);
     // «Удалить» — та же отмена: файл не сохраняется.
-    const ask = d.ask
+    const ask = d.duplicate ? repeat() : d.ask
       ? `<span class="dl-ask"><button class="btn" data-a="cancel">${uiText('Удалить')}</button><button class="btn ghost" data-a="keep">${uiText('Сохранить всё равно')}</button></span>`
       : '';
     const drag = openable && canDrag;
     const title = openable ? `${uiText('Открыть')} ${d.name}${drag ? `\n${DRAG_HINT}` : ''}` : d.name;
     const fill = d.ask ? 'var(--dl-warn)' : d.status === 'cancelled' || d.status === 'failed' || !d.exists ? 'var(--t3)' : color;
-    return `<div class="dli st-${ax.esc(d.status)}${d.ask ? ' ask' : ''}${openable ? ' open' : ''}${d.exists ? '' : ' gone'}" data-id="${d.id}"${drag ? ` data-drag-file="${d.id}"` : ''} title="${ax.esc(title)}">
+    return `<div class="dli st-${ax.esc(d.status)}${d.duplicate?' duplicate ask':''}${d.ask ? ' ask' : ''}${openable ? ' open' : ''}${d.exists ? '' : ' gone'}" data-id="${d.id}"${drag ? ` data-drag-file="${d.id}"` : ''} title="${ax.esc(title)}">
       <span class="dl-ext" style="--f:${fill}">${ext ? ax.esc(ext) : icon('file')}</span>
       <span class="dl-main"><span class="dl-name">${ax.esc(d.name)}</span><span class="dl-sub">${ax.esc(sub(d))}</span>${bar}${ask}</span>
       <span class="dl-acts">${acts.join('')}</span>
@@ -382,6 +387,7 @@ function createDownloads(ax) {
     if (a === 'show') { ax.send({ cmd: 'download_show', id }); close(); }
     else if (a === 'pause' || a === 'resume') ax.send({ cmd: 'download_pause', id, paused: a === 'pause' });
     else if (a === 'cancel') ax.send({ cmd: 'download_cancel', id });
+    else if(a==='proceed')ax.send({cmd:'download_proceed',id});
     else if (a === 'keep') ax.send({ cmd: 'download_keep', id });
     else if (a === 'remove') ax.send({ cmd: 'download_remove', id });
     else if (row.classList.contains('open')) { ax.send({ cmd: 'download_open', id }); close(); }
@@ -471,5 +477,5 @@ function createDownloads(ax) {
 
   // Страница загрузок рисует строки так же: значок с расширением, размеры, скорость.
   // dragSource — и для страницы загрузок: строки с data-drag-file="<номер>" там тоже тащатся.
-  return { open, close, toggle, isOpen, reposition, onList, onProgress, badge, size, progress, progressBar, controls, dragSource };
+  return { repeat,open, close, toggle, isOpen, reposition, onList, onProgress, badge, size, progress, progressBar, controls, dragSource };
 }

@@ -253,6 +253,9 @@ impl App {
             self.push_watches()?;
         }
         if poll {
+            if result.is_err() {
+                self.notify_event(crate::storage::notices::Kind::WatchError);
+            }
             if changed
                 && self
                     .monitor
@@ -261,6 +264,7 @@ impl App {
                     .and_then(|list| list.sites.get(url))
                     .is_some_and(|s| s.unread)
             {
+                self.notify_event(crate::storage::notices::Kind::Watch);
                 self.send(&ToUi::Toast {
                     text: "Страница изменилась. Сравните версии в инструментах",
                 });

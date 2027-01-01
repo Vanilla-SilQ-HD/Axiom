@@ -59,8 +59,8 @@
           </div>
           <div class="switcher" role="group" aria-label="$gallery" hidden>
             <button type="button" data-screen="${base}$lang-home.png" aria-pressed="true">$showHome</button>
-            <button type="button" data-screen="${base}$lang-board.png" aria-pressed="false">$showBoard</button>
-            <button type="button" data-screen="${base}$lang-photo.png" aria-pressed="false">$showPhoto</button>
+            <button type="button" data-screen="${base}$lang-today.png" aria-pressed="false">$showToday</button>
+            <button type="button" data-screen="${base}$lang-map.png" aria-pressed="false">$showMap</button>
           </div>
         </div>
       </div>
@@ -68,6 +68,22 @@
     <section class="wrap section work" id="features">
       <div class="heading"><h2>$workTitle</h2><p>$workLead</p></div>
       <div class="work-grid">
+        <article>
+          <a class="screen" href="${base}$lang-today.png" data-view><img src="${base}$lang-today.png" width="1726" height="1096" alt="$todayTitle" loading="lazy"></a>
+          <h3>$todayTitle</h3><p>$todayText</p>
+        </article>
+        <article>
+          <a class="screen" href="${base}$lang-map.png" data-view><img src="${base}$lang-map.png" width="1726" height="1096" alt="$mapTitle" loading="lazy"></a>
+          <h3>$mapTitle</h3><p>$mapText</p>
+        </article>
+        <article>
+          <a class="screen" href="${base}$lang-inbox.png" data-view><img src="${base}$lang-inbox.png" width="1726" height="1096" alt="$inboxTitle" loading="lazy"></a>
+          <h3>$inboxTitle</h3><p>$inboxText</p>
+        </article>
+        <article>
+          <a class="screen" href="${base}$lang-queue.png" data-view><img src="${base}$lang-queue.png" width="1726" height="1096" alt="$queueTitle" loading="lazy"></a>
+          <h3>$queueTitle</h3><p>$queueText</p>
+        </article>
         <article>
           <a class="screen" href="${base}$lang-board.png" data-view><img src="${base}$lang-board.png" width="1726" height="1096" alt="$boardTitle" loading="lazy"></a>
           <h3>$boardTitle</h3><p>$boardText</p>

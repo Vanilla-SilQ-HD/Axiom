@@ -63,6 +63,8 @@ pub struct Settings {
     /// Свой адрес поиска с `%s` на месте запроса (для `custom`). Хранится,
     /// даже когда выбрана другая система, чтобы к нему можно было вернуться.
     pub search_custom: String,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub search_shortcuts: Vec<omnibox::Shortcut>,
     /// Запрос из адресной строки уходит и в поисковую систему, и в AI Mode.
     pub double_search: bool,
     /// Подсказки поисковой системы в адресной строке: набранное уходит в неё
@@ -191,6 +193,7 @@ impl Default for Settings {
             ui_language: crate::ui::Language::default(),
             search_engine: Engine::DuckDuckGo,
             search_custom: String::new(),
+            search_shortcuts: Vec::new(),
             double_search: true,
             search_suggest: true,
             helper_ai: false,
@@ -284,6 +287,10 @@ impl Settings {
 
     /// Применяет присланные интерфейсом значения. Адрес прокси проверяется отдельно.
     pub fn apply(&mut self, incoming: SettingsIn) {
+        if let Some(mut rows) = incoming.search_shortcuts {
+            omnibox::clean_shortcuts(&mut rows);
+            self.search_shortcuts = rows;
+        }
         // Прокси: интерфейс без этих полей их не шлёт — тогда не трогаем.
         // Адрес своего прокси приложение уже проверило.
         if let Some(mode) = incoming.proxy_mode {
@@ -468,6 +475,7 @@ impl Settings {
 
     /// Свой адрес — только http(s) и с `%s`; без годного адреса — DuckDuckGo.
     fn fix_search(&mut self) {
+        omnibox::clean_shortcuts(&mut self.search_shortcuts);
         if !omnibox::valid_template(&self.search_custom) {
             self.search_custom.clear();
         }

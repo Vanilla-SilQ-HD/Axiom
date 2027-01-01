@@ -20,6 +20,7 @@ type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Default)]
 pub(super) struct State {
+    reveals: Vec<Reveal>,
     thumb: Option<(TabId, Instant)>,
     photo_number: u32,
     upload: Option<photo::Upload>,
@@ -27,6 +28,12 @@ pub(super) struct State {
     pub(super) article: Option<Article>,
     pub(super) article_project: Option<String>,
     pub(super) clip: Option<(TabId, String, String)>,
+}
+struct Reveal {
+    id: TabId,
+    url: String,
+    quote: String,
+    created: Instant,
 }
 #[derive(Debug)]
 pub(crate) struct Event {
@@ -294,6 +301,84 @@ impl App {
             .ok_or(Error::Changed)
     }
 
+    fn locate(&mut self, quote: Option<String>, material: Option<String>) -> Result<()> {
+        if self.safe || self.win().private {
+            return Err(Error::Changed);
+        }
+        let (url, text) = match (quote, material) {
+            (Some(id), None) => crate::storage::study::Study::load(&self.paths)?
+                .quotes
+                .into_iter()
+                .find(|q| q.id == id)
+                .map(|q| (q.url, q.text)),
+            (None, Some(id)) => self
+                .board
+                .as_ref()
+                .and_then(|b| {
+                    b.extras
+                        .materials
+                        .iter()
+                        .find(|m| m.id == id && !m.quote.is_empty())
+                })
+                .map(|m| (m.source.url.clone(), m.quote.clone())),
+            _ => None,
+        }
+        .filter(|(u, t)| eligible(u) && !t.trim().is_empty())
+        .ok_or(Error::Changed)?;
+        let prev = self.active();
+        self.new_tab(Some(&url));
+        let id = self
+            .active()
+            .filter(|i| Some(*i) != prev)
+            .ok_or(Error::Changed)?;
+        let list = &mut self.win_mut().page_tools.reveals;
+        list.retain(|r| r.created.elapsed() < Duration::from_secs(60));
+        if list.len() >= 8 {
+            list.remove(0);
+        }
+        list.push(Reveal {
+            id,
+            url,
+            quote: text,
+            created: Instant::now(),
+        });
+        Ok(())
+    }
+
+    pub(super) fn reveal_fragment(&mut self, id: TabId) {
+        let Some(win) = self.tabs.get(id).map(|tab| tab.win) else {
+            return;
+        };
+        let Some(w) = self.wins.iter_mut().find(|w| w.id == win && !w.private) else {
+            return;
+        };
+        let list = &mut w.page_tools.reveals;
+        let Some(index) = list.iter().position(|r| r.id == id) else {
+            return;
+        };
+        let r = list.swap_remove(index);
+        if r.created.elapsed() >= Duration::from_secs(60) {
+            return;
+        }
+        let Some(view) = self
+            .tabs
+            .get(id)
+            .filter(|tab| web(tab) && tab.url == r.url)
+            .and_then(|tab| tab.webview.as_ref())
+        else {
+            return;
+        };
+        if let (Ok(url), Ok(quote)) = (
+            serde_json::to_string(&r.url),
+            serde_json::to_string(&r.quote),
+        ) {
+            script::run(
+                view,
+                &format!("{}({url},{quote});", include_str!("../tabs/locate.js")),
+            );
+        }
+    }
+
     fn do_tool(&mut self, action: ToolAction) -> Result<()> {
         match action {
             ToolAction::Reader { ref tab } | ToolAction::SelectQuote { ref tab } => {
@@ -360,13 +445,16 @@ impl App {
                     self.take_photo(tab.id, false, true)?;
                 }
             }
+            ToolAction::MaterialImage { id } => self.material_image(&id)?,
+            ToolAction::Locate { quote, material } => self.locate(quote, material)?,
             ToolAction::ImageChunk {
+                inbox,
                 token,
                 offset,
                 data,
                 done,
             } => {
-                self.image_chunk(token, offset, &data, done)?;
+                self.image_chunk(token, offset, &data, done, inbox)?;
             }
             ToolAction::List {} => self.send(&ToUi::OfflineList {
                 items: offline::list(&self.paths)?,

@@ -49,6 +49,24 @@ def check_zip(path, names):
         return {key: archive.read(key) for key in names}
 
 
+def windows_x64(data):
+    # Check the browser itself. The NSIS bootstrap can legitimately be x86.
+    require(len(data) >= 64 and data[:2] == b"MZ", "missing Windows executable header")
+    pe = int.from_bytes(data[60:64], "little")
+    require(64 <= pe <= len(data) - 26 and data[pe:pe + 6] == b"PE\0\0\x64\x86"
+            and data[pe + 24:pe + 26] == b"\x0b\x02", "expected x64 Windows browser")
+
+
+def linux_x64(header):
+    require(header[:7] == b"\x7fELF\x02\x01\x01" and header[18:20] == b"\x3e\0",
+            "expected x86-64 Linux browser")
+
+
+def icon_size(header, size):
+    require(header[:8] == b"\x89PNG\r\n\x1a\n" and header[12:16] == b"IHDR"
+            and header[16:24] == size.to_bytes(4, "big") * 2, f"invalid {size}px Linux icon")
+
+
 def check(directory, version):
     expected = set(FILES.values())
     require({p.name for p in directory.iterdir()} == expected, "incomplete candidate directory")
@@ -60,11 +78,13 @@ def check(directory, version):
     inspect_notes((directory / FILES["notes"]).read_text(encoding="utf-8").splitlines(), version)
     win = check_zip(directory / FILES["zip"], DOCS | {"silqo.exe"})
     require(win["silqo.exe"] == (directory / FILES["portable"]).read_bytes(), "portable EXE differs")
+    windows_x64(win["silqo.exe"])
     server = check_zip(directory / FILES["server"], SERVER)
     require(server["LICENSE.txt"] == (directory / FILES["licence"]).read_bytes(), "server licence")
     require(win["LICENSE"].replace(b"\r\n", b"\n")
             == server["LICENSE.txt"].replace(b"\r\n", b"\n"), "Windows licence")
     files = set()
+    sizes = {PurePosixPath(f"silqo/icons/silqo-{s}.png"): s for s in (16, 24, 32, 48, 64, 128, 256, 512)}
     with tarfile.open(directory / FILES["linux"], "r:gz") as archive:
         for member in archive:
             path = PurePosixPath(member.name)
@@ -77,9 +97,13 @@ def check(directory, version):
             files.add(path)
             if path == PurePosixPath("silqo/silqo-browser"):
                 require(member.mode & 0o111, "Linux browser is not executable")
+                linux_x64(archive.extractfile(member).read(20))
+            if path in sizes:
+                icon_size(archive.extractfile(member).read(24), sizes[path])
             if path.parent == PurePosixPath("silqo") and path.name in DOCS:
                 require(archive.extractfile(member).read().replace(b"\r\n", b"\n")
                         == win[path.name].replace(b"\r\n", b"\n"), "Windows and Linux documents differ")
+    require(sizes.keys() <= files, "incomplete Linux icon set")
     required = DOCS | {"silqo-browser", "silqo-browser.desktop", "icons/silqo-browser.svg"}
     require(all(PurePosixPath("silqo", name) in files for name in required), "incomplete Linux archive")
 
@@ -87,7 +111,7 @@ def check(directory, version):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("version", help="e.g. 1.0.0-beta.35 or 1.0.0")
+    parser.add_argument("version", help="e.g. 1.0.0-beta.40 or 1.0.0")
     args = parser.parse_args()
     check(args.directory, args.version)
     print(f"Silqo {args.version} · candidate files checked")

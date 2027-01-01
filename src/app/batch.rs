@@ -6,13 +6,13 @@ use crate::{
     storage::{
         reminders,
         session::valid_alias,
-        tab_library::{Error, eligible},
+        tab_library::{self, Error, Library, eligible},
     },
     tabs::{MAX_GROUP_NAME, TabId, TabStore, WinId},
 };
 use std::collections::HashSet;
 
-fn selected(tabs: &TabStore, win: WinId, refs: &[TabRef]) -> Result<Vec<TabId>, Error> {
+pub(super) fn selected(tabs: &TabStore, win: WinId, refs: &[TabRef]) -> Result<Vec<TabId>, Error> {
     if refs.is_empty() || refs.len() > 500 {
         return Err(Error::Limit);
     }
@@ -64,6 +64,56 @@ impl App {
         );
     }
 
+    /// Reuse the same snapshot filtering for branches and task workspaces. Omit
+    /// space bindings so opening a copy cannot redirect a project's autosave.
+    pub(super) fn page_subset(
+        &self,
+        ids: &[TabId],
+    ) -> Result<crate::storage::session::Session, Error> {
+        if self.win().private || self.safe || ids.is_empty() || ids.len() > 500 {
+            return Err(Error::Changed);
+        }
+        let keep: HashSet<_> = ids.iter().copied().collect();
+        let mut s = self.capture_session(Some(self.cur));
+        if s.windows.len() != 1 {
+            return Err(Error::Changed);
+        }
+        s.windows[0].spaces.clear();
+        for (page, tab) in s.tabs.iter_mut().zip(self.tabs.in_window(self.cur)) {
+            if !keep.contains(&tab.id) || tab.private || tab.ai {
+                page.url.clear();
+            }
+            page.title.retain(|c| !c.is_control());
+            page.space = None;
+        }
+        let s = tab_library::snapshot(s)?;
+        if s.tabs.len() != ids.len() {
+            return Err(Error::Changed);
+        }
+        Ok(s)
+    }
+
+    fn close_batch(&mut self, ids: &[TabId]) {
+        if self.tabs.visible(self.cur).all(|t| ids.contains(&t.id)) {
+            let blank = self.tabs.add(
+                self.cur,
+                crate::tabs::omnibox::NEWTAB.into(),
+                String::new(),
+                false,
+                None,
+            );
+            self.activate(blank);
+        }
+        // Активную закрываем последней, иначе можно разбудить соседние.
+        let active = self.active();
+        for &id in ids.iter().filter(|&&id| Some(id) != active) {
+            self.remove_tab(id, true);
+        }
+        if let Some(id) = active.filter(|id| ids.contains(id)) {
+            self.close_tab(id);
+        }
+    }
+
     fn apply_batch(&mut self, action: BatchAction, refs: &[TabRef]) -> Result<usize, Error> {
         if let BatchAction::Remind { id, url, open } = action {
             if self.win().private || self.safe || !refs.is_empty() {
@@ -87,6 +137,66 @@ impl App {
             .iter()
             .all(|&id| self.tabs.get(id).is_some_and(|t| !t.pinned));
         match action {
+            BatchAction::Branch {
+                name,
+                project,
+                revision,
+                close,
+                confirmed,
+            } => {
+                let name = name.trim();
+                if self.safe
+                    || self.win().private
+                    || name.is_empty()
+                    || name.chars().count() > 64
+                    || name.chars().any(char::is_control)
+                {
+                    return Err(Error::Name);
+                }
+                if close
+                    && (!confirmed
+                        || project.is_some()
+                        || !full_grid
+                        || !unpinned
+                        || ids.iter().any(|&id| {
+                            self.downloads.is_busy(id)
+                                || self.tabs.get(id).is_none_or(|t| {
+                                    t.keep_alive
+                                        || t.no_sleep
+                                        || t.sound.on()
+                                        || t.loading
+                                        || t.is_waking()
+                                })
+                        }))
+                {
+                    return Err(Error::Changed);
+                }
+                let pages = self.page_subset(&ids)?;
+                if let Some(project) = project {
+                    self.board.as_mut().ok_or(Error::Storage)?.keep_branch(
+                        &self.paths,
+                        revision,
+                        &project,
+                        name,
+                        pages,
+                    )?;
+                    self.board_changed();
+                } else {
+                    let mut library = Library::load(&self.paths)?;
+                    library.begin(library.revision)?;
+                    let title = format!(
+                        "↳ {} · {}",
+                        name.chars().take(42).collect::<String>().trim(),
+                        library.revision
+                    );
+                    library.save_session(&title, false, pages)?;
+                    library.save(&self.paths)?;
+                    self.publish_library(&library);
+                    if close {
+                        self.close_batch(&ids);
+                    }
+                }
+            }
             BatchAction::Grid {} => {
                 if !full_grid || !self.tabs.grid(&ids, 0.5) {
                     return Err(Error::Changed);
@@ -184,24 +294,7 @@ impl App {
                 )?;
                 self.reminders(true);
                 if close {
-                    if self.tabs.visible(self.cur).all(|t| ids.contains(&t.id)) {
-                        let blank = self.tabs.add(
-                            self.cur,
-                            crate::tabs::omnibox::NEWTAB.into(),
-                            String::new(),
-                            false,
-                            None,
-                        );
-                        self.activate(blank);
-                    }
-                    // Активную закрываем последней, иначе можно разбудить соседние.
-                    let active = self.active();
-                    for &id in ids.iter().filter(|&&id| Some(id) != active) {
-                        self.remove_tab(id, true);
-                    }
-                    if let Some(id) = active.filter(|id| ids.contains(id)) {
-                        self.close_tab(id);
-                    }
+                    self.close_batch(&ids);
                 }
             }
             BatchAction::Remind { .. } => return Err(Error::Changed),

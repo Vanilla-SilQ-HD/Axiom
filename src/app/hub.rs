@@ -2,9 +2,10 @@
 //! пока открыта палитра, запросы не уходят в поисковую систему.
 use super::{App, windows::send_ui};
 use crate::{
-    ipc::{ToUi, WorkAction, WorkMatch},
+    ipc::{ToUi, WorkAction, WorkMatch, WorkScope},
     storage::{
         notebook::Notebook,
+        notices::{History as Notices, Kind as Notice},
         offline,
         projects::{self, Board, Edit, Project},
         study::{Kind, Study},
@@ -39,8 +40,11 @@ fn query_match(words: &[String], parts: &[&str]) -> bool {
 // Не передаём весь projects.json при вызове поиска, в том числе сохранённые
 // сессии. Текст индексируем один раз и освобождаем при закрытии палитры.
 pub(super) struct LocalIndex {
+    has_articles: bool,
+    has_study: bool,
     notes: Vec<(String, WorkMatch)>,
     projects: Vec<(String, WorkMatch)>,
+    tasks: Vec<(String, WorkMatch)>,
     articles: Vec<(String, WorkMatch)>,
     quotes: Vec<(String, WorkMatch)>,
     bookmarks: std::collections::HashMap<String, String>,
@@ -98,7 +102,36 @@ impl LocalIndex {
                 )
             })
             .collect();
+        let mut tasks = Vec::new();
+        if let Some(b) = board {
+            for p in b.projects.iter().filter(|p| !b.archived.contains(&p.id)) {
+                if let Some(rows) = b.tasks.get(&p.id) {
+                    for row in rows {
+                        let key = [&p.name, &row.title, &row.body]
+                            .into_iter()
+                            .chain(row.checks.iter().map(|c| &c.text))
+                            .map(String::as_str)
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                            .to_lowercase();
+                        tasks.push((
+                            key,
+                            WorkMatch {
+                                kind: "task",
+                                id: format!("{}:{}", p.id, row.id),
+                                title: row.title.clone(),
+                                hint: p.name.clone(),
+                                url: String::new(),
+                            },
+                        ));
+                    }
+                }
+            }
+        }
         Self {
+            has_articles: false,
+            has_study: false,
+            tasks,
             notes,
             projects,
             articles: Vec::new(),
@@ -108,6 +141,7 @@ impl LocalIndex {
     }
 
     fn with_reading(mut self, study: Study, articles: Vec<offline::Article>) -> Self {
+        self.has_study = true;
         let tags: std::collections::HashMap<_, _> = study
             .tags
             .into_iter()
@@ -163,16 +197,30 @@ impl LocalIndex {
         self
     }
 
-    fn matches<'a>(&'a self, words: &'a [String]) -> impl Iterator<Item = WorkMatch> + 'a {
-        [&self.notes, &self.projects, &self.articles, &self.quotes]
-            .into_iter()
-            .flat_map(move |entries| {
-                entries
-                    .iter()
-                    .filter(move |(text, _)| words.iter().all(|w| text.contains(w)))
-                    .take(16)
-                    .map(|(_, m)| m.clone())
-            })
+    fn matches<'a>(
+        &'a self,
+        words: &'a [String],
+        scope: Option<WorkScope>,
+    ) -> impl Iterator<Item = WorkMatch> + 'a {
+        [
+            (Some(WorkScope::Note), &self.notes),
+            (Some(WorkScope::Project), &self.projects),
+            (Some(WorkScope::Task), &self.tasks),
+            (None, &self.articles),
+            (Some(WorkScope::Quote), &self.quotes),
+        ]
+        .into_iter()
+        .filter(move |(kind, _)| scope.is_none() || scope == *kind)
+        .flat_map(move |(_, entries)| {
+            entries
+                .iter()
+                .filter(move |(text, m)| {
+                    (scope != Some(WorkScope::Note) || m.kind == "note")
+                        && words.iter().all(|w| text.contains(w))
+                })
+                .take(16)
+                .map(|(_, m)| m.clone())
+        })
     }
 }
 
@@ -314,6 +362,7 @@ fn arrange(tabs: &mut TabStore, id: TabId, b: &Board, manual: bool) -> bool {
 fn ready(board: &Board, autosaved: bool) -> ToUi<'_> {
     ToUi::WorkReady {
         agenda: board.alarms(),
+        deadlines: board.deadlines(),
         projects: board.cards(),
         autosaved,
         revision: board.revision,
@@ -419,6 +468,21 @@ impl App {
         }
     }
 
+    pub(crate) fn notify_event(&self, kind: Notice) {
+        self.record_event(kind, None);
+    }
+
+    fn record_event(&self, kind: Notice, alarm: Option<u64>) {
+        if self.safe {
+            return;
+        }
+        if let Ok(mut h) = Notices::load(&self.paths)
+            && h.add(kind, alarm)
+        {
+            let _ = h.save(&self.paths);
+        }
+    }
+
     pub(super) fn work_action(&mut self, action: WorkAction) {
         if self.win().private {
             return;
@@ -432,8 +496,64 @@ impl App {
         let mut created = None;
         let mut changed = false;
         match action {
-            WorkAction::Find { request, query } => {
-                let results = self.find_local(&query);
+            WorkAction::Alarm { task, at } => {
+                self.record_event(if task { Notice::Task } else { Notice::Reminder }, Some(at));
+                return Ok(());
+            }
+            WorkAction::Notices {} | WorkAction::ReadNotices { .. } => {
+                if self.safe {
+                    return Err(Error::Changed);
+                }
+                let mut h = Notices::load(&self.paths)?;
+                if let WorkAction::ReadNotices { through } = action {
+                    h.read(through)?;
+                    h.save(&self.paths)?;
+                }
+                self.send(&ToUi::Notices {
+                    items: &h.items,
+                    seen: h.seen,
+                });
+                return Ok(());
+            }
+            WorkAction::Branches {} => {
+                let library = crate::storage::tab_library::Library::load(&self.paths)?;
+                let rows = library
+                    .sessions
+                    .iter()
+                    .filter(|s| s.name.starts_with("↳ "))
+                    .map(|s| s.card())
+                    .collect();
+                self.send(&ToUi::ClosedBranches { rows });
+                return Ok(());
+            }
+            WorkAction::OpenDesk { target } => {
+                let board = self.board.as_ref().ok_or(Error::Storage)?;
+                let saved = board
+                    .extras
+                    .desks
+                    .iter()
+                    .find(|r| r.target == target && !board.archived.contains(&target.project))
+                    .ok_or(Error::Changed)?;
+                self.queue_session(saved.pages.clone());
+                return Ok(());
+            }
+            WorkAction::OpenBranch { project, key } => {
+                let b = self.board.as_ref().ok_or(Error::Storage)?;
+                let v = b
+                    .branches
+                    .get(&project)
+                    .filter(|_| !b.archived.contains(&project))
+                    .and_then(|list| list.iter().find(|r| r.key == key))
+                    .ok_or(Error::Changed)?;
+                self.queue_session(v.pages.clone());
+                return Ok(());
+            }
+            WorkAction::Find {
+                request,
+                query,
+                scope,
+            } => {
+                let results = self.find_local(&query, scope);
                 self.send(&ToUi::WorkMatches { request, results });
                 return Ok(());
             }
@@ -539,7 +659,10 @@ impl App {
                 return Ok(());
             }
             WorkAction::Change { revision, edit } => {
-                let snap = if let Edit::Capture { id } = &edit {
+                let snap = if let Edit::SaveDesk { tabs, .. } = &edit {
+                    let ids = super::batch::selected(&self.tabs, self.cur, tabs)?;
+                    Some(self.page_subset(&ids)?)
+                } else if let Edit::Capture { id } = &edit {
                     let space = self
                         .tabs
                         .spaces_in(self.cur)
@@ -553,6 +676,11 @@ impl App {
                     None
                 };
                 let board = self.board.as_mut().ok_or(Error::Storage)?;
+                let notice = match &edit {
+                    Edit::Collect { .. } | Edit::Attach { .. } => Some(Notice::Material),
+                    Edit::SaveDesk { .. } => Some(Notice::Workspace),
+                    _ => None,
+                };
                 let had_gestures = board.gestures;
                 created = board.change(&self.paths, revision, edit, snap)?;
                 if board.gestures != had_gestures {
@@ -561,6 +689,9 @@ impl App {
                     }
                 }
                 changed = true;
+                if let Some(kind) = notice {
+                    self.notify_event(kind);
+                }
                 self.board_changed();
             }
         }
@@ -573,18 +704,35 @@ impl App {
         Ok(())
     }
 
-    fn index_reading(&mut self) {
-        if self.win().search_index.is_none() {
+    fn index_local(&mut self, scope: Option<WorkScope>) {
+        // Address-bar queries should not read the offline article archive.
+        // Upgrade the index only if a broader query actually needs it.
+        let projects_only = matches!(scope, Some(WorkScope::Task | WorkScope::Project));
+        if self.win().search_index.as_ref().is_some_and(|index| {
+            projects_only || index.has_articles || (scope.is_some() && index.has_study)
+        }) {
+            return;
+        }
+        let index = if projects_only {
+            LocalIndex::new(Notebook::default(), self.board.as_ref())
+        } else {
             let notes = Notebook::load(&self.paths).unwrap_or_default();
             let study = Study::load(&self.paths).unwrap_or_default();
-            let articles = offline::load(&self.paths).unwrap_or_default();
-            self.win_mut().search_index =
-                Some(LocalIndex::new(notes, self.board.as_ref()).with_reading(study, articles));
-        }
+            let articles = if scope.is_none() {
+                offline::load(&self.paths).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let mut index =
+                LocalIndex::new(notes, self.board.as_ref()).with_reading(study, articles);
+            index.has_articles = scope.is_none();
+            index
+        };
+        self.win_mut().search_index = Some(index);
     }
 
     pub(super) fn article_matches(&mut self, query: &str) -> Vec<u64> {
-        self.index_reading();
+        self.index_local(None);
         let words: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
         self.win()
             .search_index
@@ -595,62 +743,74 @@ impl App {
             .collect()
     }
 
-    fn find_local(&mut self, query: &str) -> Vec<WorkMatch> {
+    fn find_local(&mut self, query: &str, scope: Option<WorkScope>) -> Vec<WorkMatch> {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         let mut list = Vec::new();
         if words.is_empty() || self.win().private {
             return list;
         }
-        for t in self
-            .wins
-            .iter()
-            .filter(|w| !w.private)
-            .flat_map(|w| self.tabs.in_window(w.id))
-        {
-            if t.private || !(eligible(&t.url) || t.is_internal()) {
-                continue;
-            }
-            let space = self.tabs.space(t.space).map_or("", |s| &s.name);
-            if query_match(&words, &[&t.title, t.label(), &t.url, space]) {
-                list.push(WorkMatch {
-                    kind: "tab",
-                    id: t.id.to_string(),
-                    title: t.label().chars().take(240).collect(),
-                    url: t.url.clone(),
-                    hint: space.to_owned(),
-                });
-                if list.len() >= 24 {
-                    break;
+        if scope.is_none() || scope == Some(WorkScope::Tab) {
+            for t in self
+                .wins
+                .iter()
+                .filter(|w| !w.private)
+                .flat_map(|w| self.tabs.in_window(w.id))
+            {
+                if t.private || !(eligible(&t.url) || t.is_internal()) {
+                    continue;
+                }
+                let space = self.tabs.space(t.space).map_or("", |s| &s.name);
+                if query_match(&words, &[&t.title, t.label(), &t.url, space]) {
+                    list.push(WorkMatch {
+                        kind: "tab",
+                        id: t.id.to_string(),
+                        title: t.label().chars().take(240).collect(),
+                        url: t.url.clone(),
+                        hint: space.to_owned(),
+                    });
+                    if list.len() >= 24 {
+                        break;
+                    }
                 }
             }
+            if scope == Some(WorkScope::Tab) {
+                return list;
+            }
         }
-        self.index_reading();
-        let tags = |url: &str| {
-            self.win()
-                .search_index
-                .as_ref()
-                .and_then(|i| i.bookmarks.get(url))
-                .map_or("", String::as_str)
-        };
-        list.extend(
-            self.bookmarks
-                .items()
-                .iter()
-                .filter(|b| {
-                    eligible(&b.url)
-                        && query_match(&words, &[&b.title, &b.url, &b.folder, tags(&b.url)])
-                })
-                .take(16)
-                .map(|b| WorkMatch {
-                    kind: "bookmark",
-                    id: String::new(),
-                    title: b.title.chars().take(240).collect(),
-                    url: b.url.clone(),
-                    hint: b.folder.chars().take(120).collect(),
-                }),
-        );
-        if let Some(index) = &self.win().search_index {
-            list.extend(index.matches(&words));
+        if scope != Some(WorkScope::History) {
+            self.index_local(scope);
+            if scope.is_none() || scope == Some(WorkScope::Bookmark) {
+                let tags = |url: &str| {
+                    self.win()
+                        .search_index
+                        .as_ref()
+                        .and_then(|i| i.bookmarks.get(url))
+                        .map_or("", String::as_str)
+                };
+                list.extend(
+                    self.bookmarks
+                        .items()
+                        .iter()
+                        .filter(|b| {
+                            eligible(&b.url)
+                                && query_match(&words, &[&b.title, &b.url, &b.folder, tags(&b.url)])
+                        })
+                        .take(16)
+                        .map(|b| WorkMatch {
+                            kind: "bookmark",
+                            id: String::new(),
+                            title: b.title.chars().take(240).collect(),
+                            url: b.url.clone(),
+                            hint: b.folder.chars().take(120).collect(),
+                        }),
+                );
+            }
+            if let Some(index) = &self.win().search_index {
+                list.extend(index.matches(&words, scope));
+            }
+            if scope.is_some() {
+                return list;
+            }
         }
         list.extend(
             self.history
@@ -767,15 +927,32 @@ mod tests {
             ..Default::default()
         };
         let index = LocalIndex::new(book, Some(&board));
-        assert_eq!(index.matches(&["план".into()]).count(), 2);
+        assert_eq!(index.matches(&["план".into()], None).count(), 2);
         assert_eq!(
             index
-                .matches(&["work".into(), "travel".into()])
+                .matches(&["work".into(), "travel".into()], None)
                 .next()
                 .map(|m| m.kind),
             Some("project")
         );
-        assert_eq!(index.matches(&["черновик".into()]).count(), 0);
+        assert_eq!(index.matches(&["черновик".into()], None).count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn reading_items_cannot_crowd_out_scoped_notes() -> anyhow::Result<()> {
+        let mut book = Notebook::default();
+        book.note("", "", "Research".into(), "Read later".into(), None)?;
+        for i in 0..24 {
+            book.read_later("Research", &format!("https://example.test/{i}"))?;
+        }
+        let index = LocalIndex::new(book, None);
+        let q = ["research".to_string()];
+        assert_eq!(index.matches(&q, None).count(), 16);
+        let notes: Vec<_> = index.matches(&q, Some(WorkScope::Note)).collect();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].kind, "note");
+        assert_eq!(index.matches(&q, Some(WorkScope::Project)).count(), 0);
         Ok(())
     }
 

@@ -6,26 +6,29 @@ import preview_notes as notes
 
 class PreviewNotes(unittest.TestCase):
     @patch.object(notes, "previews")
-    def test_preview_35_and_idempotent_rebuilds(self, history):
+    def test_preview_40_and_idempotent_rebuilds(self, history):
         history.return_value = []
-        self.assertEqual(notes.next_number("HEAD"), 35)
+        self.assertEqual(notes.next_number("HEAD"), 40)
         history.return_value = [(11, "1.0.0", "previous")]
-        self.assertEqual(notes.next_number("HEAD"), 35)
+        self.assertEqual(notes.next_number("HEAD"), 40)
         history.return_value = [(15, "1.0.0", "new"), (11, "1.0.0", "old")]
         self.assertEqual(notes.next_number("new"), 15)
-        self.assertEqual(notes.next_number("next"), 35)
+        self.assertEqual(notes.next_number("next"), 40)
         history.return_value = [(20, "1.0.0", "bundle"), (15, "1.0.0", "new")]
         self.assertEqual(notes.next_number("bundle"), 20)
-        self.assertEqual(notes.next_number("next"), 35)
+        self.assertEqual(notes.next_number("next"), 40)
         history.return_value = [(25, "1.0.0", "latest"), (20, "1.0.0", "bundle")]
         self.assertEqual(notes.next_number("latest"), 25)
-        self.assertEqual(notes.next_number("next"), 35)
+        self.assertEqual(notes.next_number("next"), 40)
         history.return_value = [(30, "1.0.0", "bundle30"), (25, "1.0.0", "latest")]
         self.assertEqual(notes.next_number("bundle30"), 30)
-        self.assertEqual(notes.next_number("next"), 35)
+        self.assertEqual(notes.next_number("next"), 40)
         history.return_value = [(35, "1.0.0", "bundle35"), (30, "1.0.0", "bundle30")]
         self.assertEqual(notes.next_number("bundle35"), 35)
-        self.assertEqual(notes.next_number("next"), 36)
+        self.assertEqual(notes.next_number("next"), 40)
+        history.return_value = [(40, "1.0.0", "bundle40"), (35, "1.0.0", "bundle35")]
+        self.assertEqual(notes.next_number("bundle40"), 40)
+        self.assertEqual(notes.next_number("next"), 41)
         history.return_value = [(65535, "1.0.0", "full")]
         with self.assertRaises(ValueError):
             notes.next_number("HEAD")
@@ -84,5 +87,6 @@ class PreviewNotes(unittest.TestCase):
 
     def test_markdown_is_plain_text(self):
         value = notes.markdown("@team #7 <tag> [link](https://example.org)")
+        self.assertTrue(value.startswith("&#64;team &#35;7 &lt;tag&gt;"))
         for raw in ("@team", " #7", "<tag>", "[link]"):
             self.assertNotIn(raw, value)

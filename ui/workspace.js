@@ -4,9 +4,10 @@ function createWorkspaceReview({context,t,time,request,close}) {
   const {node,button,row,heading,info,desc,body,run,mark,dirty}=context;
   const titles={
     outgoing:t('Передать это окно','Send this window'),incoming:t('Получено окно','Incoming window'),
+    desks:t('Продолжить задачи','Resume tasks'),
     boards:t('Доски и задачи','Boards and tasks'),materials:t('Цитаты и теги','Quotes and tags'),
   };
-  const labels={quote:t('Цитата','Quote'),task:t('Задача','Task'),tags:t('Теги','Tags'),
+  const labels={desk:t('Рабочее состояние','Task workspace'),quote:t('Цитата','Quote'),task:t('Задача','Task'),tags:t('Теги','Tags'),
     bookmark:t('Закладка','Bookmark'),note:t('Заметка','Note'),article:t('Статья','Article')};
   const lanes={todo:t('Планы','To do'),doing:t('В работе','In progress'),done:t('Готово','Done')};
   const primary='hub-btn hub-primary';
@@ -27,6 +28,7 @@ function createWorkspaceReview({context,t,time,request,close}) {
     if(w.windows)add('outgoing');
     if(w.quotes||w.tags)add('materials',w.quotes+w.tags);
     if(w.boards)add('boards',w.boards);
+    if(w.desks)add('desks',w.desks);
     if(actions.childElementCount)box.append(actions);
   }
 
@@ -62,14 +64,17 @@ function createWorkspaceReview({context,t,time,request,close}) {
       body.scrollTop=0;
       return;
     }
-    if(v.missing)body.append(desc(t('Доски без местного проекта','Boards with no active local project')+' · '+v.missing+'. '+
+    if(part==='desks'&&v.missing)body.append(desc(t('Сначала примите проекты и нужные задачи на доске. Пока недоступно','Accept the projects and their tasks on the board first. Currently unavailable')+' · '+v.missing));
+    else if(v.missing)body.append(desc(t('Доски без местного проекта','Boards with no active local project')+' · '+v.missing+'. '+
       t('Примите проекты на вкладке «Изменения» или верните их из архива.',
         'Accept the projects in Review or restore them from the archive.')));
     if(!rows.length){
       body.append(desc(t('Доступные записи совпадают.','Available items match.')));
       return;
     }
-    body.append(desc(t('Отметьте нужные строки. Выбранные версии заменят совпадающие записи. Новые теги добавятся к вашим.',
+    if(part==='desks')body.append(desc(t('Выбранные наборы заменят сохранённые вкладки соответствующих задач. Материалы добавятся к вашим. Окно откроется только по кнопке «Продолжить» в разделе «Сегодня».',
+      'Selected workspaces replace saved tabs for those tasks. Materials are added to yours. Use Resume in Today to open the tabs.')));
+    else body.append(desc(t('Отметьте нужные строки. Выбранные версии заменят совпадающие записи. Новые теги добавятся к вашим.',
       'Tick the rows to use. Selected versions replace matching entries. New tags are added to your own.')));
     const checks=[], picks=()=>checks.map((c,i)=>c.checked?offset+i:null).filter(i=>i!==null);
     const apply=button('',()=>{
@@ -102,7 +107,7 @@ function createWorkspaceReview({context,t,time,request,close}) {
     }
     const items=node('div','device-rows workspace-changes');
     for(const r of rows){
-      const choose=mark(labels[r.type]+(r.type==='task'?' · '+r.name:''),false);
+      const choose=mark(labels[r.type]+(r.name?' · '+r.name:''),false);
       choose.firstChild.onchange=selected;checks.push(choose.firstChild);
       const item=node('div','device-chapter');
       item.append(choose);
@@ -114,6 +119,22 @@ function createWorkspaceReview({context,t,time,request,close}) {
           const el=node('div');
           el.append(desc(label));
           if(!data){el.append('—');return el;}
+          if(r.type==='desk'){
+            const d=data.desk||data,p=d.pages;
+            el.append(node('strong','',time(d.saved)),desc(t('Вкладки','Tabs')+' · '+p.tabs.length));
+            for(const [i,tab] of p.tabs.entries()){
+              const label=[i===p.active?'●':'',tab.panes||(tab.split?'◫':''),tab.alias||tab.title].filter(Boolean).join(' · ');
+              el.append(node('b','',label),desc(tab.url));
+            }
+            if(data.sources?.length){
+              el.append(node('b','',t('Новые материалы','New materials')+' · '+data.sources.length));
+              for(const m of data.sources){
+                el.append(desc(m.source.url));
+                if(m.quote)el.append(node('p','',m.quote));
+              }
+            }
+            return el;
+          }
           el.append(node('strong','',data.title));
           if(r.type==='quote'){
             el.append(desc(data.url),node('p','',data.text));

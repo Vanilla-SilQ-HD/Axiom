@@ -7,7 +7,7 @@ import unittest
 from zipfile import ZipFile
 
 from verify_preview import FILES, verify
-from check_candidate import inspect_notes, check_zip
+from check_candidate import check_zip, icon_size, inspect_notes, linux_x64, windows_x64
 
 
 class PublishedFiles(unittest.TestCase):
@@ -86,6 +86,29 @@ class PublishedFiles(unittest.TestCase):
             inspect_notes(bilingual[:-1], bilingual[0])
         with self.assertRaisesRegex(ValueError, "unexpected ZIP"):
             check_zip(self.path("zip"), {"silqo.exe", "LICENSE"})
+
+    def test_browser_architecture_and_desktop_assets(self):
+        pe = bytearray(90)
+        pe[:2] = b"MZ"
+        pe[60] = 64
+        pe[64:70] = b"PE\0\0\x64\x86"
+        pe[88:] = b"\x0b\x02"
+        windows_x64(pe)
+        for short in (b"", pe[:64], pe[:-1]):
+            with self.assertRaises(ValueError):
+                windows_x64(short)
+        pe[68:70] = b"\x4c\x01"
+        with self.assertRaises(ValueError):
+            windows_x64(pe)
+        elf = b"\x7fELF\x02\x01\x01" + bytes(11) + b"\x3e\0"
+        linux_x64(elf)
+        for wrong in (elf[:-2], elf[:4] + b"\x01" + elf[5:], elf[:-2] + b"\xb7\0"):
+            with self.assertRaises(ValueError):
+                linux_x64(wrong)
+        png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (128).to_bytes(4, "big") * 2
+        icon_size(png, 128)
+        with self.assertRaises(ValueError):
+            icon_size(png, 256)
 
     def test_stale_notes(self):
         self.path("notes").write_bytes(b"1.0.0-beta.15\n15\tOld\n")

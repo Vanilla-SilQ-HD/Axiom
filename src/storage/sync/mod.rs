@@ -3,6 +3,7 @@
 //! по выбору пользователя подключение можно сохранить под защитой ОС.
 
 mod connection;
+pub mod desks;
 pub mod devices;
 mod folder;
 pub mod journal;
@@ -156,6 +157,7 @@ pub struct Seen(
     pub devices::Peers,
     pub devices::Peers<reading::Reading>,
     pub devices::Peers<workspace::Workspace>,
+    pub devices::Peers<desks::Desks>,
 );
 
 pub struct Received {
@@ -806,6 +808,112 @@ mod tests {
         let (rows, _) = from.tasks(&other);
         changes::save_tasks(&mut other, rows, b)?;
         assert_eq!(other.tasks[&pid], board.tasks[&pid]);
+        {
+            use crate::storage::projects::{
+                Link,
+                materials::{Desk, Destination},
+            };
+            use desks::Desks;
+            let target = Destination {
+                project: pid.clone(),
+                task: Some(board.tasks[&pid][0].id.clone()),
+            };
+            let mut pages = message.session.clone();
+            pages.windows[0].spaces.clear();
+            pages.tabs[1].parent = Some(0);
+            for t in &mut pages.tabs {
+                t.space = None;
+            }
+            board.set_desk(Desk {
+                target: target.clone(),
+                pages: pages.clone(),
+                saved: 12345,
+            })?;
+            let resource = Link {
+                url: "https://pages.test/guide".into(),
+                title: "Article".into(),
+            };
+            board.collect(
+                resource.clone(),
+                "Task source V5".into(),
+                Some(target.clone()),
+            )?;
+            board.collect(resource, String::new(), Some(target.clone()))?;
+            let mut image = board.extras.materials[0].clone();
+            image.id = "8".repeat(24);
+            image.image = true;
+            image.source.url = "https://unused.test/picture".into();
+            board.extras.materials.push(image);
+            assert!(board.valid());
+            let on = Options {
+                task_pages: true,
+                ..opts.clone()
+            };
+            let no_quotes = Options {
+                quotes: false,
+                comments: false,
+                ..on.clone()
+            };
+            let hidden = Options {
+                project_ids: Some(vec![]),
+                ..on.clone()
+            };
+            assert!(
+                !Options {
+                    task_pages: true,
+                    ..Default::default()
+                }
+                .valid()
+            );
+            assert!(Desks::current(&opts, Some(&board))?.items.is_empty());
+            assert!(Desks::current(&hidden, Some(&board))?.items.is_empty());
+            assert_eq!(
+                Desks::current(&no_quotes, Some(&board))?.items[0]
+                    .sources
+                    .len(),
+                1
+            );
+            let work = Desks::current(&on, Some(&board))?;
+            assert_eq!(work.items[0].sources.len(), 2);
+            let mut invalid = work.clone();
+            invalid.items[0].desk.pages.tabs[0].url = "file:///not-allowed".into();
+            assert!(first.task_pages(invalid, &on, Peers::new()).is_err());
+            first.task_pages(work, &on, Peers::new())?;
+            let r = second.task_pages(Desks::default(), &no_quotes, Peers::new())?;
+            assert_eq!(r[first.id()].shared.items[0].sources.len(), 1);
+            let r = second.task_pages(Desks::default(), &hidden, Peers::new())?;
+            assert_eq!(r[first.id()].shared.changes(&other, &hidden).0.len(), 1);
+            let r = second.task_pages(Desks::default(), &on, Peers::new())?;
+            let shared = &r[first.id()].shared;
+            assert_eq!(shared.changes(&Board::default(), &on).1, 1);
+            // Re-evaluate the options for both the preview and the apply token,
+            // even if the cached snapshot was fetched with quotes enabled.
+            assert!(shared.changes(&other, &opts).0.is_empty());
+            let (filtered, _) = shared.changes(&other, &no_quotes);
+            let [changes::Change::Desk { incoming, .. }] = filtered.as_slice() else {
+                anyhow::bail!("expected one task workspace");
+            };
+            assert_eq!(incoming.sources.len(), 1);
+            assert!(incoming.sources[0].quote.is_empty());
+            let (rows, missing) = shared.changes(&other, &on);
+            assert_eq!((rows.len(), missing), (1, 0));
+            assert!(other.extras.desks.is_empty());
+            desks::apply(&mut other, changes::select(rows, &[0])?, b)?;
+            let check = Board::load(b)?;
+            assert_eq!(check.extras.desks[0].pages, pages);
+            assert_eq!(check.extras.materials.len(), 2);
+            assert!(
+                check
+                    .extras
+                    .materials
+                    .iter()
+                    .all(|m| !m.image && m.destinations.contains(&target))
+            );
+            assert!(shared.changes(&check, &on).0.is_empty());
+            first.task_pages(Desks::default(), &Options::default(), Peers::new())?;
+            let withdrawn = second.task_pages(Desks::default(), &on, r)?;
+            assert!(withdrawn[first.id()].shared.items.is_empty());
+        }
         let cached = second.workspace(empty(), opts.clone(), remote, None)?;
         assert_eq!(cached[first.id()].shared.deliveries.len(), 1);
         first.workspace(Workspace::default(), Options::default(), Peers::new(), None)?;

@@ -109,6 +109,45 @@ fn document(
                 sources.entry(&tab.url).or_insert(name);
             }
         }
+        // Только явно прикреплённые материалы. Ссылка на снимок ведёт к странице,
+        // локальные пути, сам PNG и материалы из «Входящих» не попадают в экспорт.
+        let mut section = false;
+        for m in &b.extras.materials {
+            if !m.destinations.iter().any(|d| d.project == id) {
+                continue;
+            }
+            if !section {
+                let _ = writeln!(out, "## {}\n", tr("Материалы", "Materials"));
+                section = true;
+            }
+            if m.image {
+                let _ = writeln!(out, "**{}**\n", tr("Страница снимка", "Screenshot source"));
+            }
+            if !m.quote.is_empty() {
+                block(&mut out, &m.quote, "> ");
+            }
+            source(&mut out, &m.source.title, &m.source.url);
+            for dest in m.destinations.iter().filter(|d| d.project == id) {
+                if let Some(task) = dest
+                    .task
+                    .as_deref()
+                    .and_then(|task| b.tasks.get(id)?.iter().find(|t| t.id == task))
+                {
+                    let _ = writeln!(out, "- {} · {}\n", tr("Задача", "Task"), plain(&task.title));
+                }
+            }
+        }
+        for branch in b.branches.get(id).into_iter().flatten() {
+            let _ = writeln!(
+                out,
+                "## {} · {}\n",
+                tr("Ветка", "Branch"),
+                plain(&branch.name)
+            );
+            for tab in &branch.pages.tabs {
+                source(&mut out, &tab.title, &tab.url);
+            }
+        }
         if let Some(tasks) = b.tasks.get(id) {
             for (lane, name) in [
                 (Lane::Todo, tr("Планы", "To do")),
@@ -134,6 +173,14 @@ fn document(
                     if let Some(link) = &task.link {
                         source(&mut out, &link.title, &link.url);
                         sources.insert(&link.url, &link.title);
+                    }
+                    if let Some(desk) = b.extras.desks.iter().find(|d| {
+                        d.target.project == id && d.target.task.as_ref() == Some(&task.id)
+                    }) {
+                        let _ = writeln!(out, "#### {}\n", tr("Рабочие вкладки", "Task tabs"));
+                        for t in &desk.pages.tabs {
+                            source(&mut out, &t.title, &t.url);
+                        }
                     }
                 }
             }
@@ -255,6 +302,47 @@ impl App {
 mod tests {
     use super::*;
     use crate::storage::study::{Color, Labels, Quote};
+    #[test]
+    fn project_materials_skip_inbox_and_escape_the_source() -> anyhow::Result<()> {
+        use crate::storage::projects::{Link, Project, materials::Destination};
+        let mut b = Board::default();
+        let id = "1".repeat(24);
+        b.projects.push(Project {
+            id: id.clone(),
+            version: "2".repeat(24),
+            name: "Test".into(),
+            icon: String::new(),
+            color: "blue".into(),
+            links: vec![],
+            notes: vec![],
+            updated: 1,
+            saved: None,
+        });
+        let link = Link {
+            title: "[atlas]".into(),
+            url: "https://silqo.test/sky".into(),
+        };
+        b.collect(link.clone(), "Inbox excerpt".into(), None)?;
+        b.collect(
+            link,
+            "<tag> selected".into(),
+            Some(Destination {
+                project: id.clone(),
+                task: None,
+            }),
+        )?;
+        let text = document(
+            &Study::default(),
+            &Notebook::default(),
+            Some((&b, &id)),
+            true,
+        )?;
+        assert!(text.contains("## Materials") && text.contains("> &lt;tag&gt; selected"));
+        assert!(!text.contains("Inbox excerpt"));
+        assert!(text.contains(r"\[atlas\]") && text.contains("https://silqo.test/sky"));
+        Ok(())
+    }
+
     #[test]
     fn escaped_markdown_keeps_sources_tags_and_does_not_replace_files() -> anyhow::Result<()> {
         let study = Study {

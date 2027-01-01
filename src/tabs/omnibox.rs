@@ -143,6 +143,44 @@ pub fn valid_template(template: &str) -> bool {
     host("a").is_some_and(|a| host("b").is_some_and(|b| a == b))
 }
 
+/// Named searches are local settings. A placeholder can only affect the path or query.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Shortcut {
+    pub key: String,
+    pub template: String,
+}
+
+pub fn clean_shortcuts(entries: &mut Vec<Shortcut>) {
+    let mut keys = std::collections::HashSet::new();
+    entries.retain(|entry| {
+        let key = entry.key.as_bytes();
+        let value = &entry.template;
+        (1..=16).contains(&key.len())
+            && key[0].is_ascii_lowercase()
+            && key
+                .iter()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+            && value.starts_with("https://")
+            && value.matches("%s").count() == 1
+            && !value.contains(['\\', '#'])
+            && !value.contains(char::is_whitespace)
+            && valid_template(value)
+            && Url::parse(value).is_ok_and(|u| u.username().is_empty() && u.password().is_none())
+            && keys.insert(entry.key.clone())
+    });
+    entries.truncate(24);
+}
+
+pub fn local_input(q: &str, shortcuts: &[Shortcut]) -> bool {
+    let text = q.trim_start();
+    text.starts_with(['@', '>'])
+        || shortcuts.iter().any(|entry| {
+            text.split_whitespace()
+                .next()
+                .is_some_and(|first| first.eq_ignore_ascii_case(&entry.key))
+        })
+}
+
 fn domain(host: &str, name: &str) -> bool {
     host == name
         || host
@@ -448,6 +486,45 @@ fn looks_like_host(s: &str) -> bool {
             .all(|l| !l.is_empty() && l.chars().all(|c| c.is_alphanumeric() || c == '-'))
         && tld.chars().count() >= 2
         && tld.chars().all(char::is_alphabetic)
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+    #[test]
+    fn shortcut_scope_and_validation() {
+        let valid = "https://github.com/search?q=%s";
+        let mut choices = [
+            ("gh", valid),
+            ("gh", "https://example.test/%s"),
+            ("@tabs", valid),
+            ("k", "https://%s.example.test/"),
+            ("auth", "https://name@a.test/%s"),
+            ("bad", "https://a.test/%s?q=%s"),
+            ("http", "http://example.test/%s"),
+            ("", ""),
+            ("a", "https://example.test/?q=%s#x"),
+        ]
+        .map(|(key, template)| Shortcut {
+            key: key.into(),
+            template: template.into(),
+        })
+        .to_vec();
+        clean_shortcuts(&mut choices);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].template, valid);
+        for query in [
+            " @tasks airplane",
+            "@",
+            ">settings",
+            "gh",
+            "GH    новая задача",
+        ] {
+            assert!(local_input(query, &choices));
+        }
+        assert!(!local_input("github project", &choices));
+        assert!(!local_input("ghost", &choices));
+    }
 }
 
 #[cfg(test)]

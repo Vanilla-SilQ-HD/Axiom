@@ -9,6 +9,7 @@ function createStudio({hub,read,save,defaults,orderOf,setOverlay,advanced}) {
   const label=t('Оформление Silqo','Customise Silqo');
   const pages={home:t('Главная','Home'),panel:t('Панель','Toolbar'),themes:t('Темы','Themes')};
   const widgets={
+    today:['clock',t('Сегодня','Today'),'homeToday'],
     project:['work',t('Продолжить проект','Continue project'),'homeProject'],
     article:['file',t('Продолжить чтение','Resume reading'),'homeArticle'],
     later:['clock',t('Отложенные вкладки','Snoozed tabs'),'homeLater'],
@@ -48,7 +49,7 @@ function createStudio({hub,read,save,defaults,orderOf,setOverlay,advanced}) {
   const done=button(t('Применить','Apply'),()=>{const changes=patch;close();save(changes);},'check','studio-save');
   const reset=button(t('Сбросить раздел','Reset section'),()=>{
     const fields=page==='home'?['homeClock','homeDate','homeSearch','homeTiles','homeLinks','homeZone','widgetOrder',...Object.values(widgets).map(w=>w[2])] :
-      page==='panel'?['compactChrome','barOrder','actsOrder',...Object.values({...sections,...actions}).map(w=>w[2])]:Object.keys(theme(gallery[0]));
+      page==='panel'?['controlSize','compactChrome','barOrder','actsOrder',...Object.values({...sections,...actions}).map(w=>w[2])]:Object.keys(theme(gallery[0]));
     for(const key of fields.filter(Boolean))apply(key,defaults[key]);
     render();
   },'undo');
@@ -133,14 +134,19 @@ function createStudio({hub,read,save,defaults,orderOf,setOverlay,advanced}) {
   }
   function panel(){
     const sample=node('div','studio-sample');
+    const size=t('Размер элементов','Control size');
+    const sizes=Array.from({length:9},(_,i)=>85+i*5).map(v=>[String(v),v+'%']);
+    const scale=select(size,sizes,String(current('controlSize')));
+    scale.onchange=()=>{apply('controlSize',+scale.value);preview();};
     preview=()=>{
+      sample.style.setProperty('--sample-scale',Number(scale.value)/100 || 1);
       sample.classList.toggle('tight',!!current('compactChrome'));
       const icons=orderOf(current('actsOrder'),Object.keys(actions)).filter(id=>!actions[id][2]||current(actions[id][2]));
       sample.replaceChildren(...icons.map(id=>{const el=glyph(actions[id][0]);el.title=actions[id][1];return el;}));
     };
     preview();
     content.append(row(heading(t('Размер интерфейса','Interface size')),toggle('compactChrome',t('Компактный режим','Compact mode'))),
-      sample,tip(),reorder('barOrder',sections),heading(t('Порядок кнопок','Button order')),reorder('actsOrder',actions));
+      row(node('span','',size),scale), sample,tip(),reorder('barOrder',sections),heading(t('Порядок кнопок','Button order')),reorder('actsOrder',actions));
   }
 
   function theme([,mode,hue,accent,bgFrom,bgVia,bgTo]){

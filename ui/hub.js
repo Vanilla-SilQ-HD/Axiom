@@ -20,8 +20,8 @@ function createHub(ax) {
   const colors = ['purple','blue','cyan','green','yellow','orange','red','pink','grey'];
   const colorNames = t(['Фиолетовый','Синий','Голубой','Зелёный','Жёлтый','Оранжевый','Красный','Розовый','Серый'],
     ['Purple','Blue','Cyan','Green','Yellow','Orange','Red','Pink','Grey']);
-  const pages = { search: t('Поиск', 'Search'), projects: t('Проекты', 'Projects'), rules: t('Правила', 'Rules') };
-  const names = {article:t('Статьи','Articles'),quote:t('Цитаты','Quotes'),tab:t('Вкладки','Tabs'),bookmark:t('Закладки','Bookmarks'),note:t('Заметки','Notes'),
+  const pages = { search: t('Поиск', 'Search'), today:t('Сегодня','Today'), projects: t('Проекты', 'Projects'), rules: t('Правила', 'Rules') };
+  const names = {task:t('Задачи','Tasks'),article:t('Статьи','Articles'),quote:t('Цитаты','Quotes'),tab:t('Вкладки','Tabs'),bookmark:t('Закладки','Bookmarks'),note:t('Заметки','Notes'),
     reading:t('Чтение','Reading list'),history:t('История','History'),project:t('Проекты','Projects'),cmd:t('Команды','Commands')};
   let page = 'search', board, selected, editing, pending, discard, timer, request = 0, wanted = null;
   let input, matches = [], filter = '', cursor = 0, choices = [], buttons = [];
@@ -86,6 +86,13 @@ function createHub(ax) {
     if (pending) return;
     const revision = page==='tools' ? prefs.revision : board?.revision;
     if (!Number.isSafeInteger(revision)) return error('storage');
+    // Rust rejects IPC messages above 256 KiB. Keep the dialog usable if
+    // hundreds of individually valid addresses would exceed that limit.
+    if (new TextEncoder().encode(JSON.stringify(edit)).length > 250 * 1024) {
+      info(t('Слишком много данных. Выберите меньше страниц или сократите текст.',
+        'Too much data. Select fewer pages or shorten the text.'),true);
+      return;
+    }
     pending = after || (() => render());
     body.inert = true;
     send('change',{revision,edit});
@@ -106,6 +113,8 @@ function createHub(ax) {
     dialog.close();
     ax.setOverlay('hub',false);
     if (!ax.private) send('dismiss');
+    bench.reset();
+    bench.noticesChanged({});
     body.replaceChildren();
     info();
     editing = board = selected = pending = input = wanted = null;
@@ -119,11 +128,12 @@ function createHub(ax) {
     selected=context?.all?null:context?.project || state.spaces.find(s=>s.id===state.space)?.project || null;
     ax.setOverlay('hub',true);
     dialog.showModal();
-    navigate(next,context?.planner);
+    navigate(next,next==='today'?context?.work:context?.planner);
   }
   function navigate(next,plan) {
     if (!canLeave()) return;
-    planner.reset(plan);
+    if(next==='today'||page==='today')bench.reset(next==='today'?plan:null);
+    planner.reset(next==='projects'?plan:null);
     if(next==='projects' && plan==='calendar' && page==='search' && !wanted?.project)selected=null;
     editing=false;
     info();
@@ -140,7 +150,9 @@ function createHub(ax) {
       nav.append(b);
     }
     render();
-    if (!ax.private && !board && (page==='projects'||page==='rules')) send('show');
+    nav.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    if (page==='today'&&!ax.private&&!safe)send('notices');
+    if (!ax.private && !board && ['projects','rules','today'].includes(page)) send('show');
   }
   function render() {
     body.replaceChildren(); body.scrollTop=0; body.inert=false;
@@ -150,6 +162,7 @@ function createHub(ax) {
     if (!board) return body.append(desc(t('Загрузка…','Loading…')));
     if (page==='projects') return projects();
     if (page==='rules') return rules();
+    if (page==='today') return bench.draw(board);
   }
   function commands() {
     const actions = [
@@ -168,6 +181,10 @@ function createHub(ax) {
       ['layout','Настроить главную и виджеты','Customise home and widgets',()=>run(()=>ax.customize('home'))],
       ['sliders','Редактор панели и компактный режим','Toolbar editor and compact mode',()=>run(()=>ax.customize('panel'))],
       ['palette','Галерея тем','Theme gallery',()=>run(()=>ax.customize('themes'))],
+      ['clock','Сегодня и ближайшие сроки','Today and upcoming deadlines',()=>navigate('today')],
+      ['layers','Входящие материалы','Materials inbox',()=>navigate('today',{view:'inbox'})],
+      ['clock','Центр уведомлений','Notification centre',()=>navigate('today',{view:'notices'})],
+      ...webLink()&&!safe?[['work','Сохранить в проект','Save to project',()=>bench.take(webLink())]]:[],
       ['work','Проекты и закладки','Projects and saved links',()=>navigate('projects'),personal.label('G')],
       ['clock','Календарь задач и напоминаний','Task calendar and reminders',()=>navigate('projects','calendar'),personal.label('O')],
       ['grp','Группировка вкладок и жесты','Tab grouping and gestures',()=>navigate('rules')],
@@ -238,6 +255,22 @@ function createHub(ax) {
     b.setAttribute('aria-selected','true');
     if(scroll)b.scrollIntoView({block:'nearest'});
   }
+  function visit(r) {
+    if(r.kind==='quote'){if(!dialog.open)open('study');if(dialog.open)ax.quote(r.id);return;}
+    if(r.kind==='project'||r.kind==='task'){
+      const [project,task]=r.id.split(':');
+      const plan=task?{task}:null;
+      if(!dialog.open){open('projects',{project,planner:plan});return;}
+      selected=project;navigate('projects',plan);return;
+    }
+    const fromHub=dialog.open;
+    run(()=>{
+      if(r.kind==='tab')ax.send({cmd:'library',action:{op:'focus',id:Number(r.id)}});
+      else if(r.kind==='note')ax.note(r.id);
+      else if(r.kind==='article')ax.send({cmd:'page_tool',action:{op:'open',saved:Number(r.id)}});
+      else if(r.url)ax.send({cmd:fromHub?'new_tab':'open_or_focus',input:r.url});
+    });
+  }
   function suggestions() {
     const list=$('hubMatches');
     if (!input || !list) return;
@@ -251,17 +284,8 @@ function createHub(ax) {
       if(exact>0)items.unshift(...items.splice(exact,1));
     }
     if(!commandsOnly && raw)items=[...matches.map(r=>({
-      ...r,ic:({article:'file',quote:'compose',tab:'globe',bookmark:'star',history:'clock',note:'compose',reading:'library',project:'work'})[r.kind],
-      go:()=>{
-        if(r.kind==='quote'){ax.quote(r.id);return;}
-        if(r.kind==='project'){selected=r.id;navigate('projects');return;}
-        run(()=>{
-          if(r.kind==='tab')ax.send({cmd:'library',action:{op:'focus',id:Number(r.id)}});
-          else if(r.kind==='note')ax.note(r.id);
-          else if(r.kind==='article')ax.send({cmd:'page_tool',action:{op:'open',saved:Number(r.id)}});
-          else if(r.url)ax.send({cmd:'new_tab',input:r.url});
-        });
-      }
+      ...r,ic:({task:'layout',article:'file',quote:'compose',tab:'globe',bookmark:'star',history:'clock',note:'compose',reading:'library',project:'work'})[r.kind],
+      go:()=>visit(r)
     })),...items];
     choices=filter?items.filter(r=>r.kind===filter):items;
     buttons=choices.map((it,i)=>{
@@ -456,7 +480,7 @@ function createHub(ax) {
     const space=state.spaces.find(s=>s.project===p.id);
     const go=button(p.saved?t('Продолжить проект','Continue project'):t('Перейти в проект','Go to project'),
       ()=>p.saved?run(()=>send('resume',{id:p.id})):switchTo(p.id),'work','hub-btn hub-primary');
-    const actions=row(go);
+    const actions=row(go,button(t('Файлы проекта','Project files'),()=>run(()=>ax.send({cmd:'downloads_project',project:p.id})),'download'));
     if (space) {
       const capture=button(t('Сохранить вкладки','Save tabs'),()=>{
         if (p.saved && !capture.dataset.confirm) {
@@ -473,7 +497,7 @@ function createHub(ax) {
     body.append(actions);
     const options=button(t('Запуск и сохранение','Startup and saving'),()=>projectOptions(p),'sliders');
     const versions=button(t('История версий','Version history'),()=>history(p),'clock');
-    body.append(row(planner.opener(board,p),planner.calendarButton(),options,versions));
+    body.append(row(planner.opener(board,p),planner.calendarButton(),options,versions),bench.project(p,board));
     if (state.space!==space?.id) {
       const a=ax.activeTab();
       if(a && webLink() && !a.pinned && !a.group && !a.split && ax.spacesOn()){
@@ -487,6 +511,13 @@ function createHub(ax) {
       inspect.append(node('summary','',t('Страницы','Pages')+' · '+p.saved.tabs.length));
       for(const tab of p.saved.tabs)inspect.append(linkRow(tab));
       body.append(inspect);
+    }
+    for (const v of board.branches?.[p.id]||[]){
+      const details=node('details','hub-saved');
+      details.append(node('summary','',t('Ветка','Branch')+' · '+v.name+' · '+v.pages.tabs.length));
+      details.append(button(t('Открыть ветку','Open branch'),()=>run(()=>send('open_branch',{project:p.id,key:v.key})),'windows'));
+      for(const page of v.pages.tabs)details.append(linkRow(page));
+      body.append(details);
     }
     body.append(row(heading(names.note),button(t('Новая заметка','New note'),()=>noteEdit(p,null),'plus')));
     for (const [i,n] of p.notes.entries()) {
@@ -566,19 +597,39 @@ function createHub(ax) {
     const hint=errors[code]||t('Не удалось прочитать или сохранить данные.','Could not read or save data.');
     if(dialog.open)info(hint,true);else ax.toast(hint);
   }
-  const planner=createPlanner({body,button,row,heading,desc,info,field,node,mark,select,watchEdits,
+  function showWork(mode){
+    if(ax.private)return;
+    if(dialog.open)navigate('today',mode);else open('today',{work:mode});
+  }
+  const bench=createWorkbench({ax,t,node,body,row,heading,field,desc,select,button,mark,info,change,send,run,webLink,linkRow,navigate,
+    goProject(id,plan){selected=id;navigate('projects',plan);},show:showWork});
+  const planner=createPlanner({work:bench.task,body,button,row,heading,desc,info,field,node,mark,select,watchEdits,
     linkRow,webLink,change,render,canLeave,dirty:()=>{editing=true;discard=false;},t});
-  return {open,close,bind,safe:on=>{safe=on;},isSafe:()=>safe,current:()=>dialog.open?page:null,isOpen:()=>dialog.open, prefs:()=>prefs, context:{dirty:value=>{editing=value;discard=false;},node,button,row,heading,info,desc,field,mark,select,glyph,body,webLink,change,run,render,navigate,linkRow},
+  return {open,close,bind,visit,commands,showWork,
+    keep:(item,quote)=>{if(!safe&&item?.url)bench.take(item,quote);},
+    notices(m){
+      if(!dialog.open||page!=='today')return;
+      bench.noticesChanged(m);
+      if(!pending&&!editing&&board&&body.querySelector('.work-nav [aria-pressed=true][data-work=notices]'))render();
+      else {
+        const btn=body.querySelector('[data-work=notices]');
+        if(btn){
+          const n=m.items.filter(i=>i.id>m.seen).length;
+          btn.textContent=t('Уведомления','Notifications')+(n?' · '+n:'');
+        }
+      }
+    },
+    safe:on=>{safe=on;},isSafe:()=>safe,current:()=>dialog.open?page:null,isOpen:()=>dialog.open, prefs:()=>prefs, context:{dirty:value=>{editing=value;discard=false;},node,button,row,heading,info,desc,field,mark,select,glyph,body,webLink,change,run,render,navigate,linkRow},
     picker,
     ready(m){
       prefs=m;
       picker();
       if(m.autosaved && board && m.revision===board.revision+1) {
         board.revision=m.revision;
-        if(!editing && !pending && page==='projects' && dialog.open)send('show');
+        if(!editing && !pending && ['projects','today'].includes(page) && dialog.open)send('show');
       }else if(board && m.revision!==board.revision && !pending && !editing) {
         board=null;
-        if(dialog.open && ['projects','rules'].includes(page))send('show');
+        if(dialog.open && ['projects','rules','today'].includes(page))send('show');
       }
     },
     update(m) {

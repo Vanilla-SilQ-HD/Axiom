@@ -18,7 +18,7 @@ function createPhoto({hub,view,show,send,t}) {
     if (!current) return;
     current.file=null;
     current.status.textContent=text;
-    current.save.disabled=!current.ready;
+    current.inbox.disabled=current.save.disabled=!current.ready;
     current.toolbar.inert=false;
   }
   function chunk({token,offset=0}){
@@ -29,7 +29,7 @@ function createPhoto({hub,view,show,send,t}) {
     const reader=new FileReader();
     reader.onload=()=>{
       if (current!==c || file!==c.file) return;
-      send('image_chunk',{token,offset,data:reader.result.split(',')[1],done:end===file.size});
+      send('image_chunk',{token,offset,data:reader.result.split(',')[1],done:end===file.size,...(c.toInbox?{inbox:true}:{})});
     };
     reader.onerror=()=>{ if (current===c) message(t('Не удалось прочитать снимок.','Could not read the image.')); };
     reader.readAsDataURL(file.slice(offset,end,'image/png'));
@@ -45,10 +45,12 @@ function createPhoto({hub,view,show,send,t}) {
     const status=node('span','photo-status',t('Готовим снимок…','Opening image…'));
     status.setAttribute('role','status');
     const save=button(t('Сохранить PNG','Save PNG'),exportImage,'download','photo-save');
-    save.disabled=true;
+    const inbox=button(t('Во входящие','Save to inbox'),()=>exportImage(true),'layers','photo-save');
+    inbox.disabled=save.disabled=true;
+    inbox.hidden=hub.isSafe();
     const toolbar=row();
     toolbar.classList.add('photo-tools');
-    const c={token,status,save,toolbar,image,canvas,ready:false};
+    const c={token,status,save,inbox,toolbar,image,canvas,ready:false};
     current=c;
     const actions=[],future=[];
     let drag,mode='arrow',color='#f64d64',scale=1,zoom='width',crop;
@@ -93,7 +95,7 @@ function createPhoto({hub,view,show,send,t}) {
     toolbar.append(colors,undo,redo,zoomBox);
     page.append(canvas,marker);
     area.append(page);
-    const foot=row(size,status,save);
+    const foot=row(size,status,inbox,save);
     foot.classList.add('photo-foot');
     view.append(toolbar,area,foot);
     view.onkeydown=e=>{
@@ -200,10 +202,11 @@ function createPhoto({hub,view,show,send,t}) {
       actions.push(op);future.length=0;
       draw(op);sync();
     };
-    function exportImage(){
+    function exportImage(destination){
       if(!c.ready||current!==c||c.file||save.disabled)return;
       stop();
-      save.disabled=true;
+      c.toInbox=destination===true;
+      inbox.disabled=save.disabled=true;
       toolbar.inert=true;
       status.textContent=t('Подготовка PNG…','Preparing PNG…');
       const output=node('canvas');
@@ -230,12 +233,20 @@ function createPhoto({hub,view,show,send,t}) {
       if(!canvas.getContext('2d'))return image.onerror();
       c.ready=true;
       toolbar.inert=false;
-      save.disabled=false;
+      inbox.disabled=save.disabled=false;
       paint();choose('arrow');
       c.observer=new ResizeObserver(layout);
       c.observer.observe(area);
     };
     image.src='data:image/png;base64,'+png;
   }
-  return {start,clear,chunk,message,active:()=>!!current};
+  function preview({png}){
+    const label=t('Снимок из материалов','Saved screenshot');
+    if(!show(label,'pv-photo pv-preview'))return;
+    const image=node('img','work-preview');
+    image.alt=label;
+    image.src='data:image/png;base64,'+png;
+    view.append(image);
+  }
+  return {start,preview,clear,chunk,message,active:()=>!!current};
 }

@@ -177,6 +177,21 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/tour.css"),
     },
     Asset {
+        path: "/tab-map.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/tab-map.css"),
+    },
+    Asset {
+        path: "/workbench.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/workbench.css"),
+    },
+    Asset {
+        path: "/download-filters.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/download-filters.css"),
+    },
+    Asset {
         path: "/batch.css",
         mime: "text/css; charset=utf-8",
         bytes: include_bytes!("../../ui/batch.css"),
@@ -210,6 +225,26 @@ const ASSETS: &[Asset] = &[
         path: "/tour.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/tour.js"),
+    },
+    Asset {
+        path: "/address.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/address.js"),
+    },
+    Asset {
+        path: "/tab-map.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/tab-map.js"),
+    },
+    Asset {
+        path: "/workbench.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/workbench.js"),
+    },
+    Asset {
+        path: "/download-filters.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/download-filters.js"),
     },
     Asset {
         path: "/batch.js",

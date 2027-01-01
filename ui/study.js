@@ -130,11 +130,14 @@ function createStudy({ax,hub,send,view,tool}) {
             chips.append(button('#'+tag,()=>{input.value='#'+tag;repaint();},null,'study-chip'));
           }
           const go=button(t('Открыть','Open'),()=>run(()=>{
-            if(item.kind==='note')ax.openNote(item.id);
+            if(q) send('locate',{quote:item.id});
+            else if(item.kind==='note')ax.openNote(item.id);
             else if(item.kind==='article')send('open',{saved:Number(item.id)});
             else ax.send({cmd:'new_tab',input:item.url});
           }),'arrowR');
+          if(q)go.lastChild.textContent=t('К фрагменту','Show passage');
           const controls=row(go);
+          if(item.url&&!hub.isSafe())controls.prepend(button(t('Сохранить в проект','Save to project'),()=>hub.keep(item,q?item.text:''),'work'));
           if(q)controls.prepend(button(t('Копировать','Copy'),()=>ax.copyText(item.text),'copy'));
           card.append(row(chips,controls));
           list.append(card);

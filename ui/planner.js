@@ -34,6 +34,14 @@ function createPlanner(ctx) {
       calendar(board,p);
       return true;
     }
+    if(p && mode?.task){
+      const id=mode.task;
+      mode='board';
+      queueMicrotask(()=>{
+        const card=[...body.querySelectorAll('.planner-card')].find(e=>e.dataset.id===id);
+        card?.querySelector('.planner-title')?.focus();card?.scrollIntoView({block:'center'});
+      });
+    }
     if(!p || mode!=='board') return false;
     const tasks = projectTasks(board,p);
     const add = button(t('Новая задача','New task'),()=>edit(p),'plus',primary);
@@ -132,6 +140,7 @@ function createPlanner(ctx) {
         el.append(toggle);
       });
     }
+    if(!compact)el.append(ctx.work(p,task));
     return el;
   }
 

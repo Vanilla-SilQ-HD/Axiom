@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private Silqo Sync v1 + v2 + v3 + v4 storage. Python 3.10+, standard library only.
+"""Private Silqo Sync v1 + v2 + v3 + v4 + v5 storage. Python 3.10+, standard library only.
 
 One user per instance. Listen on loopback behind an HTTPS reverse proxy.
 The pairing key belongs to Silqo. This service only knows a bearer token.
@@ -137,9 +137,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401)
         if self.headers.get_all("Transfer-Encoding") or self.headers.get_all("Content-Encoding"):
             return self.reply(400)
-        version = {"v2": 2, "v3": 3, "v4": 4}.get(self.path.partition("/")[2].partition("/")[0], 1)
+        version = {"v2": 2, "v3": 3, "v4": 4, "v5": 5}.get(self.path.partition("/")[2].partition("/")[0], 1)
         prefix = f"/v{version}"
-        store = {1: self.server.store, 2: self.server.devices, 3: self.server.reading, 4: self.server.workspace}[version]
+        store = {1: self.server.store, 2: self.server.devices, 3: self.server.reading, 4: self.server.workspace,
+                 5: self.server.desks}[version]
         if self.command == "GET" and self.path == prefix:
             with store.lock:
                 files = sorted(store.files())
@@ -196,6 +197,7 @@ def create_server(root, port):
     server.devices = Store(root, ".sqdev")
     server.reading = Store(root, ".sqread")
     server.workspace = Store(root, ".sqwork")
+    server.desks = Store(root, ".sqdesk")
     server.slots = threading.BoundedSemaphore(4)
     return server
 

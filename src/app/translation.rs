@@ -37,6 +37,18 @@ impl App {
     pub(super) fn on_page_menu(&mut self, id: TabId, item: page_menu::Item) {
         let translating = self.translate.pages.get(&id).is_some_and(Page::translating);
         match item {
+            page_menu::Item::SaveToProject
+                if !self.safe
+                    && !self.win().private
+                    && self.tabs.get(id).is_some_and(|t| {
+                        t.win == self.win().id
+                            && !t.private
+                            && !t.ai
+                            && crate::storage::tab_library::eligible(&t.url)
+                    }) =>
+            {
+                self.send(&ToUi::SaveToProject { id })
+            }
             page_menu::Item::Translate if !translating => self.start_translate(id),
             page_menu::Item::Original if translating => self.revert_page(id, Stage::Foreign),
             _ => {}

@@ -79,6 +79,7 @@ function createDlPage(ax) {
   let anchor = null;
   // Файлы этих загрузок уходят в корзину: строки бледные, пока Rust не ответит.
   const busy = new Set();
+  const filters=createDownloadFilters({page,bar,send:ax.send,projects:ax.projects,refresh:search});
 
   // ---------- форматирование ----------
   const DAY = 86400000;
@@ -133,6 +134,7 @@ function createDlPage(ax) {
   }
   // Каждое слово — в имени файла или в сайте (страницы или самого файла).
   function matches(d) {
+    if(!filters.match(d))return false;
     if (!words.length) return true;
     const hay = `${d.name}\n${siteOf(d)}\n${hostOf(d.url)}`.toLowerCase();
     return words.every((w) => hay.includes(w));
@@ -163,6 +165,7 @@ function createDlPage(ax) {
     const out = [];
     if (d.status === 'active') {
       if (d.ask) return '';
+      if(d.queued)return ax.dl.controls(d);
       out.push(b('show', 'folder', uiText('Показать в папке')));
       out.push(ax.dl.controls(d));
       return out.join('');
@@ -186,7 +189,7 @@ function createDlPage(ax) {
     return lines.join('\n');
   }
   function rowClass(d) {
-    return `dr st-${d.status}${d.ask ? ' ask' : ''}${openable(d) ? ' open' : ''}${d.status === 'done' && !d.exists ? ' gone' : ''}`
+    return `dr st-${d.status}${d.duplicate?' duplicate ask':''}${d.ask ? ' ask' : ''}${openable(d) ? ' open' : ''}${d.status === 'done' && !d.exists ? ' gone' : ''}`
       + `${selected.has(d.id) ? ' sel' : ''}${busy.has(d.id) ? ' busy' : ''}`;
   }
   // Строка — один элемент с data-id: на него же потом вешаются и другие жесты.
@@ -195,15 +198,17 @@ function createDlPage(ax) {
     const fill = d.ask ? 'var(--dl-warn)' : d.status === 'cancelled' || d.status === 'failed' || !d.exists ? 'var(--t3)' : color;
     const barHtml = ax.dl.progressBar(d);
     // «Удалить» — та же отмена: файл не сохраняется (как в списке у кнопки).
-    const ask = d.ask
+    const ask = d.duplicate ? ax.dl.repeat() : d.ask
       ? `<span class="dl-ask"><button class="btn" data-a="cancel">${uiText('Удалить')}</button><button class="btn ghost" data-a="keep">${uiText('Сохранить всё равно')}</button></span>`
       : '';
+    const tag=d.status==='done'&&filters.open()
+      ?`<button class="dr-file-link" type="button" data-a="tag" title="${uiText('Привязать к проекту')}">${ax.esc(filters.hint(d)||(uiText('Привязать к проекту')))}${d.project?'':'  ＋'}</button>`:'';
     const drag = openable(d) && canDrag ? ` data-drag-file="${d.id}"` : '';
     return `<div class="${rowClass(d)}" data-id="${d.id}"${drag} tabindex="0" role="listitem" title="${ax.esc(tip(d))}">`
       + `<input type="checkbox" class="dpg-ck" tabindex="-1" aria-label="${uiText('Выбрать «')}${ax.esc(d.name)}»"${selected.has(d.id) ? ' checked' : ''}>`
       + `<span class="dl-ext" style="--f:${fill}">${ext ? ax.esc(ext) : icon('file')}</span>`
       + `<span class="dr-main"><span class="dr-top"><span class="dr-name">${marked(d.name)}</span>${pill(d)}</span>`
-      + `<span class="dr-sub">${subHtml(d)}</span>${barHtml}${ask}</span>`
+      + `<span class="dr-sub">${subHtml(d)}</span>${barHtml}${ask}${tag}</span>`
       + `<span class="dr-end"><span class="dr-acts">${actsHtml(d)}</span><span class="dr-time">${timeOf(d.at)}</span></span></div>`;
   }
   const rowEl = (id) => list.querySelector(`.dr[data-id="${id}"]`);
@@ -277,7 +282,7 @@ function createDlPage(ax) {
 
   function renderMeta() {
     const none = items.length === 0;
-    const nothing = !none && !!q && visible.length === 0;
+    const nothing = !none && visible.length === 0;
     bar.hidden = none;
     pruneBtn.hidden = !items.some((d) => d.status !== 'active');
     if (pruneBtn.hidden && !pruneBox.hidden) togglePrune(false);
@@ -287,6 +292,8 @@ function createDlPage(ax) {
     empty.hidden = !(none || nothing);
     if (none) {
       empty.innerHTML = `<span class="hero-ic">${icon('download')}</span><b>${uiText('Загрузок пока нет')}</b><span>${uiText('Здесь появятся файлы, которые вы скачаете.')}</span>`;
+    } else if (nothing&&!q) {
+      empty.textContent=uiText('Ничего не нашлось');
     } else if (nothing) {
       empty.innerHTML = `<span class="hero-ic">${icon('search')}</span><b>${uiText('Ничего не нашлось')}</b><span>${uiText('Нет загрузок, где в имени файла или сайте есть «')}${ax.esc(q)}»</span>`;
     }
@@ -370,6 +377,8 @@ function createDlPage(ax) {
       case 'show': ax.send({ cmd: 'download_show', id: d.id }); break;
       case 'pause': case 'resume': ax.send({ cmd: 'download_pause', id: d.id, paused: a === 'pause' }); break;
       case 'cancel': ax.send({ cmd: 'download_cancel', id: d.id }); break;
+      case 'proceed':ax.send({cmd:'download_proceed',id:d.id});break;
+      case 'tag':filters.tag(d);break;
       case 'keep': ax.send({ cmd: 'download_keep', id: d.id }); break;
       case 'copy': ax.copyText(d.url); ax.toast(uiText('Ссылка на файл скопирована')); break;
       case 'retry': ax.send({ cmd: 'download_retry', id: d.id }); break;
@@ -614,6 +623,7 @@ function createDlPage(ax) {
     items = Array.isArray(m.items) ? m.items : [];
     byId = new Map(items.map((d) => [d.id, d]));
     canDrag = !!m.can_drag;
+    filters.update(m,items);
     for (const id of busy) if (!byId.has(id)) busy.delete(id);
     render();
   }
@@ -672,5 +682,6 @@ function createDlPage(ax) {
     input.select();
   }
 
-  return { render: show, focus, onList, onProgress, onTrashed, isShown: () => shown };
+  return { project:id=>{input.value='';syncFind();filters.project(id);},
+    projects:()=>{filters.options();if(shown)render();}, render: show, focus, onList, onProgress, onTrashed, isShown: () => shown };
 }

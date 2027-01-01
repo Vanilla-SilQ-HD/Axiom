@@ -220,6 +220,7 @@ pub(super) fn same_layout(a: &Session, b: &Session) -> bool {
                 .eq(y.spaces.iter().map(|p| (&p.name, &p.icon, &p.color)))
             && left.iter().zip(right).all(|(l, r)| {
                 l.url == r.url
+                    && l.parent == r.parent
                     && l.pinned == r.pinned
                     && l.no_sleep == r.no_sleep
                     && l.volume == r.volume

@@ -114,7 +114,7 @@ fn directory(path: &Path) -> bool {
 
 // В отличие от read_json, не откладываем непонятный файл в сторону.
 // Иначе при следующем сохранении можно потерять все профили или правила.
-pub(super) fn read_checked<T: serde::de::DeserializeOwned>(
+pub(crate) fn read_checked<T: serde::de::DeserializeOwned>(
     path: &Path,
     max: u64,
 ) -> Result<Option<T>> {

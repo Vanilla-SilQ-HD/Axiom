@@ -71,6 +71,10 @@ impl Look {
 /// тоже общий — релей `net` (на Linux его ставит `net::apply_to` на окружение).
 pub fn styled(builder: WebViewBuilder<'_>, look: Look) -> WebViewBuilder<'_> {
     let builder = builder.with_background_color(look.background);
+    // Wry's built-in fallback may use the process working directory. If our
+    // native download manager is unavailable, never write there.
+    #[cfg(target_os = "linux")]
+    let builder = builder.with_download_started_handler(|_, _| false);
     #[cfg(windows)]
     let builder = {
         use wry::WebViewBuilderExtWindows;
@@ -423,8 +427,7 @@ fn tab_builder<'a>(
     #[cfg(windows)]
     let builder =
         builder.with_initialization_script_for_main_only(super::passwords::PAGE_SCRIPT, true);
-    let builder = styled(builder, spec.look);
-    downloads::attach(builder, events, spec.private)
+    styled(builder, spec.look)
 }
 
 /// Обработчики готового webview вкладки — до первой загрузки.
@@ -442,11 +445,11 @@ fn finish_tab(
     super::popups::install_for_tab(webview, blank_requests);
     super::external::install(webview, id, events.clone());
     super::permissions::install(webview, id, events.clone());
-    super::page_menu::install(webview, id, events.clone());
+    super::page_menu::install(webview, id, spec.private, events.clone());
     super::passwords::install(webview, id, spec.private, events);
     super::tracking::install(webview, id, events.clone());
     super::fullscreen::install(webview, super::fullscreen::Owner::Tab(id), events.clone());
-    downloads::install(webview, Some(id), events.clone());
+    downloads::install(webview, Some(id), spec.private, events.clone());
     super::tools::watch_audio(webview, id, events.clone());
     #[cfg(windows)]
     if !spec.private {
@@ -528,9 +531,13 @@ impl Incognito {
         // Linux: окружение — его, а с ним и то, что wry ставит на окружение: папку
         // расширения веб-процесса (Referer) и загрузки (они в списке — инкогнито).
         let builder = super::identity::with_extension(builder);
-        let builder = downloads::attach(styled(builder, look), events, true);
+        let builder = styled(builder, look);
         let anchor =
             build_child(builder, window).context("не удалось открыть окружение инкогнито")?;
+        #[cfg(target_os = "linux")]
+        downloads::install(&anchor, None, true, events.clone());
+        #[cfg(windows)]
+        let _ = events;
         // Старый WebView2 без InPrivate молча открыл бы обычное окружение: такое окно
         // инкогнито хуже, чем никакого.
         #[cfg(windows)]

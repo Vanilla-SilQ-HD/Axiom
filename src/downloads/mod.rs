@@ -9,6 +9,7 @@
 //! именем `….unconfirmed`, которое не запустить двойным щелчком.
 
 pub mod drag;
+pub mod queue;
 pub mod trash;
 #[cfg(target_os = "linux")]
 mod webkit;
@@ -27,9 +28,9 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "linux")]
-pub use self::webkit::attach;
+pub use self::webkit::{cancel, install, start, supports_queue};
 #[cfg(windows)]
-pub use self::webview2::{cancel, install, keep, poll, set_paused};
+pub use self::webview2::{cancel, install, keep, poll, set_paused, start};
 use crate::{
     storage::{Paths, now_secs, read_json, write_json},
     tabs::TabId,
@@ -42,10 +43,9 @@ pub const MAX_ITEMS: usize = 1000;
 /// Длинные адреса (особенно `data:`) не храним целиком.
 const MAX_URL: usize = 2048;
 
-/// Отменить загрузку умеет только WebView2: wry не отдаёт объект загрузки WebKitGTK.
-pub const CAN_CANCEL: bool = cfg!(windows);
 /// WebKitGTK 4.1 не предоставляет паузу и возобновление загрузок.
 pub const CAN_PAUSE: bool = cfg!(windows);
+pub const CAN_CANCEL: bool = cfg!(any(windows, target_os = "linux"));
 
 pub type DownloadId = u64;
 
@@ -63,7 +63,8 @@ pub enum DownloadEvent {
         url: String,
         path: PathBuf,
         total: Option<u64>,
-        /// Вкладка, из которой начали загрузку (известна только на Windows).
+        deferred: bool,
+        /// Вкладка, из которой начали загрузку.
         tab: Option<TabId>,
         /// Из окружения инкогнито (на Windows это знает вкладка, см. `App::on_download`).
         private: bool,
@@ -154,6 +155,12 @@ pub struct Download {
     /// После выхода из приложения возобновить такую загрузку уже нельзя.
     #[serde(skip)]
     pub paused: bool,
+    #[serde(skip)]
+    pub queued: bool,
+    #[serde(skip)]
+    pub duplicate: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// Ждёт решения: сохранить файл опасного типа или удалить.
     #[serde(skip)]
     pub ask: bool,
@@ -199,6 +206,8 @@ pub enum Prune {
 /// Список загрузок, новые — первыми.
 #[derive(Default)]
 pub struct Downloads {
+    pub preferences: queue::Preferences,
+    pub prefs_invalid: bool,
     items: Vec<Download>,
     dirty: bool,
 }
@@ -228,7 +237,10 @@ impl Downloads {
                 item.error = "Прервано: браузер был закрыт".into();
             }
         }
+        let prefs = queue::Preferences::load(paths);
         Self {
+            prefs_invalid: prefs.is_none(),
+            preferences: prefs.unwrap_or_default(),
             items,
             dirty: false,
         }
@@ -272,6 +284,7 @@ impl Downloads {
                 total,
                 tab,
                 private,
+                deferred: _,
             } => {
                 self.items.insert(
                     0,
@@ -287,6 +300,9 @@ impl Downloads {
                         ended: 0,
                         page: String::new(),
                         tab,
+                        queued: false,
+                        duplicate: false,
+                        project: None,
                         paused: false,
                         ask: false,
                         disguised: false,
@@ -294,7 +310,7 @@ impl Downloads {
                         private,
                     },
                 );
-                self.trim();
+                self.trim(private);
                 self.dirty = true;
                 self.items.first()
             }
@@ -365,6 +381,8 @@ impl Downloads {
                     item.received = received;
                 }
                 item.ask = false;
+                item.queued = false;
+                item.duplicate = false;
                 item.paused = false;
                 item.disguised = false;
                 item.program = false;
@@ -448,8 +466,12 @@ impl Downloads {
 
     /// Очищает список от завершённых загрузок.
     pub fn clear(&mut self) {
+        self.clear_for(false)
+    }
+    pub fn clear_for(&mut self, private: bool) {
         let before = self.items.len();
-        self.items.retain(|d| d.status == Status::Active);
+        self.items
+            .retain(|d| d.private != private || d.status == Status::Active);
         self.dirty |= self.items.len() != before;
     }
 
@@ -458,7 +480,8 @@ impl Downloads {
     pub fn prune(&mut self, what: Prune) -> usize {
         let before = self.items.len();
         self.items.retain(|d| {
-            d.status == Status::Active
+            d.private
+                || d.status == Status::Active
                 || !match what {
                     Prune::Done => d.status == Status::Done,
                     Prune::Failed => matches!(d.status, Status::Cancelled | Status::Failed),
@@ -494,9 +517,33 @@ impl Downloads {
             .any(|d| d.status == Status::Active && !d.disguised && d.tab.is_none())
     }
 
-    fn trim(&mut self) {
-        while self.items.len() > MAX_ITEMS {
-            match self.items.iter().rposition(|d| d.status != Status::Active) {
+    /// Завершаем запросы, которые ещё не получили путь от очереди.
+    /// При следующем запуске они не должны выглядеть как оборвавшиеся передачи.
+    pub fn stop_waiting(&mut self) {
+        let ids: Vec<_> = self
+            .items
+            .iter()
+            .filter(|d| d.queued && d.status == Status::Active)
+            .map(|d| d.id)
+            .collect();
+        for id in ids {
+            cancel(id);
+            self.apply(DownloadEvent::Finished {
+                id,
+                outcome: Outcome::Cancelled,
+                path: None,
+                received: None,
+            });
+        }
+    }
+
+    fn trim(&mut self, private: bool) {
+        while self.items.iter().filter(|d| d.private == private).count() > MAX_ITEMS {
+            match self
+                .items
+                .iter()
+                .rposition(|d| d.private == private && d.status != Status::Active)
+            {
                 Some(i) => {
                     self.items.remove(i);
                 }
@@ -838,7 +885,7 @@ fn spawn(mut command: Command) -> Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn cancel(_id: DownloadId) -> bool {
     false
 }
@@ -857,22 +904,42 @@ pub fn poll() -> Vec<DownloadEvent> {
 #[cfg(not(windows))]
 pub fn keep(_id: DownloadId) {}
 
-/// На Windows загрузки ловятся нативным событием после создания webview (см. [`install`]).
-#[cfg(not(target_os = "linux"))]
-pub fn attach<'a>(
-    builder: wry::WebViewBuilder<'a>,
-    _events: &tao::event_loop::EventLoopProxy<crate::events::UserEvent>,
-    _private: bool,
-) -> wry::WebViewBuilder<'a> {
-    builder
+#[cfg(windows)]
+pub fn supports_queue() -> bool {
+    true
+}
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn supports_queue() -> bool {
+    false
 }
 
+#[cfg(windows)]
+fn partial_exists(path: &Path) -> bool {
+    std::fs::symlink_metadata(webview2::in_progress(path)).is_ok()
+}
 #[cfg(not(windows))]
+fn partial_exists(path: &Path) -> bool {
+    std::fs::symlink_metadata(unconfirmed(path)).is_ok()
+}
+fn pending_path(path: PathBuf) -> PathBuf {
+    #[cfg(target_os = "linux")]
+    if has_type(&path, LINUX_RISKY) {
+        return unconfirmed(&path);
+    }
+    path
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn install(
     _webview: &wry::WebView,
     _tab: Option<TabId>,
+    _private: bool,
     _events: tao::event_loop::EventLoopProxy<crate::events::UserEvent>,
 ) {
+}
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn start(_id: DownloadId, _path: &Path) -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -886,6 +953,7 @@ mod tests {
     fn started_in(store: &mut Downloads, tab: Option<TabId>, private: bool) -> DownloadId {
         let id = next_id();
         store.apply(DownloadEvent::Started {
+            deferred: false,
             id,
             url: "https://example.com/a.zip".into(),
             path: PathBuf::from("a.zip"),
@@ -923,6 +991,71 @@ mod tests {
         let left: Vec<DownloadId> = store.iter().map(|d| d.id).collect();
         assert_eq!(left, vec![going, normal]);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn private_entries_do_not_displace_regular_downloads() {
+        let mut store = Downloads::default();
+        for _ in 0..MAX_ITEMS {
+            let id = started(&mut store, None);
+            store.apply(DownloadEvent::Finished {
+                id,
+                outcome: Outcome::Done,
+                path: None,
+                received: Some(10),
+            });
+        }
+        let private = started_in(&mut store, None, true);
+        assert_eq!(store.iter().filter(|d| !d.private).count(), MAX_ITEMS);
+        let pending = started(&mut store, None);
+        store.enqueue(
+            pending,
+            queue::Plan {
+                path: PathBuf::from("wait.zip"),
+                duplicate: true,
+                project: None,
+            },
+        );
+        store.stop_waiting();
+        assert_eq!(store.iter().filter(|d| !d.private).count(), MAX_ITEMS);
+        assert!(
+            store
+                .get(private)
+                .is_some_and(|d| d.status == Status::Active)
+        );
+        assert!(
+            store
+                .get(pending)
+                .is_some_and(|d| d.status == Status::Cancelled)
+        );
+        assert!(store.take_ready().is_none());
+    }
+
+    #[test]
+    fn private_and_regular_lists_are_independent() {
+        let mut store = Downloads::default();
+        let personal = started_in(&mut store, None, true);
+        let work = started_in(&mut store, None, false);
+        for id in [personal, work] {
+            store.apply(DownloadEvent::Finished {
+                id,
+                outcome: Outcome::Done,
+                path: None,
+                received: Some(1),
+            });
+        }
+        store.clear_for(true);
+        assert!(store.get(personal).is_none());
+        assert!(store.get(work).is_some());
+        let again = started_in(&mut store, None, true);
+        store.apply(DownloadEvent::Finished {
+            id: again,
+            outcome: Outcome::Done,
+            path: None,
+            received: Some(1),
+        });
+        assert_eq!(store.prune(Prune::All), 1);
+        assert!(store.get(again).is_some());
     }
 
     #[test]

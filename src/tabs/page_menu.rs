@@ -21,6 +21,8 @@ pub enum Item {
     Translate,
     /// Вернуть переведённой странице оригинал.
     Original,
+    /// Добавить адрес страницы в проект.
+    SaveToProject,
 }
 
 impl Item {
@@ -28,6 +30,8 @@ impl Item {
     fn label(self) -> &'static str {
         use crate::ui::{Language, native_language};
         match (self, native_language()) {
+            (Item::SaveToProject, Language::Ru) => "Сохранить в проект",
+            (Item::SaveToProject, Language::En) => "Save to project",
             (Item::Translate, Language::Ru) => "Перевести страницу",
             (Item::Original, Language::Ru) => "Показать оригинал",
             (Item::Translate, Language::En) => "Translate page",
@@ -100,10 +104,33 @@ fn place(slots: &[Slot]) -> Vec<(usize, Insert)> {
     }
 }
 
+/// Соседние команды образуют один блок, сохраняя порядок пунктов движка.
+#[cfg(any(windows, target_os = "linux", test))]
+fn commands(slots: &[Slot], translate: Option<Item>, save: bool) -> Vec<(usize, Option<Item>)> {
+    let choices = [translate, save.then_some(Item::SaveToProject)];
+    let mut result = Vec::new();
+    if choices.iter().all(Option::is_none) {
+        return result;
+    }
+    let mut extra = 0;
+    for (at, kind) in place(slots) {
+        match kind {
+            Insert::Separator => result.push((at + extra, None)),
+            Insert::Item => {
+                for (offset, action) in choices.into_iter().flatten().enumerate() {
+                    result.push((at + offset, Some(action)));
+                    extra = offset;
+                }
+            }
+        }
+    }
+    result
+}
+
 /// WebView2: пункт — только в меню самой страницы, как у Chrome: не на ссылке,
 /// картинке, видео, поле ввода и не на выделенном тексте.
 #[cfg(windows)]
-pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>) {
+pub fn install(webview: &WebView, tab: TabId, private: bool, events: EventLoopProxy<UserEvent>) {
     use webview2_com::{
         ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler,
         Microsoft::Web::WebView2::Win32::*, take_pwstr,
@@ -120,9 +147,7 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
     };
     let handler = ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
-        let Some(item) = item(tab) else {
-            return Ok(());
-        };
+        let mut uri = PWSTR::null();
         let mut kind = COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND::default();
         let (mut editable, mut link, mut selection) = (BOOL(0), BOOL(0), BOOL(0));
         // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
@@ -132,7 +157,10 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
             target.IsEditable(&mut editable)?;
             target.HasLinkUri(&mut link)?;
             target.HasSelection(&mut selection)?;
+            target.PageUri(&mut uri)?;
         }
+        let uri = take_pwstr(uri);
+        let save = !private && crate::storage::tab_library::eligible(&uri);
         if kind != COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_PAGE
             || editable.as_bool()
             || link.as_bool()
@@ -161,14 +189,14 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
                     Slot::Other
                 });
             }
-            for (at, insert) in place(&slots) {
+            for (at, insert) in commands(&slots, item(tab), save) {
                 let entry = match insert {
-                    Insert::Separator => env.CreateContextMenuItem(
+                    None => env.CreateContextMenuItem(
                         &HSTRING::new(),
                         None::<&IStream>,
                         COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR,
                     )?,
-                    Insert::Item => {
+                    Some(item) => {
                         let entry = env.CreateContextMenuItem(
                             &HSTRING::from(item.label()),
                             None::<&IStream>,
@@ -200,7 +228,7 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
 /// WebKitGTK: то же — только меню самой страницы, без ссылок, картинок, видео,
 /// полей ввода и выделения.
 #[cfg(target_os = "linux")]
-pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>) {
+pub fn install(webview: &WebView, tab: TabId, private: bool, events: EventLoopProxy<UserEvent>) {
     use gtk::gio;
     use webkit2gtk::{
         ContextMenuAction, ContextMenuExt, ContextMenuItem, ContextMenuItemExt, HitTestResultExt,
@@ -210,10 +238,11 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
 
     webview
         .webview()
-        .connect_context_menu(move |_, menu, _, hit| {
-            let Some(item) = item(tab) else {
-                return false;
-            };
+        .connect_context_menu(move |view, menu, _, hit| {
+            let save = !private
+                && view
+                    .uri()
+                    .is_some_and(|url| crate::storage::tab_library::eligible(&url));
             if hit.context_is_link()
                 || hit.context_is_image()
                 || hit.context_is_media()
@@ -236,11 +265,18 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
                     }
                 })
                 .collect();
-            for (at, insert) in place(&slots) {
+            for (at, insert) in commands(&slots, item(tab), save) {
                 let entry = match insert {
-                    Insert::Separator => ContextMenuItem::new_separator(),
-                    Insert::Item => {
-                        let action = gio::SimpleAction::new("silqo-page-menu", None);
+                    None => ContextMenuItem::new_separator(),
+                    Some(item) => {
+                        let action = gio::SimpleAction::new(
+                            if item == Item::SaveToProject {
+                                "silqo-page-save"
+                            } else {
+                                "silqo-page-menu"
+                            },
+                            None,
+                        );
                         let events = events.clone();
                         action.connect_activate(move |_, _| {
                             let _ = events.send_event(UserEvent::PageMenu(tab, item));
@@ -255,7 +291,13 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-pub fn install(_webview: &WebView, _tab: TabId, _events: EventLoopProxy<UserEvent>) {}
+pub fn install(
+    _webview: &WebView,
+    _tab: TabId,
+    _private: bool,
+    _events: EventLoopProxy<UserEvent>,
+) {
+}
 
 #[cfg(test)]
 mod tests {
@@ -301,6 +343,19 @@ mod tests {
         );
         assert_eq!(place(&[OTHER, LINE]), vec![(2, Insert::Item)]);
         assert_eq!(place(&[]), vec![(0, Insert::Item)]);
+    }
+
+    #[test]
+    fn save_and_translate_share_a_group_without_leaving_stray_separators() {
+        let save = Some(Item::SaveToProject);
+        let tr = Some(Item::Translate);
+        assert!(commands(&[OTHER], None, false).is_empty());
+        assert_eq!(commands(&[OTHER], None, true), vec![(1, None), (2, save)]);
+        assert_eq!(
+            commands(&[OTHER, INSPECT], tr, true),
+            vec![(1, tr), (2, save), (3, None)]
+        );
+        assert_eq!(commands(&[OTHER, LINE, INSPECT], tr, false), vec![(1, tr)]);
     }
 
     #[test]

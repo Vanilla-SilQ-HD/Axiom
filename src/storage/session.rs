@@ -28,9 +28,14 @@ pub fn valid_alias(value: &str) -> bool {
 
 const FILE: &str = "session.json";
 pub(super) const MAX_TABS: usize = 500;
+// Keep the portable limit independent of startup recovery.
+const STARTUP_TABS: usize = 2048;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedTab {
+    /// Window-local index. Never contains the address of an excluded page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<usize>,
     pub url: String,
     pub title: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -155,6 +160,23 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+// One pass through a forest even when a session came from a broken older profile.
+fn break_loops(tabs: &mut [SavedTab]) {
+    let mut visiting = vec![None; tabs.len()];
+    for start in 0..tabs.len() {
+        let mut i = start;
+        while visiting[i].is_none() {
+            visiting[i] = Some(start);
+            let Some(parent) = tabs[i].parent else { break };
+            if parent >= tabs.len() || visiting[parent] == Some(start) {
+                tabs[i].parent = None;
+                break;
+            }
+            i = parent;
+        }
+    }
+}
+
 impl Session {
     pub fn load(paths: &Paths) -> Option<Self> {
         let s: Session = read_json(&paths.root.join(FILE))?;
@@ -166,7 +188,13 @@ impl Session {
     pub(super) fn normalized(mut self) -> Option<Self> {
         let total = self.tabs.len();
         // Окна не сходятся с вкладками (файл старой версии или испорчен) — одно окно.
-        if self.windows.is_empty() || self.windows.iter().map(|w| w.tabs).sum::<usize>() != total {
+        if self.windows.is_empty()
+            || self
+                .windows
+                .iter()
+                .try_fold(0usize, |sum, w| sum.checked_add(w.tabs))
+                != Some(total)
+        {
             let place = self.windows.first().and_then(|w| w.place);
             self.windows = vec![SavedWindow {
                 tabs: total,
@@ -201,7 +229,8 @@ impl Session {
                     || (tab.url == HISTORY && std::mem::replace(&mut history, true))
                     || (tab.url == TASKS && std::mem::replace(&mut tasks, true))
                     || (tab.url == DOWNLOADS && std::mem::replace(&mut downloads, true));
-                if is_restorable(&tab.url) && !extra && kept_tabs.len() + kept.len() < MAX_TABS {
+                if is_restorable(&tab.url) && !extra && kept_tabs.len() + kept.len() < STARTUP_TABS
+                {
                     moved.push(Some(kept.len()));
                     if !valid_alias(&tab.alias) {
                         tab.alias.clear();
@@ -242,6 +271,13 @@ impl Session {
             if kept.is_empty() {
                 continue;
             }
+            for (index, tab) in kept.iter_mut().enumerate() {
+                tab.parent = tab
+                    .parent
+                    .and_then(|i| moved.get(i).copied().flatten())
+                    .filter(|p| *p != index);
+            }
+            break_loops(&mut kept);
             let mut spaces = window.spaces.clone();
             for space in &mut spaces {
                 space.active = space.active.and_then(|i| moved.get(i).copied().flatten());
@@ -291,6 +327,7 @@ impl Session {
             .cloned()
             .map(|mut t| {
                 t.group = None;
+                t.parent = None;
                 t.split = None;
                 t.panes = None;
                 t.pane_layout = None;
@@ -298,6 +335,7 @@ impl Session {
             })
             .collect();
         tabs.push(SavedTab {
+            parent: None,
             url: home,
             title: String::new(),
             ai: false,
@@ -404,6 +442,7 @@ mod tests {
 
     fn tab(url: &str) -> SavedTab {
         SavedTab {
+            parent: None,
             url: url.into(),
             title: String::new(),
             ai: false,
@@ -417,6 +456,46 @@ mod tests {
             alias: String::new(),
             space: None,
         }
+    }
+
+    #[test]
+    fn large_startup_remaps_openers_after_skipping_pages() -> anyhow::Result<()> {
+        let mut tabs: Vec<_> = (0..1001)
+            .map(|i| tab(&format!("https://example.test/{i}")))
+            .collect();
+        tabs[1].url = "about:blank".into();
+        tabs[2].parent = Some(1);
+        tabs[3].parent = Some(4);
+        tabs[4].parent = Some(3);
+        tabs[5].parent = Some(usize::MAX);
+        tabs[1000].parent = Some(789);
+        let s = Session {
+            tabs,
+            active: 1000,
+            ..Session::default()
+        }
+        .normalized()
+        .ok_or_else(|| anyhow::anyhow!("empty"))?;
+        assert_eq!((s.tabs.len(), s.active), (1000, 999));
+        assert_eq!(s.tabs[999].parent, Some(788));
+        assert!(s.tabs[1].parent.is_none() && s.tabs[4].parent.is_none());
+        assert!(s.tabs[2].parent.is_none() || s.tabs[3].parent.is_none());
+        let again: Session = serde_json::from_slice(&serde_json::to_vec(&s)?)?;
+        assert_eq!(again.normalized(), Some(s));
+        Ok(())
+    }
+
+    #[test]
+    fn session_with_overflowing_window_counts_falls_back_to_one() {
+        let s = Session {
+            tabs: vec![tab("https://example.test/")],
+            windows: vec![window(usize::MAX, 0), window(2, 0)],
+            ..Session::default()
+        };
+        assert!(
+            s.normalized()
+                .is_some_and(|s| s.windows.len() == 1 && s.windows[0].tabs == 1)
+        );
     }
 
     #[test]

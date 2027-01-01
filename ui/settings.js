@@ -192,6 +192,7 @@ function createPanels(ax) {
   const BUBBLE = {
     hue: (v) => `${v}°`,
     tint: (v) => `${Math.round((v / 0.06) * 100)}%`,
+    controlSize: (v) => `${v}%`,
     fontSize: (v) => `${v} px`,
     radius: (v) => `${v} px`,
     gap: (v) => `${v} px`,
@@ -298,6 +299,7 @@ function createPanels(ax) {
         <h4>${uiText('Текст')}</h4><div class="card">
           ${row(uiText('Шрифт'), '', `<select data-key="font"><option value="system">${uiText('Системный')}</option><option value="rounded">${uiText('Округлый')}</option><option value="mono">${uiText('Моноширинный')}</option><option value="serif">${uiText('С засечками')}</option><option value="custom">${uiText('Свой…')}</option></select>`)}
           ${row(uiText('Название шрифта'), uiText('Любой установленный'), '<input type="text" data-key="customFont" placeholder="Inter">', 'data-show="font=custom"')}
+          ${row(uiText('Размер элементов'), uiText('Кнопки, вкладки и меню'), `${range('min="85" max="125" step="5" data-key="controlSize"')}<output data-out="controlSize"></output>`)}
           ${row(uiText('Размер текста'), '', `${range('min="11" max="15" step="0.5" data-key="fontSize"')}<output data-out="fontSize"></output>`)}
         </div>
         <h4>${uiText('Свой CSS')}</h4>
@@ -378,6 +380,7 @@ function createPanels(ax) {
         </div>
         <h4>${uiText('Страница Silqo')}</h4><div class="card">
           ${row(uiText('Мировое время'), '', `<select id="secondZone" data-key="homeZone"><option value="">${uiText('Выкл.')}</option></select>`)}
+          ${row(uiText('Сегодня'), uiText('Ближайшие сроки и просроченные задачи'), toggle('data-key','homeToday'))}
           ${row(uiText('Состояние вкладок'), uiText('Сколько открыто сайтов и сколько из них спят'), toggle('data-key','homeResources'))}
           ${row(uiText('Читать позже'), uiText('Число непрочитанных статей и название последней'), toggle('data-key','homeReading'))}
           ${row(uiText('Заметки'), uiText('Количество заметок и заголовок закреплённой записи'), toggle('data-key','homeNotes'))}
@@ -394,6 +397,14 @@ function createPanels(ax) {
         <div class="card">
           <div class="srow col" data-kw="поисковик поисковая система поиск по умолчанию google yandex brave"><span class="sl"><b>${uiText('Поисковая система')}</b><small id="seNote"></small></span>${engineChips()}</div>
           <div class="srow" id="seCustomRow" data-kw="свой адрес поиска шаблон %s"><span class="inline"><input type="text" id="seCustomIn" placeholder="https://example.com/search?q=%s" spellcheck="false"><button class="btn primary" data-act="search-custom">${uiText('Применить')}</button></span></div>
+          <div class="srow col" id="addressShortcuts" data-kw="поиск адрес сокращение короткая команда адресная строка shortcut keyword @tabs">
+            <span class="sl"><b>${uiLanguage==='en'?'Address shortcuts':'Сокращения в адресной строке'}</b>
+            <small>${uiLanguage==='en'?'Use @ for local results or > for a command. Try gh silqo with the shortcut below.':'Введите @ для локального поиска или > для команд. По примеру ниже можно настроить поиск gh silqo.'}</small></span>
+            <div class="prefix-list"></div>
+            <div class="prefix-row"><input id="prefixKey" aria-label="${uiLanguage==='en'?'Keyword':'Сокращение'}" spellcheck="false" maxlength="16" placeholder="gh">
+            <input id="prefixURL" aria-label="${uiLanguage==='en'?'Search template':'Шаблон поиска'}" spellcheck="false" maxlength="1024" placeholder="https://github.com/search?q=%s">
+            <button type="button" class="btn primary" id="prefixSave">${uiText('Сохранить')}</button></div>
+          </div>
           ${row(uiText('Двойной поиск'), `${uiText('Запрос уходит в')} <span class="se-name">DuckDuckGo</span> ${uiText('и сразу в AI Mode — и из адресной строки, и из поиска на странице')}`, toggle('data-bkey', 'double_search'))}
           ${row(uiText('Подсказки поисковой системы'), `${uiText('Набрали «пр» — под строкой «привет», «прогноз погоды»… Для этого набранное уходит в')} <span class="se-name">DuckDuckGo</span> ${uiText('ещё до Enter. Адреса сайтов не отправляются. Свои прошлые запросы из истории подсказываются и без этого')}`, toggle('data-bkey', 'search_suggest'), 'data-kw="подсказки автодополнение предложения запросы дополнение популярные"')}
         </div>
@@ -702,7 +713,7 @@ function createPanels(ax) {
     $$('input[type=range]', box).forEach(syncRange);
     $$('[data-out]', box).forEach((el) => {
       const k = el.dataset.out;
-      el.textContent = k === 'speed' ? (ax.speed() ? `×${ax.speed()}` : uiText('выкл')) : k === 'fontSize' ? `${A[k]}px` : String(A[k]);
+      el.textContent = k === 'speed' ? (ax.speed() ? `×${ax.speed()}` : uiText('выкл')) : k === 'fontSize' ? `${A[k]}px` : k === 'controlSize' ? `${A[k]}%` : String(A[k]);
     });
     syncProxy(box);
     $$('[data-preset]', box).forEach((b) => b.classList.toggle('on', b.dataset.preset === A.preset));
@@ -992,6 +1003,7 @@ function createPanels(ax) {
 
   // Выбранная поисковая система: пилюли, поле своего адреса и подписи с её именем.
   function syncSearch(box) {
+    shortcutSettings(box,ax);
     const B = ax.B;
     const id = SEARCH_ENGINES.some((e) => e.id === B.search_engine) ? B.search_engine : 'duckduckgo';
     const custom = id === 'custom' || customOpen;

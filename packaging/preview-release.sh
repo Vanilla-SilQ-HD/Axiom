@@ -80,9 +80,9 @@ $signature
 
 $(cat ../changes.md)
 
-**Ctrl+Shift+P** открывает команды, проекты, правила, инструменты страницы и устройства. Для Sync 4.0 на своём сервере обновите скрипт из этого выпуска. Группу синхронизации создавайте только для своих устройств.
+**Ctrl+Shift+P** открывает команды, «Сегодня», проекты, карту вкладок и устройства. Для передачи вкладок задач через Silqo Sync 5.0 обновите оба браузера и скрипт своего сервера. Для общей папки достаточно обновить браузеры. Подключайте только свои устройства.
 
-**Ctrl+Shift+P** opens commands, projects, rules, page tools and devices. For self-hosted Sync 4.0, update the server script from this release. Only pair your own trusted devices.
+**Ctrl+Shift+P** opens commands, Today, projects, the tab map and devices. To share task tabs through Silqo Sync 5.0, update both browsers and your server script. With a shared folder, update just the browsers. Only pair your own trusted devices.
 
 Переключение языка — **Настройки → Внешний вид → Язык интерфейса → English**.
 

@@ -68,10 +68,13 @@ function createSync({ send, setOverlay, copyText, incognito, review, projects })
     comments.disabled=!opt('quotes').checked;
     if(comments.disabled)comments.checked=false;
     if(!projectSync.checked)opt('boards').checked=false;
+    const pages=opt('task_pages');
+    pages.disabled=!opt('boards').checked;
+    if(pages.disabled)pages.checked=false;
     $('syncProjectOptions').hidden=!projectSync.checked;
     $('syncPickProjects').hidden=allProjects.checked;
   }
-  opt('quotes').onchange=projectSync.onchange=allProjects.onchange=projectMode;
+  opt('boards').onchange=opt('quotes').onchange=projectSync.onchange=allProjects.onchange=projectMode;
   function clearOptions() {
     $('syncAuto').checked = false;
     $('syncBoot').checked=false;

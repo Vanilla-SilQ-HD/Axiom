@@ -75,11 +75,14 @@ pub(in crate::storage) fn portable(key: &str, value: &Value) -> bool {
         "widgetOrder" => order(
             value,
             &[
-                "project", "article", "later", "tasks", "reading", "notes", "zone",
+                "today", "project", "article", "later", "tasks", "reading", "notes", "zone",
             ],
         ),
-        "compactChrome" | "homeProject" | "homeArticle" | "homeLater" | "homeClock"
-        | "homeDate" | "homeSearch" | "homeTiles" | "homeLinks" | "homeResources"
+        "controlSize" => value
+            .as_u64()
+            .is_some_and(|v| (85..=125).contains(&v) && v % 5 == 0),
+        "homeToday" | "compactChrome" | "homeProject" | "homeArticle" | "homeLater"
+        | "homeClock" | "homeDate" | "homeSearch" | "homeTiles" | "homeLinks" | "homeResources"
         | "homeReading" | "homeNotes" | "showNav" | "showAiBtn" | "showTasks" | "showHistory"
         | "showSync" | "showLibrary" => value.is_boolean(),
         "shortcuts" => value

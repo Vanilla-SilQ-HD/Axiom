@@ -168,7 +168,8 @@ impl AiPanel {
                         .with_browser_extensions_enabled(true)
                         .with_profile_name(PROFILE)
                 };
-                let builder = downloads::attach(builder, events, false);
+                #[cfg(target_os = "linux")]
+                let builder = builder.with_download_started_handler(|_, _| false);
                 // Linux: расширение веб-процесса не даёт панели обращаться к локальной сети
                 // (как и вкладкам). Окружение своё — папку расширений ставим и ему.
                 let builder = crate::tabs::identity::with_extension(builder);
@@ -187,7 +188,7 @@ impl AiPanel {
                     crate::tabs::fullscreen::Owner::Ai,
                     events.clone(),
                 );
-                downloads::install(&webview, None, events.clone());
+                downloads::install(&webview, None, false, events.clone());
                 // Голосовой ввод AI Mode просит микрофон — спрашиваем тем же окошком.
                 crate::tabs::permissions::install(
                     &webview,

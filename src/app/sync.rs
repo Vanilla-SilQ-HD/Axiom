@@ -3,6 +3,7 @@
 mod review;
 mod workspace;
 use crate::storage::sync::{
+    desks::Desks,
     devices::{Delivery, Options, Shared, Transfer},
     journal::{Journal, Outcome},
     workspace::{Window, Workspace},
@@ -389,6 +390,23 @@ impl App {
         } else {
             None
         };
+        let desks = if options.task_pages {
+            let access = if self.sync.withdrawing {
+                Options::default()
+            } else {
+                options.clone()
+            };
+            match Desks::current(&access, self.board.as_ref()) {
+                Ok(data) => Some((data, access, seen.4.clone())),
+                Err(e) => {
+                    self.sync.error = Some(e);
+                    self.sync.disconnect();
+                    return;
+                }
+            }
+        } else {
+            None
+        };
         let extra = if options.enabled() {
             let data = if self.sync.withdrawing {
                 Shared::default()
@@ -443,6 +461,9 @@ impl App {
                     if let Some((current, access, old, window)) = work {
                         data.seen.3 = client.workspace(current, access, old, window)?;
                     }
+                    if let Some((pages, access, old)) = desks {
+                        data.seen.4 = client.task_pages(pages, &access, old)?;
+                    }
                     Ok(data)
                 });
                 let _ = events.send_event(UserEvent::Sync(id, Box::new(result)));
@@ -464,6 +485,7 @@ impl App {
             .and_then(|data| data.apply(&self.paths, &mut self.bookmarks, &mut self.settings))
         {
             Ok((report, seen)) => {
+                self.notify_event(crate::storage::notices::Kind::Sync);
                 self.sync.seen = seen;
                 self.sync.last = now_secs();
                 if report.added.bookmarks > 0 {
@@ -513,6 +535,7 @@ impl App {
                 }
             }
             Err(error) => {
+                self.notify_event(crate::storage::notices::Kind::SyncError);
                 let _ = self.sync.journal.append(&self.paths, Outcome::Failed, None);
                 self.sync.sending.clear();
                 self.sync.window = None;

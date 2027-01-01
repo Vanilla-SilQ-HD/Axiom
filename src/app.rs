@@ -1,6 +1,7 @@
 //! Состояние браузера и обработка событий главного цикла.
 
 mod adblock;
+use crate::storage::notices::Kind as Notice;
 mod agent;
 mod ai_tabs;
 mod app_links;
@@ -923,7 +924,9 @@ impl App {
                 }
                 // Ссылка на файл при запуске: загрузка могла начаться раньше, чем
                 // интерфейс загрузился, и её сообщение не дошло.
-                if let Some(d) = self.downloads.iter().find(|d| d.status == Status::Active) {
+                if let Some(d) = self.downloads.iter().find(|d| {
+                    d.status == Status::Active && d.private == self.win().private && !d.queued
+                }) {
                     let text = if d.ask {
                         format!("Файл может быть опасен: {}", d.name())
                     } else {
@@ -955,6 +958,15 @@ impl App {
                 win.ai_rect = ai.map(to_rect);
                 self.apply_layout();
                 self.sync_holes();
+            }
+            UiCmd::OpenOrFocus { input } => {
+                let found = self.open_address_tab(&input);
+                if let Some(id) = found {
+                    self.activate(id);
+                    self.focus_switched();
+                } else {
+                    self.navigate(&input)?;
+                }
             }
             UiCmd::Navigate { input } => self.navigate(&input)?,
             UiCmd::NewTab { input } => self.new_tab(input.as_deref()),
@@ -1335,7 +1347,7 @@ impl App {
                 let path = self
                     .downloads
                     .get(id)
-                    .filter(|d| d.status == Status::Done)
+                    .filter(|d| d.status == Status::Done && d.private == self.win().private)
                     .map(|d| d.path.clone());
                 // Файл тянут из окна, где нажали мышью.
                 if let Some(path) = path
@@ -1347,7 +1359,32 @@ impl App {
                 }
             }
             UiCmd::DownloadShow { id } => self.download_action(id, downloads::reveal),
+            UiCmd::DownloadProceed { id } => {
+                if !self.win().private && self.downloads.confirm(id) {
+                    self.pump_downloads();
+                    self.push_downloads();
+                }
+            }
+            UiCmd::DownloadEdit { revision, edit } => self.edit_downloads(revision, edit),
+            UiCmd::DownloadsProject { project } => {
+                if !self.win().private
+                    && self
+                        .board
+                        .as_ref()
+                        .is_some_and(|b| b.get(&project).is_some())
+                {
+                    self.open_downloads();
+                    self.send(&ToUi::DownloadFilter { project });
+                }
+            }
             UiCmd::DownloadPause { id, paused } => {
+                if self
+                    .downloads
+                    .get(id)
+                    .is_none_or(|d| d.queued || d.private != self.win().private)
+                {
+                    return Ok(Flow::Continue);
+                }
                 // Состояние меняем только по ответу движка. Загрузка могла
                 // закончиться, пока в интерфейсе ещё была видна кнопка.
                 if !downloads::set_paused(id, paused) {
@@ -1368,6 +1405,23 @@ impl App {
                 }
             }
             UiCmd::DownloadCancel { id } => {
+                if self
+                    .downloads
+                    .get(id)
+                    .is_none_or(|d| d.private != self.win().private)
+                {
+                    return Ok(Flow::Continue);
+                }
+                if self.downloads.get(id).is_some_and(|d| d.queued) {
+                    downloads::cancel(id);
+                    self.on_download(DownloadEvent::Finished {
+                        id,
+                        outcome: downloads::Outcome::Cancelled,
+                        path: None,
+                        received: None,
+                    });
+                    return Ok(Flow::Continue);
+                }
                 // Программа под видом обычного файла уже скачана: «Удалить» удаляет её.
                 if let Some(event) = self.downloads.answer_disguised(id, false) {
                     self.on_download(event);
@@ -1386,17 +1440,27 @@ impl App {
                     }
                 }
             }
+            UiCmd::DownloadKeep { id }
+                if self
+                    .downloads
+                    .get(id)
+                    .is_none_or(|d| d.private != self.win().private) => {}
             UiCmd::DownloadKeep { id } => match self.downloads.answer_disguised(id, true) {
                 Some(event) => self.on_download(event),
                 None => downloads::keep(id),
             },
             UiCmd::DownloadRemove { id } => {
-                if self.downloads.remove(id) {
+                if self
+                    .downloads
+                    .get(id)
+                    .is_some_and(|d| d.private == self.win().private)
+                    && self.downloads.remove(id)
+                {
                     self.push_downloads();
                 }
             }
             UiCmd::DownloadsClear => {
-                self.downloads.clear();
+                self.downloads.clear_for(self.win().private);
                 self.push_downloads();
             }
             UiCmd::OpenDownloads => self.open_downloads(),
@@ -1693,6 +1757,14 @@ impl App {
             }
         }
         // Закреплённые — первыми, группы — подряд, даже если файл правили руками.
+        for (&id, saved_tab) in ids.iter().zip(tabs) {
+            if let Some(parent) = saved_tab.parent.and_then(|i| ids.get(i)).copied()
+                && parent != id
+                && let Some(t) = self.tabs.get_mut(id)
+            {
+                t.opener = Some(parent);
+            }
+        }
         self.tabs.settle(win);
         for (i, saved_tab) in tabs.iter().enumerate() {
             let Some(ratio) = saved_tab.split else {
@@ -1945,6 +2017,28 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    fn open_address_tab(&self, input: &str) -> Option<TabId> {
+        let omnibox::Target::Url(url) = omnibox::resolve(input)? else {
+            return None;
+        };
+        if self.win().private
+            || !crate::storage::tab_library::eligible(&url)
+            || self
+                .active()
+                .and_then(|id| self.tabs.get(id))
+                .is_some_and(|t| t.url == url)
+        {
+            return None;
+        }
+        self.wins
+            .iter()
+            .filter(|w| !w.private)
+            .flat_map(|w| self.tabs.in_window(w.id))
+            .filter(|t| !t.private && !t.ai && t.url == url)
+            .min_by_key(|t| (t.win != self.cur, t.is_sleeping()))
+            .map(|t| t.id)
     }
 
     fn navigate(&mut self, input: &str) -> Result<()> {
@@ -2377,6 +2471,7 @@ impl App {
             self.on_waking(id, crate::tabs::waking::Event::Check);
         }
         if !started && !source && !blank {
+            self.reveal_fragment(id);
             self.arrange_page(id);
             self.tick_watches();
         }
@@ -2459,11 +2554,16 @@ impl App {
                 .get(id)
                 .filter(|d| d.status == Status::Active)
             {
-                self.send(&ToUi::DownloadProgress {
-                    id,
-                    received,
-                    total: d.total,
-                });
+                for w in self.wins.iter().filter(|w| w.private == d.private) {
+                    windows::send_ui(
+                        &w.ui,
+                        &ToUi::DownloadProgress {
+                            id,
+                            received,
+                            total: d.total,
+                        },
+                    );
+                }
             }
             return;
         }
@@ -2477,6 +2577,38 @@ impl App {
         {
             *private |= self.tabs.is_private(*tab);
         }
+        let plan = if let DownloadEvent::Started {
+            id,
+            url,
+            path,
+            private,
+            tab,
+            deferred: true,
+            ..
+        } = &event
+        {
+            let project = tab
+                .and_then(|id| self.tabs.get(id))
+                .and_then(|t| self.tabs.space(t.space))
+                .and_then(|s| s.project.clone())
+                .filter(|id| {
+                    self.board
+                        .as_ref()
+                        .is_some_and(|b| b.get(id).is_some() && !b.archived.contains(id))
+                });
+            let Some(plan) = self.downloads.plan(url, path, project, *private) else {
+                downloads::cancel(*id);
+                if *private == self.win().private {
+                    self.send(&ToUi::Toast {
+                        text: "Проверьте папку загрузок и очередь",
+                    });
+                }
+                return;
+            };
+            Some((*id, plan))
+        } else {
+            None
+        };
         // С какой страницы файл и не повтор ли это со страницы загрузок.
         let origin = match &event {
             DownloadEvent::Started { id, url, tab, .. } => {
@@ -2485,7 +2617,27 @@ impl App {
             _ => None,
         };
         let blank_tab = origin.as_ref().and_then(|o| o.tab);
-        let text = self.downloads.apply(event).and_then(|d| match d.status {
+        let download = if let Some((id, plan)) = plan {
+            self.downloads.apply(event);
+            self.downloads.enqueue(id, plan);
+            self.pump_downloads();
+            self.downloads.get(id)
+        } else {
+            self.downloads.apply(event)
+        };
+        let notice = download
+            .filter(|d| !d.private)
+            .and_then(|d| match d.status {
+                Status::Done => Some(Notice::Download),
+                Status::Failed => Some(Notice::DownloadError),
+                _ => None,
+            });
+        let private = download.is_some_and(|d| d.private);
+        let text = download.and_then(|d| match d.status {
+            Status::Active if d.duplicate => {
+                Some("Файл уже загружали. Выберите действие в загрузках".to_owned())
+            }
+            Status::Active if d.queued => Some("Добавлено в очередь загрузок".to_owned()),
             Status::Active if d.ask => Some(format!("Файл может быть опасен: {}", d.name())),
             Status::Active => Some(format!("Скачивается {}", d.name())),
             Status::Done => Some(format!("Скачано: {}", d.name())),
@@ -2493,7 +2645,12 @@ impl App {
             Status::Cancelled => None,
             Status::Failed => Some(format!("{}: {}", d.error, d.name())),
         });
-        if let Some(text) = text {
+        if let Some(kind) = notice {
+            self.notify_event(kind);
+        }
+        if let Some(text) = text
+            && private == self.win().private
+        {
             self.send(&ToUi::Toast { text: &text });
         }
         if let Some(origin) = origin {
@@ -2502,6 +2659,7 @@ impl App {
         if let Some(tab) = blank_tab {
             self.close_blank_tab(tab);
         }
+        self.pump_downloads();
         self.release_parked();
         self.push_downloads();
     }
@@ -2558,7 +2716,12 @@ impl App {
     }
 
     fn download_action(&mut self, id: u64, action: fn(&Path) -> Result<()>) {
-        let Some(path) = self.downloads.get(id).map(|d| d.path.clone()) else {
+        let Some(path) = self
+            .downloads
+            .get(id)
+            .filter(|d| d.private == self.win().private && !d.queued)
+            .map(|d| d.path.clone())
+        else {
             return;
         };
         if let Err(err) = action(&path) {
@@ -2594,8 +2757,12 @@ impl App {
         let items = self
             .downloads
             .iter()
-            .filter(|d| private || !d.private)
+            .filter(|d| private == d.private)
             .map(|d| DownloadView {
+                project: d.project.clone(),
+                queued: d.queued,
+                duplicate: d.duplicate,
+                category: downloads::queue::category(Path::new(&d.name())),
                 id: d.id,
                 name: d.name(),
                 url: d.url.clone(),
@@ -2614,6 +2781,9 @@ impl App {
             .collect();
         ToUi::Downloads {
             items,
+            prefs: (!private && !self.safe && !self.downloads.prefs_invalid)
+                .then_some(&self.downloads.preferences),
+            queue: downloads::supports_queue(),
             can_cancel: downloads::CAN_CANCEL,
             can_pause: downloads::CAN_PAUSE,
             can_drag: downloads::drag::CAN_DRAG,
@@ -2736,6 +2906,9 @@ impl App {
     /// Подсказки адресной строки на набранное: закладки, история и прошлые запросы
     /// сразу, подсказки поисковой системы — сразу из памяти или когда она ответит.
     fn suggest(&mut self, q: &str) {
+        if omnibox::local_input(q, &self.settings.search_shortcuts) {
+            return;
+        }
         let mut items = self.bookmarks.search(q, 3);
         for hit in self.history.search(q, 8) {
             if items.len() >= 7 {
@@ -3747,11 +3920,14 @@ impl App {
             let spaces: Vec<&crate::tabs::Space> = self.tabs.spaces_in(win.id).collect();
             // Вкладки первого пространства номера пространства не пишут.
             let first = spaces.first().map(|s| s.id);
+            let positions: std::collections::HashMap<_, _> =
+                tabs.iter().enumerate().map(|(i, t)| (t.id, i)).collect();
             for (i, t) in tabs.iter().enumerate() {
                 if self.tabs.is_active(t.id) {
                     active = i;
                 }
                 session.tabs.push(SavedTab {
+                    parent: t.opener.and_then(|id| positions.get(&id).copied()),
                     url: t.url.clone(),
                     title: t.title.clone(),
                     alias: t.alias.clone(),
@@ -3841,8 +4017,14 @@ impl App {
         if self.settings.exit_history {
             self.history.remove_between(0, u64::MAX);
         }
+        self.downloads.stop_waiting();
         if self.settings.exit_downloads {
             self.downloads.clear();
+            if let Ok(mut log) = crate::storage::notices::History::load(&self.paths)
+                && log.forget_downloads()
+            {
+                let _ = log.save(&self.paths);
+            }
         }
         if self.settings.exit_permissions {
             self.clear_site_decisions();
@@ -3864,6 +4046,14 @@ impl App {
         match event {
             UpdateEvent::Checked(latest, beta) => {
                 let manual = self.updater.on_checked(latest, beta);
+                if beta == self.updater.beta() {
+                    let state = self.updater.view(manual, false);
+                    if !state.check_error.is_empty() {
+                        self.notify_event(Notice::UpdateError);
+                    } else if state.latest.is_some() {
+                        self.notify_event(Notice::Update);
+                    }
+                }
                 self.push_update(manual);
             }
             UpdateEvent::Progress(received) => {
@@ -3871,6 +4061,9 @@ impl App {
                 self.push_update(false);
             }
             UpdateEvent::Downloaded(result) => {
+                if result.is_err() {
+                    self.notify_event(Notice::UpdateError);
+                }
                 let restart =
                     self.updater
                         .on_downloaded(result, &self.profiles, self.settings.ui_language);
@@ -3916,6 +4109,7 @@ impl App {
                 .tabs
                 .in_window(win.id)
                 .map(|t| TabView {
+                    parent: (!t.private).then_some(t.opener).flatten(),
                     id: t.id,
                     title: t.label(),
                     alias: &t.alias,
@@ -4192,9 +4386,6 @@ fn build_ui(
             .with_profile_name(ui::PROFILE)
     };
     let builder = tab_webview::styled(builder, look);
-    // На Linux обработчик загрузок общий для всех webview, а путь выбирает первый
-    // зарегистрированный — интерфейс создаётся раньше вкладок.
-    let builder = downloads::attach(builder, events, false);
     let ui = tab_webview::build_child(builder, window).context("не удалось создать интерфейс")?;
     // Раскладку интерфейс шлёт в своих CSS-пикселях — они должны быть пикселями окна.
     tab_webview::pin_scale(&ui, window.scale_factor());

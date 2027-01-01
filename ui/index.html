@@ -20,9 +20,12 @@
 <link rel="stylesheet" href="photo.css">
 <link rel="stylesheet" href="planner.css">
 <link rel="stylesheet" href="tour.css">
+<link rel="stylesheet" href="tab-map.css">
+<link rel="stylesheet" href="download-filters.css">
 <link rel="stylesheet" href="batch.css">
 <link rel="stylesheet" href="page-tools.css">
 <link rel="stylesheet" href="hub.css">
+<link rel="stylesheet" href="workbench.css">
 <link rel="stylesheet" href="personal.css">
 <link rel="stylesheet" href="sync.css">
 <style id="userCss"></style>
@@ -330,8 +333,8 @@
         </div>
       </details>
       <details id="syncAdvanced">
-        <summary>Устройства и вкладки · Sync 4.0</summary>
-        <p>Для обмена окнами, материалами и досками нужен Preview 35 на обоих устройствах. Если у вас свой сервер, обновите его.</p>
+        <summary>Устройства и вкладки · Sync 5.0</summary>
+        <p>Для обмена окнами, материалами и досками нужен Preview 35 или новее. Для продолжения задач нужен Preview 40 на обоих устройствах и поддержка /v5 на своём сервере.</p>
         <label class="sync-check"><input type="checkbox" data-device="receive"><span>Отправка и приём отдельных вкладок</span></label>
         <label class="sync-check"><input type="checkbox" data-device="tabs"><span>Вкладки вне проектов и в выбранных проектах (до 100)</span></label>
         <label class="sync-check"><input type="checkbox" data-device="settings"><span>Раскладка, быстрые клавиши и экономия ресурсов</span></label>
@@ -339,6 +342,8 @@
         <label class="sync-check"><input type="checkbox" data-device="projects"><span>Проекты с заметками, закладками и сохранёнными вкладками</span></label>
         <div id="syncProjectOptions" hidden>
           <label class="sync-check"><input type="checkbox" data-device="boards"><span>Доски, задачи, сроки, напоминания и ссылки выбранных проектов</span></label>
+          <label class="sync-check"><input type="checkbox" data-device="task_pages"><span>Сохранённые вкладки, панели и прикреплённые ссылки задач</span></label>
+          <p>Передаются только сохранённые наборы вкладок выбранных проектов. Цитаты передаются при включённом обмене цитатами. Снимки и загруженные файлы остаются на устройстве.</p>
           <label class="sync-check"><input id="syncAllProjects" type="checkbox" checked><span>Отправлять все проекты, кроме архивных</span></label>
           <div id="syncPickProjects" hidden>
             <div id="syncProjectList"></div>
@@ -521,6 +526,10 @@
 <script src="planner.js"></script>
 <script src="workspace.js"></script>
 <script src="tour.js"></script>
+<script src="address.js"></script>
+<script src="tab-map.js"></script>
+<script src="workbench.js"></script>
+<script src="download-filters.js"></script>
 <script src="batch.js"></script>
 <script src="study.js"></script>
 <script src="studio.js"></script>

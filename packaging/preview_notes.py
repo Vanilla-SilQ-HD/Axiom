@@ -30,13 +30,13 @@ def previews(head, number):
 
 
 def next_number(head):
-    """Preview 35 combines stages 31–35. Failed and test runs consume no numbers."""
+    """Preview 40 combines stages 36–40. Failed and test runs consume no numbers."""
     published = max(previews(head, 100000), default=(0, "", ""))
     number = published[0] + (published[2] != head)
     if number > 65535:
         raise ValueError("Preview does not fit in Windows VERSIONINFO")
     # A rebuild of an existing tag keeps the number advertised to its users.
-    return number if published[2] == head else max(35, number)
+    return number if published[2] == head else max(40, number)
 
 
 def entries(message):
@@ -62,7 +62,7 @@ def changes(previous, head):
 def markdown(text):
     # Do not expand arbitrary HTML, links, mentions or issue references on GitHub.
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    text = text.replace("@", "&#64;").replace("#", "&#35;")
+    text = text.replace("#", "&#35;").replace("@", "&#64;")
     return re.sub(r"([\\*_\x60\[\]~])", r"\\\1", text)
 
 

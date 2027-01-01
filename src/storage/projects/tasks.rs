@@ -80,6 +80,20 @@ pub struct Alarm<'a> {
 }
 
 impl Board {
+    /// Сроки для виджета. Заголовки и описания задач остаются на доске.
+    pub fn deadlines(&self) -> Vec<u64> {
+        let mut due: Vec<_> = self
+            .tasks
+            .iter()
+            .filter(|(id, _)| !self.archived.contains(*id))
+            .flat_map(|(_, list)| list.iter())
+            .filter(|t| t.lane != Lane::Done)
+            .filter_map(|t| t.due)
+            .collect();
+        due.sort_unstable();
+        due
+    }
+
     pub fn alarms(&self) -> Vec<Alarm<'_>> {
         let mut rows: Vec<_> = self
             .tasks
@@ -269,15 +283,18 @@ mod tests {
                 b.move_task(&id, &t.id, Lane::Todo, Some(next))?;
                 assert_eq!(b.tasks[&id][1], t);
                 assert_eq!(b.alarms()[0].at, 8900);
+                assert_eq!(b.deadlines(), [9000]);
                 let mut imported = Board::default();
                 imported.import(b.for_archive())?;
                 assert_eq!(imported.tasks, b.tasks);
                 b.archived.insert(id.clone());
                 assert!(b.alarms().is_empty());
+                assert!(b.deadlines().is_empty());
                 assert!(b.put_task(&id, t.clone()).is_err());
                 b.archived.remove(&id);
                 b.move_task(&id, &t.id, Lane::Done, None)?;
                 assert!(b.alarms().is_empty());
+                assert!(b.deadlines().is_empty());
                 let mut double = b.tasks[&id].clone();
                 double.push(t);
                 assert!(!valid_board(&double));

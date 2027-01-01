@@ -60,7 +60,7 @@ use webview2_com::{
 use windows_core::{BOOL, HSTRING, Interface, PWSTR};
 use wry::{WebView, WebViewExtWindows};
 
-use super::{DownloadEvent, DownloadId, Outcome, has_type, next_id, unique_path};
+use super::{DownloadEvent, DownloadId, Outcome, has_type, next_id};
 use crate::{events::UserEvent, tabs::TabId};
 
 /// Как часто отправлять прогресс в интерфейс.
@@ -206,7 +206,12 @@ fn is_current(id: DownloadId, operation: &ICoreWebView2DownloadOperation) -> boo
 }
 
 /// Подписывает webview на загрузки. `tab` — чья это вкладка (для панели ИИ `None`).
-pub fn install(webview: &WebView, tab: Option<TabId>, events: EventLoopProxy<UserEvent>) {
+pub fn install(
+    webview: &WebView,
+    tab: Option<TabId>,
+    private: bool,
+    events: EventLoopProxy<UserEvent>,
+) {
     let Ok(core) = webview.webview().cast::<ICoreWebView2_4>() else {
         return;
     };
@@ -214,7 +219,7 @@ pub fn install(webview: &WebView, tab: Option<TabId>, events: EventLoopProxy<Use
     let handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         // SAFETY: args — живой COM-объект события, вызываем его в потоке интерфейса.
-        unsafe { on_starting(&args, tab, can_ask, &events) }
+        unsafe { on_starting(&args, tab, private, can_ask, &events) }
     }));
     let mut token = 0i64;
     // SAFETY: core принадлежит webview, обработчик живёт, пока жив webview.
@@ -286,6 +291,10 @@ pub fn keep(id: DownloadId) {
 
 /// Отменяет идущую загрузку.
 pub fn cancel(id: DownloadId) -> bool {
+    if let Some(task) = WAITING.with(|m| m.borrow_mut().remove(&id)) {
+        task.cancel();
+        return true;
+    }
     // Файл опасного типа ещё ждёт решения: отменить — значит не сохранять.
     if decide(id, false) {
         return true;
@@ -352,6 +361,7 @@ fn decide(id: DownloadId, keep: bool) -> bool {
 unsafe fn on_starting(
     args: &ICoreWebView2DownloadStartingEventArgs,
     tab: Option<TabId>,
+    private: bool,
     can_ask: bool,
     events: &EventLoopProxy<UserEvent>,
 ) -> windows_core::Result<()> {
@@ -369,50 +379,122 @@ unsafe fn on_starting(
 
         let mut raw = PWSTR::null();
         args.ResultFilePath(&mut raw)?;
-        let mut path = PathBuf::from(take_pwstr(raw));
-        // Путь предлагает движок: файл кладём только в «Загрузки», от пути — имя.
-        if let Some(inside) = into_downloads(&path) {
-            path = inside;
-        }
-        // Новая попытка той же загрузки пишет туда же, куда прежняя. Тот же файл,
-        // скачанный ещё раз, пока идёт первый, движок назовёт настоящим именем
-        // первого — оно на диске ещё свободно, — и это отдельная загрузка.
+        let path = PathBuf::from(take_pwstr(raw));
+        // A retry already has a slot and its own partial file.
         let resumed = TRACKED.with(|t| {
             t.borrow()
                 .iter()
-                .find(|(_, d)| d.url == url && d.file() == path)
+                .find(|(_, d)| d.url == url && same_file(d.file(), &path))
                 .map(|(&id, d)| (id, d.path.clone(), d.partial.clone()))
         });
-        // Без события проверки о файле опасного типа спросит Edge (см. ниже), а он
-        // судит по расширению — такой файл качается под настоящим именем.
-        let edge_asks = !can_ask && (is_risky(&path) || is_quiet(&path));
-        let fresh = resumed.is_none();
-        let (id, path, partial) = match resumed {
-            Some(attempt) => attempt,
-            None => {
-                // WebView2 перезаписал бы файл с тем же именем — добавляем номер.
-                let path = super::unique_by(&path, taken);
-                let partial = if edge_asks { None } else { partial_for(&path) };
-                (next_id(), path, partial)
-            }
+        let start = Start {
+            args: args.clone(),
+            can_ask,
+            events: events.clone(),
+            operation,
+            url,
         };
+        if let Some((id, path, partial)) = resumed {
+            return observe_start(id, start, path, partial);
+        }
+        let (_, total) = bytes(&start.operation)?;
+        let id = next_id();
+        let event = DownloadEvent::Started {
+            id,
+            url: start.url.clone(),
+            path,
+            total,
+            tab,
+            private,
+            deferred: true,
+        };
+        let deferral = args.GetDeferral()?;
+        WAITING.with(|m| m.borrow_mut().insert(id, Waiting { start, deferral }));
+        if events.send_event(UserEvent::Download(event)).is_err() {
+            cancel(id);
+        }
+        Ok(())
+    }
+}
+
+struct Start {
+    args: ICoreWebView2DownloadStartingEventArgs,
+    operation: ICoreWebView2DownloadOperation,
+    can_ask: bool,
+    events: EventLoopProxy<UserEvent>,
+    url: String,
+}
+struct Waiting {
+    start: Start,
+    deferral: ICoreWebView2Deferral,
+}
+thread_local! {
+    static WAITING:RefCell<HashMap<DownloadId,Waiting>>=RefCell::new(HashMap::new());
+}
+
+impl Waiting {
+    fn cancel(self) {
+        // SAFETY: the deferral retains the callback arguments on the UI thread.
+        unsafe {
+            let _ = self.start.args.SetCancel(true);
+            let _ = self.deferral.Complete();
+        }
+    }
+}
+
+fn edge_prompts(can_ask: bool, path: &Path) -> bool {
+    !can_ask && (is_risky(path) || is_quiet(path))
+}
+
+pub fn start(id: DownloadId, path: &Path) -> bool {
+    let Some(waiting) = WAITING.with(|m| m.borrow_mut().remove(&id)) else {
+        return false;
+    };
+    if taken(path) || std::fs::symlink_metadata(path).is_ok() || super::partial_exists(path) {
+        waiting.cancel();
+        return false;
+    }
+    let partial = if edge_prompts(waiting.start.can_ask, path) {
+        None
+    } else {
+        partial_for(path)
+    };
+    let args = waiting.start.args.clone();
+    let ok = observe_start(id, waiting.start, path.to_owned(), partial).is_ok();
+    // SAFETY: while deferred, the args and operation are live on this thread.
+    unsafe {
+        if !ok {
+            let _ = args.SetCancel(true);
+        }
+        if waiting.deferral.Complete().is_err() {
+            TRACKED.with(|t| t.borrow_mut().remove(&id));
+            return false;
+        }
+    }
+    ok
+}
+
+fn observe_start(
+    id: DownloadId,
+    start: Start,
+    path: PathBuf,
+    partial: Option<PathBuf>,
+) -> windows_core::Result<()> {
+    let Start {
+        args,
+        operation,
+        can_ask,
+        events,
+        url,
+    } = start;
+    let edge_asks = edge_prompts(can_ask, &path);
+    // SAFETY: all objects belong to the current WebView2 callback on this thread.
+    unsafe {
         let file = partial.as_deref().unwrap_or(&path);
         args.SetResultFilePath(&HSTRING::from(file.as_os_str()))?;
         // Окно загрузок Edge не показываем: у нас своя панель.
         if !edge_asks {
             args.SetHandled(true)?;
-        }
-
-        if fresh {
-            let (_, total) = bytes(&operation)?;
-            let _ = events.send_event(UserEvent::Download(DownloadEvent::Started {
-                id,
-                url: url.clone(),
-                path: path.clone(),
-                total,
-                tab,
-                private: false,
-            }));
         }
 
         let progress_events = events.clone();
@@ -452,7 +534,7 @@ unsafe fn on_starting(
             Ok(())
         }));
         operation.add_StateChanged(&state, &mut token)?;
-        start_polling(events);
+        start_polling(&events);
 
         TRACKED.with(|t| {
             t.borrow_mut()
@@ -760,23 +842,10 @@ unsafe fn on_check(
     Ok(())
 }
 
-/// Путь в «Загрузках» вместо предложенного `path`, если тот лежит не прямо в них.
-/// WebView2 и сам чистит имя от `..` и разделителей, но проверять — нам.
-fn into_downloads(path: &Path) -> Option<PathBuf> {
-    let dir = super::folder()?;
-    let name = path.file_name().filter(|n| !n.is_empty());
-    match (name, path.parent()) {
-        (Some(_), Some(parent)) if same_file(parent, &dir) => None,
-        (name, _) => Some(unique_path(
-            &dir.join(name.unwrap_or_else(|| std::ffi::OsStr::new("download"))),
-        )),
-    }
-}
-
 /// Один и тот же путь для Windows: `/` вместо `\`, префикс `\\?\` (`\\?\UNC\`)
 /// и регистр латинских букв не важны. Остальной регистр не сравниваем: лучше
 /// не узнать загрузку (тогда решает Edge), чем спросить о чужой.
-fn same_file(a: &Path, b: &Path) -> bool {
+pub(super) fn same_file(a: &Path, b: &Path) -> bool {
     fn plain(path: &Path) -> String {
         let text = path.to_string_lossy().replace('/', "\\");
         if let Some(share) = text.strip_prefix(r"\\?\UNC\") {

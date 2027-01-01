@@ -7,6 +7,11 @@ use std::collections::{HashMap, HashSet};
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Change {
+    Desk {
+        name: String,
+        incoming: Box<crate::storage::sync::desks::Packet>,
+        local: Option<Box<crate::storage::projects::materials::Desk>>,
+    },
     Quote {
         incoming: Quote,
         local: Option<Quote>,
@@ -169,7 +174,7 @@ pub fn save_materials(mut study: Study, rows: Vec<Change>, paths: &Paths) -> Res
     }
     study.save(paths).map_err(map)
 }
-fn map(e: crate::storage::tab_library::Error) -> Error {
+pub(in crate::storage::sync) fn map(e: crate::storage::tab_library::Error) -> Error {
     use crate::storage::tab_library::Error as Source;
     match e {
         Source::Limit => Error::Limit,

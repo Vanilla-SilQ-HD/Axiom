@@ -78,7 +78,7 @@ jobs:
           bash -n packaging/windows/build-setup.sh
           node --check packaging/site/tour.js
           node --test packaging/test_ui.cjs
-          for script in src/tabs/gestures.js src/tabs/reader.js src/tabs/quote.js src/tabs/inline-video.js; do node --check "$script"; done
+          for script in src/tabs/gestures.js src/tabs/locate.js src/tabs/reader.js src/tabs/quote.js src/tabs/inline-video.js; do node --check "$script"; done
           for script in ui/*.js; do node --check "$script"; done
           sh -n packaging/aur/bump.sh
           sh -n install.sh

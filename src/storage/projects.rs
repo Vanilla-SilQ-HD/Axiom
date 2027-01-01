@@ -11,6 +11,7 @@ use crate::tabs::{group_color, space_icon};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+pub mod materials;
 pub mod tasks;
 use tasks::{Lane, Task, Template};
 
@@ -21,10 +22,22 @@ const PER_PROJECT: usize = 12;
 const HISTORY: usize = 120;
 type Result<T> = std::result::Result<T, Error>;
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Branch {
+    pub key: String,
+    pub name: String,
+    pub pages: Session,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Board {
+    #[serde(default, skip_serializing_if = "materials::Extras::empty")]
+    pub extras: materials::Extras,
     pub revision: u64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub branches: BTreeMap<String, Vec<Branch>>,
     pub projects: Vec<Project>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tasks: BTreeMap<String, Vec<Task>>,
@@ -83,6 +96,24 @@ pub struct Rule {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
+    Collect {
+        source: Link,
+        quote: String,
+        to: Option<materials::Destination>,
+    },
+    Attach {
+        id: String,
+        to: materials::Destination,
+    },
+    Bundle {
+        ids: Vec<String>,
+        together: bool,
+    },
+    SaveDesk {
+        target: materials::Destination,
+        tabs: Vec<crate::ipc::TabRef>,
+        replace: bool,
+    },
     Task {
         id: String,
         task: Task,
@@ -364,6 +395,10 @@ fn merge_tabs(current: &mut Session, incoming: &Session) -> Result<()> {
         current.groups.push(group);
     }
     for tab in &mut extra.tabs {
+        tab.parent = tab
+            .parent
+            .filter(|i| *i < 500)
+            .map(|i| i + current.tabs.len());
         tab.group = tab.group.and_then(|id| remap.get(&id).copied());
     }
     current.tabs.append(&mut extra.tabs);
@@ -434,6 +469,8 @@ pub struct Version<'a> {
 }
 #[derive(Debug, Serialize)]
 pub struct View<'a> {
+    extras: &'a materials::Extras,
+    branches: &'a BTreeMap<String, Vec<Branch>>,
     revision: u64,
     projects: &'a [Project],
     tasks: &'a BTreeMap<String, Vec<Task>>,
@@ -459,6 +496,8 @@ impl Board {
     }
     pub fn view(&self) -> View<'_> {
         View {
+            branches: &self.branches,
+            extras: &self.extras,
             revision: self.revision,
             projects: &self.projects,
             tasks: &self.tasks,
@@ -506,6 +545,20 @@ impl Board {
                 .homes
                 .iter()
                 .all(|(id, url)| ids.contains(id.as_str()) && eligible(url))
+            && self.extras.valid(self)
+            && self.branches.iter().all(|(id, rows)| {
+                let mut unique = HashSet::new();
+                ids.contains(id.as_str())
+                    && rows.len() <= 24
+                    && rows.iter().all(|b| {
+                        key_ok(&b.key)
+                            && unique.insert(&b.key)
+                            && tab_library::name_ok(&b.name)
+                            && tab_library::valid_session(&b.pages)
+                            && b.pages.windows.len() == 1
+                            && b.pages.windows[0].spaces.is_empty()
+                    })
+            })
             && self.tasks.values().map(Vec::len).sum::<usize>() <= 2048
             && self
                 .tasks
@@ -645,6 +698,21 @@ impl Board {
 
     fn edit(&mut self, edit: Edit, snapshot: Option<Session>) -> Result<Option<String>> {
         match edit {
+            Edit::Collect { source, quote, to } => self.collect(source, quote, to)?,
+            Edit::Attach { id, to } => self.attach(&id, to)?,
+            Edit::Bundle { ids, together } => self.bundle(&ids, together)?,
+            Edit::SaveDesk {
+                target, replace, ..
+            } => {
+                if !replace && self.extras.desks.iter().any(|d| d.target == target) {
+                    return Err(Error::Exists);
+                }
+                self.set_desk(materials::Desk {
+                    target,
+                    pages: snapshot.ok_or(Error::Empty)?,
+                    saved: now_secs(),
+                })?;
+            }
             Edit::Preferences { id, home, auto } => {
                 self.get(&id).ok_or(Error::Changed)?;
                 if home.is_empty() {
@@ -770,6 +838,37 @@ impl Board {
         Ok(None)
     }
 
+    pub fn keep_branch(
+        &mut self,
+        paths: &Paths,
+        revision: u64,
+        project: &str,
+        name: &str,
+        pages: Session,
+    ) -> Result<()> {
+        self.commit(paths, revision, |b| {
+            if !tab_library::name_ok(name) {
+                return Err(Error::Name);
+            }
+            if b.archived.contains(project) || b.get(project).is_none() {
+                return Err(Error::Changed);
+            }
+            let rows = b.branches.entry(project.to_owned()).or_default();
+            if rows.iter().any(|v| v.name.eq_ignore_ascii_case(name)) {
+                return Err(Error::Exists);
+            }
+            rows.insert(
+                0,
+                Branch {
+                    key: key()?,
+                    name: name.to_owned(),
+                    pages,
+                },
+            );
+            Ok(())
+        })
+    }
+
     pub fn autosave(
         &mut self,
         paths: &Paths,
@@ -811,6 +910,12 @@ impl Board {
     pub(super) fn for_archive(&self) -> Self {
         Self {
             projects: self.projects.clone(),
+            branches: self.branches.clone(),
+            extras: {
+                let mut extras = self.extras.clone();
+                extras.materials.retain(|m| !m.image);
+                extras
+            },
             tasks: self.tasks.clone(),
             rules: self.rules.clone(),
             by_site: self.by_site,
@@ -856,6 +961,15 @@ impl Board {
             self.projects.push(p);
             added += 1;
         }
+        for (id, branches) in other.branches {
+            let dest = self.branches.entry(id).or_default();
+            for branch in branches {
+                if !dest.iter().any(|b| b.key == branch.key) {
+                    dest.push(branch);
+                    added += 1;
+                }
+            }
+        }
         for (id, incoming) in other.tasks {
             let list = self.tasks.entry(id).or_default();
             for task in incoming {
@@ -865,6 +979,7 @@ impl Board {
                 }
             }
         }
+        added += self.extras.import(other.extras);
         for r in other.rules {
             if !self.rules.iter().any(|old| old.host == r.host) {
                 self.rules.push(r);
@@ -939,6 +1054,7 @@ impl Board {
         }
         let mut next = self.clone();
         let value = apply(&mut next)?;
+        next.journal(self);
         next.revision += 1;
         for old in &self.projects {
             if next.get(&old.id).is_some_and(|p| p.version != old.version) {
@@ -1223,6 +1339,7 @@ mod tests {
             ("https://user:pass@credentials.test/", Some(2)),
         ] {
             s.tabs.push(SavedTab {
+                parent: None,
                 url: url.into(),
                 space,
                 title: String::new(),

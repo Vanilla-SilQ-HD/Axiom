@@ -217,7 +217,7 @@ impl App {
             .seen
             .1
             .iter()
-            .filter(|(id, peer)| peer.shared.visible() || sync.seen.3.get(*id).is_some_and(|p|p.shared.visible()) || sync.seen.2.get(*id).is_some_and(|p|!p.shared.articles.is_empty()))
+            .filter(|(id, peer)| peer.shared.visible() || sync.seen.4.get(*id).is_some_and(|p|!p.shared.items.is_empty()) || sync.seen.3.get(*id).is_some_and(|p|p.shared.visible()) || sync.seen.2.get(*id).is_some_and(|p|!p.shared.articles.is_empty()))
             .map(|(id, peer)| {
                 let s = &peer.shared;
                 let messages: Vec<_> = s
@@ -228,7 +228,7 @@ impl App {
                 let articles:Vec<_>=sync.seen.2.get(id).into_iter().flat_map(|p|&p.shared.articles).map(|c|json!({
                     "token":version(c),"caption":c.article.caption,"place":c.place
                 })).collect();
-                let workspace=sync.seen.3.get(id).map(|p|self.workspace_summary(&p.shared));
+                let workspace=sync.seen.3.get(id).map(|p|self.workspace_summary(id,&p.shared));
                 json!({"id":id,"name":s.name,"receive":s.receive,"tabs":s.tabs,"messages":messages,"articles":articles,"workspace":workspace})
             })
             .collect();
