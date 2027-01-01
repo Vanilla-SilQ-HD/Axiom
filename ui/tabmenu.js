@@ -138,6 +138,7 @@ function createTabMenu(ax) {
     return [
       { a: 'reload', ic: 'reload', t: uiText('Перезагрузить'), k: 'Ctrl+R', off: !pageOn },
       { a: 'duplicate', ic: 'copy', t: uiText('Дублировать') },
+      ...(ax.batch && !t.ai && profileLink(t.url) ? [{a:'batch',ic:'layers',t:uiLanguage==='en'?'Tab actions…':'Действия с вкладками…', k:'Ctrl / Shift'}] : []),
       t.pinned ? { a: 'unpin', ic: 'untack', t: uiText('Открепить вкладку') } : { a: 'pin', ic: 'tack', t: uiText('Закрепить вкладку') },
       groups ? { a: 'g-pick', ic: 'grp', t: uiText('Добавить в группу'), sub: true } : { a: 'g-new', ic: 'grp', t: uiText('Добавить в новую группу') },
       ...(t.group != null ? [{ a: 'g-out', ic: 'ungrp', t: uiText('Убрать из группы') }] : []),
@@ -156,7 +157,7 @@ function createTabMenu(ax) {
       { a: 'mute', ic: t.muted ? 'vol' : 'mute', t: t.muted ? uiText('Включить звук') : uiText('Выключить звук'), k: 'Ctrl+M', off: !pageOn },
       // Значение ползунка в ключ не входит: меню не перестраивается, пока его тянут.
       // У служебных вкладок (новая, настройки) страницы нет — и громкости тоже.
-      ...(ax.volume?.() === false ? [] : [{ vol: true, off: isInternal(t) }]),
+      { vol: true, off: isInternal(t) },
       { a: 'nosleep', ic: 'cup', t: uiText('Не усыплять'), check: !!t.no_sleep || site, off: !pageOn || site },
       { a: 'sitesleep', ic: 'globe', t: site ? uiText('Снова усыплять на этом сайте') : uiText('Не усыплять на этом сайте'), off: !/^https?:/i.test(t.url) },
       null,
@@ -193,7 +194,7 @@ function createTabMenu(ax) {
       if (it.vol) {
         return `<div class="tm-vol${it.off ? ' off' : ''}" role="group" aria-label="${uiText('Громкость')}">`
           + `<span class="tm-ic"></span><span class="tm-t">${uiText('Громкость')}</span><span class="tm-k tm-pct"></span>`
-          + `<span class="rng tm-rng"><input type="range" min="0" max="100" step="1" aria-label="${uiText('Громкость вкладки')}"${it.off ? ' disabled' : ''}>`
+          + `<span class="rng tm-rng"><input type="range" min="0" max="100" step="1" aria-label="${uiText('Громкость вкладки')}" title="${ax.mediaVolume?.()?uiText('Громкость аудио и видео. Для полной тишины нажмите Ctrl+M.'):uiText('Громкость вкладки')}"${it.off ? ' disabled' : ''}>`
           + '<output class="bub" aria-hidden="true"></output></span></div>';
       }
       const checkable = it.check !== undefined;
@@ -476,7 +477,7 @@ function createTabMenu(ax) {
     const id = tabId;
     const gid = groupId;
     const sid = spaceId;
-    const source = ['profile', 'container', 'collect', 'readLater'].includes(a) ? tab() : null;
+    const source = ['profile', 'container', 'collect', 'readLater','batch'].includes(a) ? tab() : null;
     if (source) ax[a](source);
     close();
     if (source) return;

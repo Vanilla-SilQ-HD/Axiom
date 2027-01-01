@@ -20,8 +20,11 @@ function createPageTools(ax){
   dock.setAttribute('aria-label',barTitle);
   thumb.setAttribute('aria-hidden','true');
   document.body.append(view,dock,thumb);
+  let searchTimer,searchRequest=0,displayMatches;
+  const study=createStudy({ax,hub,send,view,tool});
   function close(){
     if(!view.open)return;
+    study.done();
     view.close();
     view.replaceChildren();
     savedButton=controls=null;
@@ -66,7 +69,7 @@ function createPageTools(ax){
     view.append(area);
   }
 
-  function read({article,offline}){
+  function read({article,offline,quotes,cursor}){
     const {caption,text}=article;
     if(!show(offline?pages:readerTitle,'pv-reading'))return;
     const paper=node('article'),scroll=node('div','pv-scroll'),meter=node('progress');
@@ -80,7 +83,8 @@ function createPageTools(ax){
       // Принимаем только известные текстовые блоки. HTML сайта сюда не попадает.
       if(!['h1','h2','h3','p','li','pre','blockquote'].includes(kind))continue;
       if(kind==='li' && paper.lastElementChild?.localName!=='ul')paper.append(node('ul'));
-      (kind==='li'?paper.lastElementChild:paper).append(node(kind,'',value));
+      const block=node(kind,'',value);block.dataset.block='';
+      (kind==='li'?paper.lastElementChild:paper).append(block);
     }
     const progress=()=>{
       const diff=scroll.scrollHeight-scroll.clientHeight;
@@ -92,8 +96,8 @@ function createPageTools(ax){
     }
     scroll.append(paper);
     scroll.onscroll=progress;
-    const smaller=button('A−',()=>{readerSize=Math.max(14,readerSize-2);style();});
-    const larger=button('A+',()=>{readerSize=Math.min(33,readerSize+2);style();});
+    const smaller=button('A−',()=>resize(()=>{readerSize=Math.max(14,readerSize-2);}));
+    const larger=button('A+',()=>resize(()=>{readerSize=Math.min(33,readerSize+2);}));
     smaller.title=t('Уменьшить шрифт','Decrease font size');larger.title=t('Увеличить шрифт','Increase font size');
     const paint=button(t('Фон','Paper'),()=>{theme=({'':'sand',sand:'night',night:'white',white:''})[theme];style();},'palette');
     controls.append(smaller,larger,paint);
@@ -106,9 +110,11 @@ function createPageTools(ax){
     }
     view.append(meter,scroll);
     scroll.focus();style();
+    const resize=study.reader({article,quotes,cursor,scroll,controls,style});
   }
   function result({status}){
     const labels={
+      selection:t('Выделите фразу на сайте вне поля ввода.','Select text outside form fields on the page.'),
       image:t('Снимок сохранён.','Screenshot saved.'),
       saved:t('Копия сохранена для чтения без сети.','Saved for offline reading.'),
       empty:t('Не удалось получить содержимое этой страницы.','Could not capture content from this page.'),
@@ -118,6 +124,7 @@ function createPageTools(ax){
       storage:t('Не удалось прочитать или сохранить файл.','Could not read or save the file.')
     };
     const text=labels[status]||labels.storage;
+    if(study.failed(text))return;
     if(view.open){
       if(savedButton && status==='saved'){
         savedButton.replaceChildren(glyph('check'),t('Сохранено','Saved'));
@@ -134,11 +141,11 @@ function createPageTools(ax){
     if(!shelf?.isConnected)return;
     offlineItems=items;shelf.replaceChildren();
     if(!items.length){shelf.append(desc(t('Откройте статью в режиме чтения и выберите «Сохранить без сети».','Open an article in reader mode and select “Save offline”.')));return;}
-    const input=field(t('Найти сохранённую страницу','Find a saved page'),'',120),results=node('div','hub-form');
-    function fill(){
+    const input=field(t('Искать по тексту, названию или тегу','Search article text, title or tag'),'',120),results=node('div','hub-form');
+    function fill(ids){
       results.replaceChildren();
       const query=input.value.trim().toLowerCase();
-      for(const item of offlineItems.filter(i=>(i.title+' '+i.url).toLowerCase().includes(query))){
+      for(const item of offlineItems.filter(i=>ids?ids.has(i.saved):(i.title+' '+i.url).toLowerCase().includes(query))){
         const open=button(item.title||item.url,()=>run(()=>send('open',{saved:item.saved})),'file','hub-hit');
         open.title=item.url;
         const remove=button(t('Убрать копию','Remove copy'),()=>{
@@ -150,7 +157,14 @@ function createPageTools(ax){
       }
       if(!results.children.length)results.append(desc(t('Ничего не найдено','No results')));
     }
-    input.oninput=fill;shelf.append(input,results);fill();
+    displayMatches=ids=>{if(input.isConnected)fill(new Set(ids));};
+    input.oninput=()=>{
+      const query=input.value.trim(), request=++searchRequest;
+      clearTimeout(searchTimer);
+      if(!query){fill();return;}
+      searchTimer=setTimeout(()=>{if(input.isConnected)send('search_articles',{query,request});},130);
+    };
+    shelf.append(input,results);fill();
   }
   function tools(){
     const tab=activeTab(),link=webLink();
@@ -177,6 +191,7 @@ function createPageTools(ax){
     }else body.append(desc(t('До 12 сайтов на краю окна. Перетащите панель за верхнюю кнопку.','Keep up to 12 sites at the edge of the window. Drag the top button to move the sidebar.')));
     shelf=node('div','hub-form');
     body.append(heading(pages),shelf);send('list');
+    group.append(button(t('Сохранить цитату','Save quote'),()=>tool('select_quote'),'compose'));
   }
   hub.bind('tools',title,{render:tools,commands:()=>[
     ...actions.map(([op,ic,ru,en])=>[ic,ru,en,()=>tool(op)]),
@@ -294,5 +309,5 @@ let folded=false,side='right',y=138,hover,hoverId,hoverEl;
       tab.title=hub.prefs().previews?'':tab.dataset.label||'';
     }
   }
-  return {sync,preview,read,qr,result,list,ready,isOpen:()=>view.open,close};
+  return {study,matches:({request,ids})=>{if(request===searchRequest)displayMatches?.(ids);},sync,preview,read,qr,result,list,ready,isOpen:()=>view.open,close};
 }

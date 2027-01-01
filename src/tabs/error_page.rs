@@ -10,7 +10,7 @@
 //!   временная ошибка DNS), повторяем до двух раз — через 300 мс и через секунду, и
 //!   только если с тех пор во вкладке не начиналась другая загрузка;
 //! - иначе — своя страница (`webkit_web_view_load_alternate_html`): что случилось,
-//!   адрес и «Повторить», в цветах Axiom для светлой и тёмной темы. Адресом страницы
+//!   адрес и «Повторить», в цветах Silqo для светлой и тёмной темы. Адресом страницы
 //!   остаётся адрес сайта, поэтому F5, «Назад» и «Повторить» работают как обычно.
 //!
 //! Ошибку сертификата не повторяем и не обходим (`load-failed-with-tls-errors` никто
@@ -23,6 +23,8 @@
 use std::time::Duration;
 
 use url::Url;
+
+use crate::ui::Language;
 
 /// Откуда ошибка: домен `GError`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,7 +208,7 @@ impl Retries {
 const MAX_URL: usize = 600;
 const MAX_MESSAGE: usize = 400;
 
-/// Цвета Axiom (`ui/styles.css`): светлые и тёмные, по `prefers-color-scheme`.
+/// Цвета Silqo (`ui/styles.css`): светлые и тёмные, по `prefers-color-scheme`.
 /// Цвета заданы явно для обеих тем — страница читается при любом фоне webview.
 const STYLE: &str = r#":root{color-scheme:light dark;--bg:#fcfdff;--fg:#181b20;--muted:#52555c;--faint:#83868e;--box:#ecf0f9;--line:#dfe3eb;--acc:#8b9cff;--on-acc:#0b0b10}
 @media (prefers-color-scheme:dark){:root{--bg:#12151a;--fg:#eceef3;--muted:#a1a5ac;--faint:#6b6f76;--box:#0c0e14;--line:#22252b}}
@@ -222,7 +224,39 @@ button:hover{filter:brightness(1.08)}
 button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}"#;
 
 /// Заголовок и пояснение для человека.
-fn words(kind: Kind) -> (&'static str, &'static str) {
+fn words(kind: Kind, language: Language) -> (&'static str, &'static str) {
+    if language == Language::En {
+        return match kind {
+            Kind::Offline => (
+                "Unable to connect to the site",
+                "The site may be offline. Check your internet connection, VPN and proxy, then try again.",
+            ),
+            Kind::Tls => (
+                "Secure connection failed",
+                "The connection closed during the TLS handshake. Check your network, VPN or traffic filters, then try again.",
+            ),
+            Kind::Dns => (
+                "Site not found",
+                "Silqo could not find the server address. Check the spelling and your internet connection.",
+            ),
+            Kind::Timeout => (
+                "The connection timed out",
+                "The server took too long to respond. It may be busy, or your connection may be slow. Try again later.",
+            ),
+            Kind::Certificate => (
+                "Silqo could not verify the site certificate",
+                "Someone may be impersonating this site. Check the address and the date and time on your computer.",
+            ),
+            Kind::Proxy => (
+                "The proxy server is not responding",
+                "Silqo could not connect through the proxy. Check that it is running and that its address is correct.",
+            ),
+            Kind::Other => (
+                "Could not open this page",
+                "The browser could not load the page. Try again.",
+            ),
+        };
+    }
     match kind {
         Kind::Offline => (
             "Не удалось подключиться к сайту",
@@ -258,7 +292,12 @@ fn words(kind: Kind) -> (&'static str, &'static str) {
 /// Страница ошибки. Адрес и текст движка — только экранированные: из них
 /// не получится ни тега, ни атрибута.
 pub fn page(kind: Kind, url: &str, message: &str) -> String {
-    let (heading, text) = words(kind);
+    let language = crate::ui::native_language();
+    let (heading, text) = words(kind, language);
+    let (lang, more, retry) = match language {
+        Language::Ru => ("ru", "Подробности", "Повторить"),
+        Language::En => ("en", "Details", "Try again"),
+    };
     // В заголовке вкладки (и в истории) — сайт, как у Chrome, а не текст ошибки.
     let title = Url::parse(url)
         .ok()
@@ -270,16 +309,16 @@ pub fn page(kind: Kind, url: &str, message: &str) -> String {
         String::new()
     } else {
         format!(
-            "<p class=\"why\">Подробности: {}</p>",
+            "<p class=\"why\">{more}: {}</p>",
             escape(&shorten(message, MAX_MESSAGE))
         )
     };
     format!(
-        "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">\
+        "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\">\
          <meta name=\"color-scheme\" content=\"light dark\">\
          <title>{title}</title><style>{STYLE}</style></head>\
          <body><main><h1>{heading}</h1><p>{text}</p><div class=\"url\">{url}</div>\
-         <button type=\"button\" onclick=\"location.reload()\">Повторить</button>{details}\
+         <button type=\"button\" onclick=\"location.reload()\">{retry}</button>{details}\
          </main></body></html>",
         title = escape(&title),
         url = escape(&shorten(url, MAX_URL)),
@@ -685,7 +724,13 @@ mod tests {
             Kind::Proxy,
             Kind::Other,
         ] {
-            let (heading, text) = words(k);
+            let (heading, text) = words(k, Language::Ru);
+            crate::ui::set_native_language(Language::En);
+            let html = page(k, "https://example.test/", "<test>");
+            crate::ui::set_native_language(Language::Ru);
+            assert!(html.contains(r#"lang="en""#) && html.contains("Try again</button>"));
+            assert!(html.contains("Details: &lt;test&gt;"));
+            assert!(!html.chars().any(|c| ('А'..='я').contains(&c)));
             assert!(!heading.is_empty() && text.len() > 20, "{k:?}");
             assert!(!heading.contains('<') && !text.contains('<'), "{k:?}");
         }

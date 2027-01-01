@@ -14,7 +14,9 @@ pub mod pinned;
 pub mod profiles;
 pub mod projects;
 pub mod recovery;
+pub mod reminders;
 pub mod session;
+pub mod study;
 pub mod sync;
 pub mod tab_library;
 pub mod trash;
@@ -161,9 +163,13 @@ pub fn write_json_compact<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 }
 
 fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_limited(path, bytes, MAX_JSON)
+}
+
+fn write_limited(path: &Path, bytes: &[u8], limit: u64) -> Result<()> {
     // В том числе после импорта: такой файл загрузчик отбросил бы при перезапуске.
     anyhow::ensure!(
-        bytes.len() as u64 <= MAX_JSON,
+        bytes.len() as u64 <= limit,
         "Данные превышают предел размера JSON"
     );
     let tmp = path.with_extension("json.tmp");

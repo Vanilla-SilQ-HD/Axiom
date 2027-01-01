@@ -6,6 +6,8 @@ mod connection;
 pub mod devices;
 mod folder;
 pub mod journal;
+pub mod reading;
+pub mod undo;
 pub use connection::{Connection, Filter, Remember};
 mod server;
 
@@ -148,7 +150,11 @@ pub struct Report {
 }
 
 #[derive(Clone, Default)]
-pub struct Seen(BTreeMap<String, String>, pub devices::Peers);
+pub struct Seen(
+    BTreeMap<String, String>,
+    pub devices::Peers,
+    pub devices::Peers<reading::Reading>,
+);
 
 pub struct Received {
     data: Vec<Snapshot>,
@@ -206,11 +212,23 @@ impl Received {
             library: lib,
             settings: settings.clone(),
         };
+        let point = undo::State::capture(
+            paths,
+            marks,
+            settings,
+            undo::Scope {
+                bookmarks: added.bookmarks > 0,
+                library: added.sessions + added.links + added.collections > 0,
+                notes: self.report.entries > 0,
+                ..Default::default()
+            },
+        )?;
         if self.report.entries > 0 {
             book.save(paths).map_err(|_| Error::Storage)?;
         }
         plan.save(paths, marks, settings)
             .map_err(|_| Error::Storage)?;
+        point.commit(paths, marks, settings)?;
         Ok((self.report, self.seen))
     }
 }
@@ -446,6 +464,7 @@ mod tests {
             receive: true,
             projects: true,
             startup: false,
+            ..Default::default()
         };
         let prefs: Settings = serde_json::from_value(json!({"memory_saver":true,"appearance":{
             "accent":"#733cde","layout":"side","myThemes":[{"name":"Sunset","values":{"mode":"dark"}}],
@@ -462,6 +481,80 @@ mod tests {
             },
             None,
         )?;
+        let id = board.projects[0].id.clone();
+        let selection = Options {
+            articles: true,
+            project_ids: Some(vec![id.clone()]),
+            ..opts.clone()
+        };
+        let mut more = board.clone();
+        more.change(
+            a,
+            more.revision,
+            Edit::Create {
+                name: "Other".into(),
+                icon: "".into(),
+                color: "purple".into(),
+            },
+            None,
+        )?;
+        let hidden = more.projects[1].id.clone();
+        assert_eq!(
+            Shared::current(&selection, &prefs, Some(&more), std::iter::empty())?
+                .projects
+                .len(),
+            1
+        );
+        assert!(selection.shares_source(Some(&more), None));
+        assert!(selection.shares_source(Some(&more), Some(&id)));
+        assert!(!selection.shares_source(None, Some(&id)));
+        assert!(!selection.shares_source(Some(&more), Some(&hidden)));
+        assert!(!Options::default().shares_source(Some(&more), Some(&id)));
+        more.archived.insert(id.clone());
+        assert!(!selection.shares_source(Some(&more), Some(&id)));
+        assert!(
+            Shared::current(&selection, &prefs, Some(&more), std::iter::empty())?
+                .projects
+                .is_empty()
+        );
+        use crate::storage::{
+            offline::Article,
+            study::{Cursor, Place, Study},
+        };
+        let mut study = Study::load(a)?;
+        for (page, project) in [("public", id), ("local", hidden)] {
+            let url = format!("https://example.test/{page}");
+            let article = Article::from_page(
+                "Saved",
+                &url,
+                r#"{"blocks":[["p","Only in v3"]],"clipped":false}"#,
+            )?;
+            article.save(a)?;
+            study.remember(Place {
+                url,
+                project: Some(project),
+                cursor: Cursor {
+                    block: 0,
+                    offset: 3000,
+                    progress: 5500,
+                },
+                edition: article.edition(),
+                updated: 1,
+            })?;
+        }
+        study.save(a)?;
+        let r = reading::Reading::current(a, &selection, Some(&board))?;
+        assert_eq!(r.articles.len(), 1);
+        assert!(r.articles[0].place.url.ends_with("/public"));
+        assert!(first.reading(r, Default::default())?.is_empty());
+        let remote = second.reading(Default::default(), Default::default())?;
+        let chapter = &remote[first.id()].shared.articles[0];
+        chapter.prepare(b)?.store(b)?;
+        chapter.prepare(b)?.store(b)?;
+        assert_eq!(Study::load(b)?.places[0].cursor.progress, 5500);
+        assert_eq!(crate::storage::offline::list(b)?.len(), 1);
+        let again = second.reading(Default::default(), remote)?;
+        assert_eq!(again[first.id()].shared.articles.len(), 1);
         let link = Link {
             title: "Device tab".into(),
             url: "https://silqo.test/read".into(),
@@ -474,7 +567,7 @@ mod tests {
                 data,
                 options: opts.clone(),
                 previous,
-                message,
+                messages: message.into_iter().collect(),
             })
         };
         let pull = |previous: Peers| -> Result<Peers> {
@@ -488,7 +581,7 @@ mod tests {
                 data,
                 options: opts.clone(),
                 previous,
-                message: None,
+                messages: vec![],
             })
         };
         assert!(send(Peers::new(), None)?.is_empty());
@@ -535,6 +628,17 @@ mod tests {
         let _ = send(seen, None)?;
         let again = pull(other)?;
         assert_eq!(again[first.id()].shared.messages.len(), 1);
+        let sent = (0..3)
+            .map(|_| Delivery::new(second.id.clone(), link.clone()))
+            .collect::<Result<Vec<_>>>()?;
+        first.devices(Transfer {
+            data: Shared::default(),
+            options: opts.clone(),
+            previous: Peers::new(),
+            messages: sent,
+        })?;
+        let delivered = pull(again)?;
+        assert_eq!(delivered[first.id()].shared.messages.len(), 4);
         let mut sample = Shared::default();
         sample
             .messages
@@ -550,7 +654,7 @@ mod tests {
             data: Shared::default(),
             options: Options::default(),
             previous: Peers::new(),
-            message: None,
+            messages: vec![],
         })?;
         let remote = &selected[first.id()].shared;
         assert!(

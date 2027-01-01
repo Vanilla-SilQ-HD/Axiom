@@ -88,6 +88,8 @@ impl Format {
 pub enum Part {
     Page,
     Side,
+    Side2,
+    Side3,
     Ai,
 }
 
@@ -96,6 +98,8 @@ impl Part {
         match self {
             Self::Page => "page",
             Self::Side => "side",
+            Self::Side2 => "side2",
+            Self::Side3 => "side3",
             Self::Ai => "ai",
         }
     }
@@ -130,6 +134,8 @@ pub struct View {
     clear: bool,
     page: Option<Shot>,
     side: Option<Shot>,
+    side2: Option<Shot>,
+    side3: Option<Shot>,
     ai: Option<Shot>,
 }
 
@@ -279,9 +285,7 @@ impl Snapshots {
                 // Webview уже спрятаны: снимаем новую страницу как есть (спрятанной)
                 // и подменяем картинку. Не вышло — останется пустой фон, как раньше.
                 self.next_seq();
-                let page = targets
-                    .into_iter()
-                    .filter(|t| matches!(t.part, Part::Page | Part::Side));
+                let page = targets.into_iter().filter(|t| t.part != Part::Ai);
                 self.taken = start(page.collect(), self.seq, events);
                 Step::Wait
             }
@@ -380,6 +384,8 @@ impl Snapshots {
             clear,
             page: shot(Part::Page),
             side: shot(Part::Side),
+            side2: shot(Part::Side2),
+            side3: shot(Part::Side3),
             ai: shot(Part::Ai),
         }
     }

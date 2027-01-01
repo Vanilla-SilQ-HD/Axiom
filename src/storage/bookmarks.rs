@@ -42,12 +42,16 @@ pub enum ItemRef {
 #[derive(Debug, Default, Clone)]
 pub struct Bookmarks {
     items: Vec<Bookmark>,
+    // При обновлении панели ищем адрес каждой вкладки. Для больших списков
+    // переиспользуем отсортированные номера без копирования строк URL.
+    by_url: std::sync::OnceLock<Vec<usize>>,
 }
 
 impl Bookmarks {
     pub fn load(paths: &Paths) -> Self {
         Self {
             items: read_json(&paths.root.join(FILE)).unwrap_or_default(),
+            ..Self::default()
         }
     }
 
@@ -64,16 +68,28 @@ impl Bookmarks {
     /// Убирает закладку (с панели закладок). `false` — такой и не было.
     pub fn remove(&mut self, url: &str) -> bool {
         let before = self.items.len();
+        self.by_url.take();
         self.items.retain(|b| b.url != url);
         self.items.len() != before
     }
 
     pub fn contains(&self, url: &str) -> bool {
-        self.items.iter().any(|b| b.url == url)
+        if self.items.len() < 64 {
+            return self.items.iter().any(|b| b.url == url);
+        }
+        let sorted = self.by_url.get_or_init(|| {
+            let mut ids: Vec<_> = (0..self.items.len()).collect();
+            ids.sort_unstable_by(|&a, &b| self.items[a].url.cmp(&self.items[b].url));
+            ids
+        });
+        sorted
+            .binary_search_by(|&i| self.items[i].url.as_str().cmp(url))
+            .is_ok()
     }
 
     /// Добавляет или убирает закладку. Возвращает новое состояние.
     pub fn toggle(&mut self, url: &str, title: &str) -> bool {
+        self.by_url.take();
         if let Some(i) = self.items.iter().position(|b| b.url == url) {
             self.items.remove(i);
             false
@@ -88,12 +104,24 @@ impl Bookmarks {
         }
     }
 
+    // Обмен только добавляет новые адреса в конец. Перед откатом сверяется
+    // содержимое и всего списка, и его неизменившегося начала.
+    pub(super) fn prefix(&self, len: usize) -> Option<Self> {
+        Some(Self {
+            items: self.items.get(..len)?.to_vec(),
+            ..Self::default()
+        })
+    }
+
     /// Добавляет закладки, которых ещё нет. Возвращает число новых.
     pub fn merge(&mut self, incoming: Vec<Bookmark>) -> usize {
         let before = self.items.len();
         let mut known: HashSet<_> = self.items.iter().map(|b| b.url.clone()).collect();
         self.items
             .extend(incoming.into_iter().filter(|b| known.insert(b.url.clone())));
+        if self.items.len() != before {
+            self.by_url.take();
+        }
         self.items.len() - before
     }
 
@@ -168,6 +196,7 @@ impl Bookmarks {
         if items == self.items {
             return false;
         }
+        self.by_url.take();
         self.items = items;
         true
     }
@@ -381,7 +410,40 @@ mod tests {
     }
 
     fn list(items: Vec<Bookmark>) -> Bookmarks {
-        Bookmarks { items }
+        Bookmarks {
+            items,
+            ..Bookmarks::default()
+        }
+    }
+
+    #[test]
+    fn address_index_tracks_edits_moves_and_restore_points() {
+        let mut b = list((0..300).map(|i| mark(&format!("page-{i}"), "")).collect());
+        let addr = "https://page-298.example/";
+        assert!(b.contains(addr));
+        assert!(b.remove(addr));
+        assert!(!b.contains(addr));
+        assert_eq!(b.merge(vec![mark("page-298", "")]), 1);
+        assert!(b.contains(addr));
+        let before = b.prefix(299).unwrap_or_default();
+        assert_eq!(before.items().len(), 299);
+        assert!(!before.contains(addr));
+        assert!(b.move_item(
+            &ItemRef::Bookmark {
+                i: 299,
+                url: addr.into()
+            },
+            &path_of(&[PZ]),
+            Some(&ItemRef::Bookmark {
+                i: 0,
+                url: "https://page-0.example/".into()
+            })
+        ));
+        for m in b.items() {
+            assert!(b.contains(&m.url))
+        }
+        assert!(!b.toggle(addr, ""));
+        assert!(!b.contains(addr));
     }
 
     /// Порядок и папки: «a@Панель закладок / F».

@@ -322,19 +322,75 @@ pub enum CenterAction {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ToolAction {
-    Reader { tab: TabRef },
-    Capture { tab: TabRef },
-    Qr { tab: TabRef },
+    SelectQuote {
+        tab: TabRef,
+    },
+    Study {},
+    SearchArticles {
+        query: String,
+        request: u32,
+    },
+    Remember {
+        url: String,
+        cursor: crate::storage::study::Cursor,
+    },
+    Quote {
+        url: String,
+        text: String,
+        color: crate::storage::study::Color,
+        comment: String,
+        tags: Vec<String>,
+    },
+    Comment {
+        id: String,
+        color: crate::storage::study::Color,
+        comment: String,
+        revision: u64,
+        tags: Vec<String>,
+    },
+    Tag {
+        item: crate::storage::study::Labels,
+        revision: u64,
+    },
+    Reader {
+        tab: TabRef,
+    },
+    Capture {
+        tab: TabRef,
+    },
+    Qr {
+        tab: TabRef,
+    },
     List {},
     Save {},
-    Forget { saved: u64, url: String },
-    Open { saved: u64 },
+    Forget {
+        saved: u64,
+        url: String,
+    },
+    Open {
+        saved: u64,
+    },
     Dismiss {},
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum BatchAction {
+    Grid {},
+    Rename { name: String },
+    Move { space: Option<u64> },
+    Group { name: String },
+    Sleep {},
+    Later { when: u64, close: bool },
+    Remind { id: u64, url: String, open: bool },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkAction {
+    Resume {
+        id: String,
+    },
     Show {},
     Find {
         request: u32,
@@ -363,6 +419,10 @@ pub enum WorkAction {
 pub enum DeviceAction {
     Show {},
     Send { to: String, tab: TabRef },
+    SendTabs { to: String, tabs: Vec<TabRef> },
+    ReadArticle { peer: String, token: String },
+    Undo { token: String },
+    Compare { token: String },
     Choose { token: String, choice: Decision },
     Read { id: String },
     StopStartup {},
@@ -375,6 +435,8 @@ pub enum Decision {
     Keep,
     Apply,
     Copy,
+    Merge,
+    Resume,
     First,
     Second,
     Both,
@@ -637,6 +699,10 @@ pub enum UiCmd {
     },
     /// Кнопка настроек, Ctrl+,: открыть вкладку настроек (или перейти на неё).
     OpenSettings,
+    TabBatch {
+        action: BatchAction,
+        tabs: Vec<TabRef>,
+    },
     PageTool {
         action: ToolAction,
     },
@@ -1797,6 +1863,7 @@ pub fn parse_hex(s: &str) -> Option<(u8, u8, u8, u8)> {
 
 #[derive(Debug, Serialize)]
 pub struct TabView<'a> {
+    pub alias: &'a str,
     pub id: u64,
     pub title: &'a str,
     pub url: &'a str,
@@ -1838,6 +1905,7 @@ pub struct TabView<'a> {
 /// Пара разделённого вида на экране окна (в ней активная вкладка).
 #[derive(Debug, Serialize)]
 pub struct SplitView {
+    pub more: Vec<u64>,
     pub left: u64,
     pub right: u64,
     /// Доля левой половины: интерфейс рисует рамки и разделитель по той же формуле,
@@ -1917,6 +1985,13 @@ pub struct DownloadView {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToUi<'a> {
+    Reminders {
+        rows: &'a [crate::storage::reminders::Reminder],
+    },
+    BatchResult {
+        count: usize,
+        error: Option<crate::storage::tab_library::Error>,
+    },
     State {
         tabs: Vec<TabView<'a>>,
         active: Option<u64>,
@@ -1980,6 +2055,7 @@ pub enum ToUi<'a> {
         budget: crate::system::power::Budget,
     },
     HomeWidgets {
+        recent: Option<(u64, String, u16)>,
         notes: usize,
         reading: usize,
         pinned: Option<&'a str>,
@@ -1994,7 +2070,26 @@ pub enum ToUi<'a> {
         url: &'a str,
         rows: Vec<String>,
     },
+    StudyState {
+        study: &'a crate::storage::study::Study,
+        items: Vec<WorkMatch>,
+    },
+    QuoteDraft {
+        text: &'a str,
+        url: &'a str,
+        title: &'a str,
+    },
+    StudyChanged {
+        status: &'static str,
+        quote: Option<&'a crate::storage::study::Quote>,
+    },
+    ArticleMatches {
+        request: u32,
+        ids: Vec<u64>,
+    },
     ReaderText {
+        quotes: Vec<&'a crate::storage::study::Quote>,
+        cursor: Option<crate::storage::study::Cursor>,
         article: &'a crate::storage::offline::Article,
         offline: bool,
     },
@@ -2005,13 +2100,15 @@ pub enum ToUi<'a> {
         status: &'static str,
     },
     WorkReady {
+        projects: Vec<crate::storage::projects::Card<'a>>,
+        autosaved: bool,
         revision: u64,
         previews: bool,
         gestures: bool,
         pins: &'a [crate::storage::projects::Link],
     },
     WorkState {
-        board: &'a crate::storage::projects::Board,
+        board: crate::storage::projects::View<'a>,
         created: Option<String>,
         changed: bool,
     },
@@ -2027,6 +2124,10 @@ pub enum ToUi<'a> {
     },
     DeviceState {
         view: serde_json::Value,
+    },
+    DeviceDiff {
+        token: String,
+        comparison: serde_json::Value,
     },
     DeviceResult {
         error: Option<crate::storage::sync::Error>,

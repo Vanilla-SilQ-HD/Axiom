@@ -279,13 +279,25 @@ impl App {
     }
 
     pub(super) fn queue_session(&mut self, session: crate::storage::session::Session) {
+        self.queue_with_reader(session, None);
+    }
+
+    pub(super) fn queue_with_reader(
+        &mut self,
+        session: crate::storage::session::Session,
+        reader: Option<u64>,
+    ) {
         let session = Rc::new(session);
         for index in 0..session.windows.len() {
             self.pending_windows.push(NewWindow {
                 tabs: Vec::new(),
                 at: None,
                 private: false,
-                then: Some(Then::Library(Rc::clone(&session), index)),
+                then: Some(Then::Library(
+                    Rc::clone(&session),
+                    index,
+                    reader.filter(|_| index == 0),
+                )),
             });
         }
     }

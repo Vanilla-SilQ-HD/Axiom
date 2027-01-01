@@ -67,12 +67,19 @@ pub(in crate::storage) fn portable(key: &str, value: &Value) -> bool {
         "actsOrder" => order(
             value,
             &[
-                "dl", "ext", "net", "ai", "tasks", "history", "sync", "desk", "library",
+                "dl", "ext", "net", "ai", "tasks", "history", "sync", "palette", "desk", "library",
                 "profiles", "set",
             ],
         ),
         "barOrder" => order(value, &["nav", "tabs", "omni", "acts"]),
-        "homeClock" | "homeDate" | "homeSearch" | "homeTiles" | "homeLinks" | "homeResources"
+        "widgetOrder" => order(
+            value,
+            &[
+                "project", "article", "later", "tasks", "reading", "notes", "zone",
+            ],
+        ),
+        "compactChrome" | "homeProject" | "homeArticle" | "homeLater" | "homeClock"
+        | "homeDate" | "homeSearch" | "homeTiles" | "homeLinks" | "homeResources"
         | "homeReading" | "homeNotes" | "showNav" | "showAiBtn" | "showTasks" | "showHistory"
         | "showSync" | "showLibrary" => value.is_boolean(),
         "shortcuts" => value

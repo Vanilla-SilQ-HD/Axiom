@@ -48,7 +48,11 @@ pub(super) enum Then {
     /// Ссылки из других программ.
     External(Vec<String>),
     /// Одна из частей сохранённой сессии. У каждого окна свои пространства.
-    Library(std::rc::Rc<crate::storage::session::Session>, usize),
+    Library(
+        std::rc::Rc<crate::storage::session::Session>,
+        usize,
+        Option<u64>,
+    ),
 }
 
 impl Win {
@@ -62,6 +66,7 @@ impl Win {
             private,
             library_open: false,
             notebook_open: false,
+            resume_reader: None,
             search_index: None,
             page_tools: tools::State::default(),
             content: None,
@@ -75,7 +80,7 @@ impl Win {
             settings_leaving: None,
             island_dock: None,
             place: None,
-            shown_side: std::cell::Cell::new(None),
+            shown_sides: std::cell::Cell::default(),
             side_since: std::cell::Cell::new(None),
             pages_shown: std::cell::Cell::new(false),
             minimized: false,
@@ -539,7 +544,8 @@ impl App {
                 Some(Then::Page(crate::tabs::TASKS)) => self.open_tasks(),
                 Some(Then::Page(crate::tabs::DOWNLOADS)) => self.open_downloads(),
                 Some(Then::External(urls)) => self.open_external(&urls),
-                Some(Then::Library(session, index)) => {
+                Some(Then::Library(session, index, reader)) => {
+                    self.win_mut().resume_reader = reader;
                     if let Some((saved, tabs)) = session.windows().nth(index) {
                         self.restore_tabs(win, saved, tabs, &session.groups);
                         if let Some(id) = self.active() {
@@ -812,6 +818,7 @@ impl App {
         self.recovery.forget_backup(win);
         self.center.dismiss(win);
         if remember && !self.wins[index].private {
+            self.save_projects(&self.capture_session(Some(win)));
             self.remember_window(win);
         }
         // Закрывают последнее обычное окно, а окна инкогнито ещё открыты: сессия

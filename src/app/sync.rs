@@ -48,7 +48,7 @@ pub(super) struct Sync {
     recalling_auto: bool,
     saving_auto: bool,
     journal: Journal,
-    sending: Option<Delivery>,
+    sending: Vec<Delivery>,
     withdrawing: bool,
 }
 
@@ -97,7 +97,7 @@ impl Sync {
         self.mode = None;
         self.pending = None;
         self.devices = Options::default();
-        self.sending = None;
+        self.sending.clear();
         self.recalling_auto = false;
         self.saving_auto = false;
         self.withdrawing = false;
@@ -346,6 +346,27 @@ impl App {
         let events = self.events.clone();
         let seen = self.sync.seen.clone();
         let options = self.sync.devices.clone();
+        let reading = if options.articles {
+            let current = if self.sync.withdrawing {
+                Ok(Default::default())
+            } else {
+                crate::storage::sync::reading::Reading::current(
+                    &self.paths,
+                    &options,
+                    self.board.as_ref(),
+                )
+            };
+            match current {
+                Ok(data) => Some((data, seen.2.clone())),
+                Err(e) => {
+                    self.sync.error = Some(e);
+                    self.sync.disconnect();
+                    return;
+                }
+            }
+        } else {
+            None
+        };
         let extra = if options.enabled() {
             let data = if self.sync.withdrawing {
                 Shared::default()
@@ -354,7 +375,13 @@ impl App {
                     &options,
                     &self.settings,
                     self.board.as_ref(),
-                    self.tabs.iter(),
+                    self.tabs.iter().filter(|tab| {
+                        let space = self.tabs.space(tab.space);
+                        options.shares_source(
+                            self.board.as_ref(),
+                            space.and_then(|s| s.project.as_deref()),
+                        )
+                    }),
                 ) {
                     Ok(data) => data,
                     Err(e) => {
@@ -373,7 +400,7 @@ impl App {
                 data,
                 options,
                 previous: seen.1.clone(),
-                message: self.sync.sending.clone(),
+                messages: self.sync.sending.clone(),
             })
         } else {
             None
@@ -385,6 +412,9 @@ impl App {
             .name("silqo-sync".into())
             .spawn(move || {
                 let result = client.exchange(snapshot, seen).and_then(|mut data| {
+                    if let Some((pages, old)) = reading {
+                        data.seen.2 = client.reading(pages, old)?;
+                    }
                     if let Some(extra) = extra {
                         data.seen.1 = client.devices(extra)?;
                     }
@@ -436,7 +466,7 @@ impl App {
                 }
                 let action = if self.sync.withdrawing {
                     Outcome::Withdrawn
-                } else if self.sync.sending.take().is_some() {
+                } else if !std::mem::take(&mut self.sync.sending).is_empty() {
                     Outcome::Sent
                 } else {
                     Outcome::Exchanged
@@ -457,7 +487,7 @@ impl App {
             }
             Err(error) => {
                 let _ = self.sync.journal.append(&self.paths, Outcome::Failed, None);
-                self.sync.sending = None;
+                self.sync.sending.clear();
                 self.sync.withdrawing = false;
                 self.sync.error = Some(error);
                 if self.sync.last == 0 || !matches!(error, Error::Network | Error::Changed) {

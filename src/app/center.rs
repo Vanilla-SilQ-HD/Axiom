@@ -41,7 +41,7 @@ impl App {
         }
     }
 
-    fn refresh_data(&mut self, settings: bool) {
+    pub(super) fn refresh_data(&mut self, settings: bool) {
         if let Ok(lib) = Library::load(&self.paths) {
             self.publish_library(&lib);
         }
@@ -86,7 +86,7 @@ impl App {
                 let enabled = |k: &str| {
                     self.settings.appearance.get(k).and_then(|v| v.as_bool()) == Some(true)
                 };
-                if !enabled("homeNotes") && !enabled("homeReading") {
+                if !enabled("homeNotes") && !enabled("homeReading") && !enabled("homeArticle") {
                     return Ok(());
                 }
                 let book = Notebook::load(&self.paths).map_err(|_| Error::Storage)?;
@@ -97,7 +97,27 @@ impl App {
                 let reading = book.entries.iter().filter(|e| {
                     enabled("homeReading") && !e.archived && !e.read && e.body.is_none()
                 });
+                let recent = if enabled("homeArticle") {
+                    let articles = crate::storage::offline::load(&self.paths)?;
+                    let study = crate::storage::study::Study::load(&self.paths)?;
+                    study
+                        .places
+                        .iter()
+                        .filter(|p| p.cursor.progress < 10000)
+                        .filter_map(|p| {
+                            let a = &articles
+                                .iter()
+                                .find(|a| a.caption.url == p.url && a.edition() == p.edition)?
+                                .caption;
+                            Some((p.updated, (a.saved, a.title.clone(), p.cursor.progress)))
+                        })
+                        .max_by_key(|(updated, _)| *updated)
+                        .map(|(_, data)| data)
+                } else {
+                    None
+                };
                 self.send(&ToUi::HomeWidgets {
+                    recent,
                     notes: notes.clone().count(),
                     reading: reading.clone().count(),
                     pinned: notes
@@ -184,6 +204,12 @@ impl App {
                 let archive = self.center.archive.take().ok_or(Error::Changed)?;
                 self.center.owner = None;
                 let changes = archive.import(self.profile_data(), parts);
+                if parts.projects
+                    && let Ok(board) = crate::storage::projects::Board::load(&self.paths)
+                {
+                    self.board = Some(board);
+                    self.board_changed();
+                }
                 self.refresh_data(parts.settings);
                 self.send(&ToUi::ArchiveResult {
                     stage: "imported",

@@ -29,6 +29,21 @@ pub enum Language {
     En,
 }
 
+thread_local! {
+    // Меню движка и страницы ошибок создаются в потоке интерфейса без доступа к App.
+    // Язык общий для всех окон профиля, включая уже открытые вкладки.
+    static NATIVE_LANGUAGE: std::cell::Cell<Language> = const { std::cell::Cell::new(Language::Ru) };
+}
+
+pub fn set_native_language(language: Language) {
+    NATIVE_LANGUAGE.set(language);
+}
+
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub fn native_language() -> Language {
+    NATIVE_LANGUAGE.get()
+}
+
 pub const DISPLAY_NAME: &str = "Silqo";
 
 pub fn window_title(private: bool, language: Language) -> &'static str {
@@ -145,6 +160,36 @@ const ASSETS: &[Asset] = &[
         path: "/devices.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/devices.js"),
+    },
+    Asset {
+        path: "/batch.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/batch.css"),
+    },
+    Asset {
+        path: "/batch.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/batch.js"),
+    },
+    Asset {
+        path: "/study.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/study.css"),
+    },
+    Asset {
+        path: "/study.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/study.js"),
+    },
+    Asset {
+        path: "/studio.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/studio.css"),
+    },
+    Asset {
+        path: "/studio.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/studio.js"),
     },
     Asset {
         path: "/center.css",

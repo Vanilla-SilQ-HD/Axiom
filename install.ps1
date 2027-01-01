@@ -33,14 +33,27 @@ function Get-SilqoRelease {
 
         $key = [version]"$($Matches[1]).$build"
         if ($null -eq $best -or $key -gt $best.Version) {
-            $best = [pscustomobject]@{ Version = $key; Tag = $tag }
+            $payload = @($item.assets | Where-Object { $_.name -ceq $name -and $_.state -ceq 'uploaded' -and $_.size -gt 0 })
+            $best = [pscustomobject]@{ Version = $key; Tag = $tag; Payload = $payload }
         }
     }
     if ($null -eq $best) { throw "Нет подходящей сборки Silqo для Windows x64. Проверьте выпуски $releases" }
-    return $best.Tag
+    if ($best.Payload.Count -ne 1) { throw "Нужен один файл $name в выпуске Silqo." }
+    $digest = $best.Payload[0].digest
+    if ($null -ne $digest -and ($digest -isnot [string] -or $digest -cnotmatch '^sha256:[0-9a-fA-F]{64}\z')) {
+        throw 'Некорректная контрольная сумма GitHub.'
+    }
+    return $best
 }
 
-$tag = Get-SilqoRelease
+function Confirm-SilqoChecksum($digest, [string]$sum) {
+    if ($null -ne $digest -and $digest -ne "sha256:$sum") {
+        throw 'Контрольные суммы GitHub и SHA256SUMS.txt не совпали. Установка остановлена.'
+    }
+}
+
+$release = Get-SilqoRelease
+$tag = $release.Tag
 $base = "$releases/download/$tag"
 Write-Host "Silqo $tag"
 Write-Host "$base/$name"
@@ -58,6 +71,7 @@ try {
     })
     if ($hashes.Count -ne 1) { throw "В SHA256SUMS.txt нужна одна контрольная сумма для $name." }
 
+    Confirm-SilqoChecksum $release.Payload[0].digest $hashes[0]
     Invoke-WebRequest -Uri "$base/$name" -OutFile $download -UseBasicParsing
     if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -ne $hashes[0]) {
         throw 'Контрольная сумма Silqo не совпала. Установка остановлена.'

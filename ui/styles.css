@@ -1804,8 +1804,8 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .sv-bar{position:absolute;top:0;bottom:0;pointer-events:auto;cursor:col-resize;touch-action:none}
 .sv-bar::after{content:"";position:absolute;top:50%;left:50%;width:4px;height:40px;margin:-20px 0 0 -2px;border-radius:2px;background:var(--s3);transition:background-color var(--d1),height var(--d2) var(--e),margin var(--d2) var(--e)}
 .sv-bar:hover::after,.sv-bar.drag::after{height:64px;margin-top:-32px;background:var(--acc)}
-.content.sv .newtab{inset:2px auto 2px var(--sv-nt-x,0);width:var(--sv-nt-w,100%);border-radius:2px}
-.content.sv .sleeping{inset:2px auto 2px var(--sv-zz-x,0);width:var(--sv-zz-w,100%)}
+.content.sv .newtab{inset:var(--sv-nt-y,2px) auto auto var(--sv-nt-x,0);width:var(--sv-nt-w,100%);height:var(--sv-nt-h,100%);border-radius:2px}
+.content.sv .sleeping{inset:var(--sv-zz-y,2px) auto auto var(--sv-zz-x,0);width:var(--sv-zz-w,100%);height:var(--sv-zz-h,100%)}
 /* В полосе пара — одна плашка из двух вкладок: общая обводка, между ними — черта. */
 .tablist .tab.svl,.tablist .tab.svr{--sv-ring:color-mix(in oklab,var(--acc) 45%,transparent)}
 .tablist .tab.svl{border-top-right-radius:0;border-bottom-right-radius:0;box-shadow:inset 1px 0 var(--sv-ring),inset 0 1px var(--sv-ring),inset 0 -1px var(--sv-ring)}

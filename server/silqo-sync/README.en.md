@@ -34,11 +34,19 @@ Use `--init` once. It creates `server-token` and refuses to overwrite an existin
 
 Starting with Preview 20, choose categories before connecting. This selection controls sending and receiving on the current device. Other devices keep their own settings. On a personal computer, you can select **Save connection using system encryption**. Reconnect in the sync panel after restarting Silqo. Preview 25 can also reconnect at startup if you explicitly enable it. The server receives a token for each request. The decryption key stays in the browser. Store a separate copy of the key for recovery.
 
-## Upgrading to Sync 2.0
+## Upgrading to Sync 3.0
 
-Stop the service, back up your data directory and run the updated `silqo_sync.py` with your existing arguments. Keep the current server token and browser key. Skip `--init` for an existing directory. The server handles `/v1` for the library and `/v2` for the extra categories under **Devices and tabs** in Preview 25. If your server only handles `/v1`, update the script or use a shared folder before enabling these categories.
+Stop the service and back up your data directory including `server-token`. Run the new `silqo_sync.py` with your existing arguments, token and browser key. Skip `--init`. Older clients keep using their own channels. No file conversion is necessary.
 
-A separate `<device ID>.sqdev` file stores the enabled categories, which can include links sent to other devices, open pages, portable settings, themes and projects with saved tabs, bookmarks and notes. All devices with the group key and access to the server can read these snapshots. The selected recipient controls where a link appears. Links expire after seven days. Files and backups can persist longer.
+| Path | Device file | Contents |
+| --- | --- | --- |
+| `/v1` | `.silqo` | Library since Preview 15, with category selection since Preview 20. |
+| `/v2` | `.sqdev` | Links, open tabs, portable settings, themes and projects with notes, bookmarks and tabs since Preview 25. |
+| `/v3` | `.sqread` | Text and position for up to eight recent saved articles with reading progress. Opt in on Preview 30 or later. |
+
+To continue a project, enable projects on both devices under **Devices and tabs**. Choose which projects the first device sends. An empty selection makes it receive projects only. To carry over reading progress, enable articles on both devices. Sync the sender first, then the recipient. Choose **Devices → Review → Continue project** on the second computer. This action is available for a new project with saved tabs. For an existing project, compare the changes and find the article under **Sharing**. Comments, quotes and tags stay local.
+
+If your server supports only `/v1` and `/v2`, leave articles off until you upgrade. Shared folders only require updating the browsers. For direct sharing, select up to 32 tabs at a time. Every device with the group key and access to the server can read the snapshots. The selected recipient controls where a link appears. Links expire after seven days. Files and backups can persist longer.
 
 ## Access from other devices
 
@@ -55,14 +63,14 @@ sync.example.org {
 }
 ```
 
-Enter `https://sync.example.org` in Silqo. The proxy must forward `Authorization`, `Content-Length`, `If-Match` and `If-None-Match`, allow GET and PUT and respond without redirects. Disable caching and logging of authorization headers. If you use a URL prefix, strip it before forwarding the request. Silqo appends `/v1` and `/v2` automatically. Route both paths through the proxy.
+Enter `https://sync.example.org` in Silqo. The proxy must forward `Authorization`, `Content-Length`, `If-Match` and `If-None-Match`, allow GET and PUT and respond without redirects. Disable caching and logging of authorization headers. If you use a URL prefix, strip it before forwarding the request. Silqo appends `/v1`, `/v2` and `/v3` automatically. Route all three paths through the proxy.
 
 ## Data and backups
 
 - Silqo exchanges bookmarks, collections, manually saved sessions, notes and reading list entries, including the archive. Deletions do not propagate. The server and shared folder are separate storage locations. Keep independent backups.
 - Concurrent edits to a note’s text keep both versions. Duplicate links are skipped. Different sessions with the same name get a suffix.
 - Each profile writes one `<device ID>.silqo` file for its library. Silqo encrypts its contents with [AES-256-GCM](https://docs.rs/aes-gcm/0.10.3/aes_gcm/) in the browser. The server sees device IDs, sizes, request times and the access token. Protect storage and backups from replacement and rollback to older files.
-- Server limits apply to each version separately, with 16 devices, 32 MiB per file and 64 MiB total. The browser also limits each Sync 2.0 snapshot to 10 MiB. Use one process per vault. On a key, file or limit error, check the settings, back up your data directory and retry.
+- Server limits apply to each version separately, with 16 devices, 32 MiB per file and 64 MiB total. The browser also limits each device and reading snapshot to 10 MiB. Use one process per vault. On a key, file or limit error, check the settings, back up your data directory and retry.
 - To make a backup, stop the server and copy its data directory including `server-token`. Store the sync key separately. To rotate the token, set the service environment variable `SILQO_SYNC_TOKEN` to a random 32–128 character string using ASCII letters, digits, `_` and `-`. It takes priority over the file. Restart the server and update the token in each client.
 
 From the full source tree, run `python3 -B server/silqo-sync/test_sync.py --client` to launch a temporary loopback server and exercise two test profiles through the Rust client.

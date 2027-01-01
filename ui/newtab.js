@@ -533,7 +533,7 @@ function createNewtab(ax) {
     edit.title = uiText('Настроить главную страницу');
     edit.setAttribute('aria-label', edit.title);
     edit.innerHTML = icon('pen');
-    edit.addEventListener('click', () => ax.openSettings('home'));
+    edit.addEventListener('click', () => ax.customize());
     $('#newtab').append(edit);
   }
   if (incognito) {

@@ -9,9 +9,12 @@ use super::{
     history::{self, History},
     notebook::{Entry, Notebook},
     now_secs,
+    offline::{self, Article},
     passwords::{ArchiveEnvelope, Secret},
     pinned::{self, Pin, Pinned},
     profiles::read_checked,
+    projects::Board,
+    study::Study,
     tab_library::{Error, Library, eligible},
 };
 use crate::settings::Settings;
@@ -33,6 +36,12 @@ pub struct Selection {
     pub reading: bool,
     pub history: bool,
     pub pins: bool,
+    #[serde(default)]
+    pub projects: bool,
+    #[serde(default)]
+    pub offline: bool,
+    #[serde(default)]
+    pub study: bool,
 }
 impl Selection {
     fn parts(self) -> Parts {
@@ -44,7 +53,14 @@ impl Selection {
         }
     }
     pub fn any(self) -> bool {
-        self.parts().any() || self.notes || self.reading || self.history || self.pins
+        self.parts().any()
+            || self.notes
+            || self.reading
+            || self.history
+            || self.pins
+            || self.projects
+            || self.offline
+            || self.study
     }
 }
 
@@ -59,6 +75,9 @@ pub struct Summary {
     pub reading: usize,
     pub history: usize,
     pub pins: usize,
+    pub projects: usize,
+    pub offline: usize,
+    pub study: usize,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -70,6 +89,12 @@ pub struct Archive {
     entries: Vec<Entry>,
     visits: Vec<history::Entry>,
     pins: Vec<Pin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    projects: Option<Board>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    offline: Vec<Article>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    study: Option<Study>,
 }
 impl std::fmt::Debug for Archive {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -133,6 +158,21 @@ impl Archive {
             entries,
             visits,
             pins,
+            projects: if s.projects {
+                Some(Board::load(p.paths)?.for_archive())
+            } else {
+                None
+            },
+            offline: if s.offline {
+                offline::load(p.paths)?
+            } else {
+                vec![]
+            },
+            study: if s.study {
+                Some(Study::load(p.paths)?)
+            } else {
+                None
+            },
         })
     }
 
@@ -141,6 +181,9 @@ impl Archive {
             && self.personal.as_ref().is_none_or(|prefs| {
                 self.data.as_ref().is_some_and(|b| b.parts().settings) && prefs.valid()
             })
+            && self.projects.as_ref().is_none_or(Board::valid)
+            && self.study.as_ref().is_none_or(Study::valid)
+            && offline::valid(&self.offline)
             && Notebook::valid(&self.entries)
             && self.visits.len() <= history::MAX_ENTRIES
             && self
@@ -167,6 +210,11 @@ impl Archive {
             reading: self.entries.len() - notes,
             history: self.visits.len(),
             pins: self.pins.len(),
+            projects: self.projects.as_ref().map_or(0, |b| {
+                b.projects.len() + b.rules.len() + b.timeline.len() + usize::from(b.by_site)
+            }),
+            offline: self.offline.len(),
+            study: self.study.as_ref().map_or(0, Study::count),
         }
     }
 
@@ -255,6 +303,34 @@ impl Archive {
                 return Err(Error::Limit);
             }
         }
+        let mut projects = None;
+        if s.projects
+            && let Some(src) = self.projects
+        {
+            let mut board = Board::load(p.paths)?;
+            changed.projects = board.import(src)?;
+            if changed.projects != 0 {
+                projects = Some(board);
+            }
+        }
+        let mut articles = None;
+        if s.offline && !self.offline.is_empty() {
+            let mut data = offline::load(p.paths)?;
+            changed.offline = offline::merge(&mut data, self.offline)?;
+            if changed.offline != 0 {
+                articles = Some(data);
+            }
+        }
+        let mut study = None;
+        if s.study
+            && let Some(src) = self.study
+        {
+            let mut dst = Study::load(p.paths)?;
+            changed.study = dst.merge(src)?;
+            if changed.study != 0 {
+                study = Some(dst);
+            }
+        }
         if let Some(data) = self.data.filter(|_| s.parts().any()) {
             let mut plan =
                 data.plan(s.parts(), Library::load(p.paths)?, p.bookmarks, p.settings)?;
@@ -284,6 +360,15 @@ impl Archive {
             pins.save(p.paths).map_err(|_| Error::Partial)?;
             *p.pins = pins;
         }
+        if let Some(mut board) = projects {
+            board.save_import(p.paths).map_err(|_| Error::Partial)?;
+        }
+        if let Some(articles) = articles {
+            offline::persist(p.paths, &articles).map_err(|_| Error::Partial)?;
+        }
+        if let Some(mut study) = study {
+            study.save(p.paths).map_err(|_| Error::Partial)?;
+        }
         Ok(changed)
     }
 }
@@ -311,6 +396,9 @@ mod tests {
             reading: true,
             history: true,
             pins: true,
+            projects: true,
+            offline: true,
+            study: true,
         };
         let mut library = Library::default();
         library.begin(0)?;
@@ -327,6 +415,32 @@ mod tests {
         let mut book = Notebook::default();
         book.note("", "", "Tester".into(), "Not in clear".into(), None)?;
         book.save(&root)?;
+        let mut board = Board::default();
+        board.change(
+            &root,
+            0,
+            super::super::projects::Edit::Create {
+                name: "Private project".into(),
+                icon: "".into(),
+                color: "purple".into(),
+            },
+            None,
+        )?;
+        Article::from_page(
+            "Title",
+            "https://example.test/a",
+            r#"{"blocks":[["p","Private article"]],"clipped":false}"#,
+        )?
+        .save(&root)?;
+        let mut study = Study::default();
+        study.add(
+            "https://example.test/a",
+            "Title",
+            "Private quote",
+            super::super::study::Color::Gold,
+            "Comment",
+        )?;
+        study.save(&root)?;
         let pass = || Secret::from("a secret phrase for a real test");
         let archive = Archive::collect(
             Profile {
@@ -347,6 +461,9 @@ mod tests {
             "Tester",
             "Not in clear",
             "Private history",
+            "Private project",
+            "Private quote",
+            "Private article",
             pass().expose(),
         ] {
             assert!(!text.contains(word));
@@ -378,6 +495,12 @@ mod tests {
                     ..s
                 },
             )?;
+            assert_eq!(report.projects, n);
+            assert_eq!(report.offline, n);
+            assert_eq!(report.study, n);
+            assert_eq!(Board::load(&target)?.projects[0].name, "Private project");
+            assert_eq!(Study::load(&target)?.quotes[0].text, "Private quote");
+            assert_eq!(offline::load(&target)?[0].search_text(), "Private article");
             assert_eq!(report.collections, 0);
             assert_eq!(report.settings, n);
             assert!(settings.memory_saver);

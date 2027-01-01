@@ -1,0 +1,30 @@
+[data-tint=gold]{--tint:#ffdc81}
+[data-tint=jade]{--tint:#9de6c9}
+[data-tint=sky]{--tint:#9fd7ff}
+[data-tint=rose]{--tint:#ffb6c8}
+[data-tint=lilac]{--tint:#d3bcff}
+:is(#hub,#pageView) .study-quote{border-left:4px solid var(--tint);background:color-mix(in srgb,var(--tint) 14%,transparent);padding:10px 14px;line-height:1.55;border-radius:4px;margin:0;white-space:pre-wrap;overflow:auto;max-height:155px;user-select:text;-webkit-user-select:text}
+#pageView mark{color:#211d28;background:var(--tint);border-radius:3px}
+.study-form,.study-list,.study-entry{display:flex;flex-direction:column;gap:12px;min-width:0}
+.study-form .hub-field{width:100%;margin:0;box-sizing:border-box}
+.study-form textarea{resize:vertical;min-height:66px;max-height:160px}
+.study-source{font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.study-entry{padding:14px;background:var(--s2);border-radius:var(--r)}
+.study-title{flex:1;min-width:86px}
+.study-entry .study-comment{white-space:pre-wrap;margin:0;line-height:1.5;overflow:auto;max-height:145px;user-select:text}
+.study-colors{display:flex;gap:10px}
+:is(#hub,#pageView) .study-colors button[data-tint]{border:2px solid var(--s1);outline:none;min-height:26px;width:26px;height:26px;border-radius:50%;background:var(--tint);padding:0}
+:is(#hub,#pageView) .study-colors button:is([aria-pressed=true],:focus-visible,:hover){outline:2px solid var(--t1);outline-offset:1px}
+#hub .study-chip{background:var(--hl);font-size:12px;border-radius:24px;padding:4px 9px;min-height:26px}
+#pageView .study-form{position:absolute;inset:auto 0 0 auto;z-index:2;max-height:100%;width:min(420px,100%);box-sizing:border-box;padding:20px;overflow:auto;box-shadow:var(--shadow);background:var(--s1);color:var(--t1);border:1px solid var(--line);border-radius:var(--r)}
+#pageView .study-form>*{flex-shrink:0}
+#pageView .study-form .hub-field{background:var(--bg);color:var(--t1);font:inherit;border:1px solid var(--line);border-radius:var(--r);line-height:1.4;padding:9px}
+#pageView .study-form .hub-row{justify-content:space-between}
+#pageView .study-form .hub-dim{margin:0;font-size:12px;color:var(--t2)}
+#pageView .study-form .hub-primary{background:color-mix(in srgb,var(--acc) 20%,var(--s1))}
+.study-form .study-error:empty{display:none}
+@media(max-height:500px){
+  #pageView>.hub-row{max-height:35%;overflow:auto;align-items:flex-start}
+  #pageView .pv-scroll{min-height:96px}
+  #pageView .hub-row button{font-size:12px;padding:5px 8px;min-height:27px}
+}

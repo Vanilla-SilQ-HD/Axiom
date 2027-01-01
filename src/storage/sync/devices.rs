@@ -34,14 +34,43 @@ pub struct Options {
     pub settings: bool,
     pub themes: bool,
     pub projects: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_ids: Option<Vec<String>>,
+    pub articles: bool,
     pub startup: bool,
 }
 impl Options {
     pub fn enabled(&self) -> bool {
-        self.receive || self.tabs || self.settings || self.themes || self.projects
+        self.receive || self.tabs || self.settings || self.themes || self.projects || self.articles
     }
     pub fn valid(&self) -> bool {
         valid_label(&self.name)
+            && self.project_ids.as_ref().is_none_or(|ids| {
+                let mut used = HashSet::new();
+                self.projects
+                    && ids.len() <= 64
+                    && ids.iter().all(|id| {
+                        id.len() == 24
+                            && id.bytes().all(|b| b.is_ascii_hexdigit())
+                            && used.insert(id)
+                    })
+            })
+    }
+
+    /// Вкладки и статьи из пространства проекта следуют тому же выбору.
+    /// Потерянная связь с проектом не должна открыть его содержимое для обмена.
+    pub fn shares_source(&self, board: Option<&Board>, project: Option<&str>) -> bool {
+        project.is_none_or(|id| board.is_some_and(|b| self.shares(b, id)))
+    }
+
+    pub fn shares(&self, board: &Board, id: &str) -> bool {
+        self.projects
+            && board.get(id).is_some()
+            && !board.archived.contains(id)
+            && self
+                .project_ids
+                .as_ref()
+                .is_none_or(|ids| ids.iter().any(|k| k == id))
     }
 }
 fn valid_label(name: &str) -> bool {
@@ -65,7 +94,17 @@ fn theme_value(k: &str, v: &Value) -> bool {
         || (k == "preset" && allowed(k, v))
 }
 fn preference(k: &str, v: &Value) -> bool {
-    k != "myThemes" && k != "preset" && !palette(k, v) && (portable(k, v) || allowed(k, v))
+    // В канале v2 остаются поля, которые принимает и Preview 25.
+    !matches!(
+        k,
+        "compactChrome" | "widgetOrder" | "homeProject" | "homeArticle" | "homeLater"
+    ) && !(k == "actsOrder"
+        && v.as_array()
+            .is_some_and(|a| a.iter().any(|key| key == "palette")))
+        && k != "myThemes"
+        && k != "preset"
+        && !palette(k, v)
+        && (portable(k, v) || allowed(k, v))
 }
 fn values(settings: &Settings, test: fn(&str, &Value) -> bool) -> Map<String, Value> {
     settings
@@ -112,7 +151,7 @@ pub fn tab_link(tab: &Tab) -> Option<Link> {
     }
     let link = Link {
         title: tab
-            .title
+            .label()
             .chars()
             .filter(|c| !c.is_control())
             .take(360)
@@ -180,7 +219,13 @@ impl Shared {
                 vec![]
             },
             projects: if opts.projects {
-                board.ok_or(Error::Storage)?.projects.clone()
+                let board = board.ok_or(Error::Storage)?;
+                board
+                    .projects
+                    .iter()
+                    .filter(|p| opts.shares(board, &p.id))
+                    .cloned()
+                    .collect()
             } else {
                 vec![]
             },
@@ -243,18 +288,18 @@ impl Shared {
     }
 }
 
-pub struct Peer {
+pub struct Peer<T = Shared> {
     size: usize,
     pub hash: String,
-    pub shared: Shared,
+    pub shared: T,
 }
-pub type Peers = BTreeMap<String, Arc<Peer>>;
+pub type Peers<T = Shared> = BTreeMap<String, Arc<Peer<T>>>;
 
 pub struct Transfer {
     pub data: Shared,
     pub options: Options,
     pub previous: Peers,
-    pub message: Option<Delivery>,
+    pub messages: Vec<Delivery>,
 }
 
 impl Client {
@@ -268,14 +313,54 @@ impl Client {
             mut data,
             previous,
             options,
-            message,
+            messages,
         } = transfer;
+        self.exchange_aux(
+            2,
+            previous,
+            Shared::validate,
+            |item| item.restrict(&options, &self.id),
+            |own, others| {
+                if options.receive
+                    && let Some(item) = own
+                {
+                    data.messages = item.messages.into_iter().filter(Delivery::live).collect();
+                }
+                if data.messages.len() + messages.len() > 64 {
+                    return Err(Error::Limit);
+                }
+                for msg in messages {
+                    if !options.receive || !others.get(&msg.to).is_some_and(|p| p.shared.receive) {
+                        return Err(Error::Changed);
+                    }
+                    data.messages.push(msg);
+                }
+                Ok(data)
+            },
+        )
+    }
+
+    /// Отдельные конверты устройств и статей используют те же ограничения
+    /// размера, проверку получателя, кэш и условную запись по ETag.
+    pub(super) fn exchange_aux<T: Serialize + serde::de::DeserializeOwned>(
+        &self,
+        version: u8,
+        previous: Peers<T>,
+        validate: fn(&T) -> Result<()>,
+        restrict: impl Fn(&mut T),
+        prepare: impl FnOnce(Option<T>, &Peers<T>) -> Result<T>,
+    ) -> Result<Peers<T>> {
+        self.running()?;
         let dir = match &self.target {
-            Target::Folder(root) => Some(root.join("devices-v2")),
+            Target::Folder(root) => Some(root.join(match version {
+                2 => "devices-v2",
+                3 => "reading-v3",
+                _ => return Err(Error::Format),
+            })),
             _ => None,
         };
         let mut ids = match (&self.target, &dir) {
-            (Target::Server(s), _) => s.list(2)?,
+            (Target::Server(s), _) => s.list(version)?,
             (Target::Folder(root), Some(path)) => {
                 folder::list(root)?;
                 folder::list(path)?
@@ -290,6 +375,7 @@ impl Client {
             return Err(Error::Format);
         }
         let mut others = Peers::new();
+        let mut own = None;
         let mut prior = None;
         let mut unchanged = None;
         let mut total = 0usize;
@@ -298,7 +384,7 @@ impl Client {
             let old = previous.get(&id);
             let bytes = match (&self.target, &dir) {
                 (Target::Folder(_), Some(path)) => Some(folder::get(path, &id)?),
-                (Target::Server(s), _) => s.get(2, &id, old.map(|p| &p.hash))?,
+                (Target::Server(s), _) => s.get(version, &id, old.map(|p| &p.hash))?,
                 _ => return Err(Error::Folder),
             };
             let Some(bytes) = bytes else {
@@ -324,17 +410,15 @@ impl Client {
                 others.insert(id, peer.clone());
                 continue;
             }
-            let clear = self.open(2, &id, &bytes)?;
-            let mut item: Shared = serde_json::from_slice(&clear).map_err(|_| Error::Format)?;
-            item.validate()?;
+            let clear = self.open(version, &id, &bytes)?;
+            let mut item: T = serde_json::from_slice(&clear).map_err(|_| Error::Format)?;
+            validate(&item)?;
             if id == self.id {
                 prior = Some(hash);
                 unchanged = Some(digest(&clear));
-                if options.receive {
-                    data.messages = item.messages.into_iter().filter(Delivery::live).collect();
-                }
+                own = Some(item);
             } else {
-                item.restrict(&options, &self.id);
+                restrict(&mut item);
                 others.insert(
                     id,
                     Arc::new(Peer {
@@ -345,22 +429,14 @@ impl Client {
                 );
             }
         }
-        if let Some(msg) = message {
-            if !options.receive || !others.get(&msg.to).is_some_and(|p| p.shared.receive) {
-                return Err(Error::Changed);
-            }
-            if data.messages.len() >= 64 {
-                return Err(Error::Limit);
-            }
-            data.messages.push(msg);
-        }
-        data.validate()?;
+        let data = prepare(own, &others)?;
+        validate(&data)?;
         let plain = Zeroizing::new(serde_json::to_vec(&data).map_err(|_| Error::Format)?);
         if plain.len() > LIMIT {
             return Err(Error::Limit);
         }
         if unchanged != Some(digest(&plain)) {
-            let bytes = self.seal(2, &plain)?;
+            let bytes = self.seal(version, &plain)?;
             if bytes.len() > LIMIT || total + bytes.len() > MAX_BATCH {
                 return Err(Error::Limit);
             }
@@ -369,7 +445,7 @@ impl Client {
                 (Target::Folder(_), Some(path)) => {
                     folder::put(path, &self.id, &bytes, prior.as_ref())?
                 }
-                (Target::Server(s), _) => s.put(2, &self.id, &bytes, prior.as_ref())?,
+                (Target::Server(s), _) => s.put(version, &self.id, &bytes, prior.as_ref())?,
                 _ => return Err(Error::Folder),
             }
         }

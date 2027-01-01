@@ -67,15 +67,35 @@
         <a href="${base}$lang-reader.png" data-view><img src="${base}$lang-reader.png" loading="lazy" alt="$read"><span>$read</span></a>
       </div>
     </section>
+    <section id="continue" class="handoff">
+      <div class="wrap section">
+        <div class="steps">
+          <span>$resumeOS</span>
+          <h2>$resumeTitle</h2>
+          <ol>
+            <li><h3>$step1</h3><p>$note1</p></li>
+            <li><h3>$step2</h3><p>$note2</p></li>
+            <li><h3>$step3</h3><p>$note3</p></li>
+          </ol>
+        </div>
+        <figure>
+          <a class="screen" href="${base}$lang-review.png" data-view aria-label="$zoom"><img src="${base}$lang-review.png" width="1726" height="1096" loading="lazy" alt="$resumeAlt"></a>
+          <figcaption>$resumeHint <a href="$repo/server/silqo-sync">$resumeLink</a></figcaption>
+        </figure>
+      </div>
+    </section>
     <section id="tour" class="wrap section">
       <h2>$tools</h2>
       <div class="tour">
         <figure>
-          <a class="screen" id="picture" href="${base}$lang-profiles.png" data-view aria-label="$zoom"><img src="${base}$lang-profiles.png" width="1726" height="1096" alt="$personal" loading="lazy"></a>
+          <a class="screen" id="picture" href="${base}$lang-grid.png" data-view aria-label="$zoom"><img src="${base}$lang-grid.png" width="1280" height="820" alt="$tilesTitle" loading="lazy"></a>
           <figcaption>$demo</figcaption>
         </figure>
         <div class="topics" role="group" aria-label="$gallery">
-          <details data-image="${base}$lang-profiles.png" open><summary>$personal</summary><p>$personalText</p></details>
+          <details data-image="${base}$lang-grid.png" open><summary>$tilesTitle</summary><p>$tilesText</p></details>
+          <details data-image="${base}$lang-widgets.png"><summary>$widgetsTitle</summary><p>$widgetsText</p></details>
+          <details data-image="${base}$lang-themes.png"><summary>$themesTitle</summary><p>$themesText</p></details>
+          <details data-image="${base}$lang-profiles.png"><summary>$personal</summary><p>$personalText</p></details>
           <details data-image="${base}$lang-sync.png"><summary>$synctitle</summary><p>$synctext</p></details>
           <details data-image="${base}$lang-tasks.png"><summary>$memory</summary><p>$memorytext</p></details>
           <details data-image="${base}$lang-archive.png"><summary>$backup</summary><p>$backuptext</p></details>

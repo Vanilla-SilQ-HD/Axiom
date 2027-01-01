@@ -11,7 +11,7 @@ body:
     attributes:
       label: Версия Silqo
       description: Видна в разделе «Настройки → Система».
-      placeholder: Например, Preview 25
+      placeholder: Например, Preview 30
     validations:
       required: true
   - type: textarea

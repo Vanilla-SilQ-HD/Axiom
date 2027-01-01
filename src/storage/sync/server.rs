@@ -70,7 +70,7 @@ impl Server {
 
     pub(super) fn list(&self, version: u8) -> Result<Vec<String>> {
         let (code, body) = self.request(version, "", None, None, 8192)?;
-        if version == 2 && code == 404 {
+        if version >= 2 && code == 404 {
             return Err(Error::Upgrade);
         }
         if code != 200 {

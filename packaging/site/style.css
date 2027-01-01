@@ -147,3 +147,21 @@ dialog button{display:block;margin:0 0 .7rem auto;width:2.6rem;height:2.6rem;bac
 .releases li::marker{color:var(--purple)}
 @media(max-width:1000px){.guides{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:580px){.start h2{width:100%;margin-bottom:.55rem}.guides{gap:1.5rem .85rem}.guides a{font-size:.96rem;gap:.65rem}.guides img{border-radius:.5rem}}
+
+.handoff{background:#eeedfb}
+.handoff .wrap{display:grid;grid-template-columns:1fr 1.24fr;gap:clamp(2rem,6vw,7.2rem);align-items:center}
+.steps>span{display:block;color:var(--purple);font-weight:600;margin-bottom:.9rem}
+.steps ol{counter-reset:step;list-style:none;padding:0;margin:2.1rem 0 0}
+.steps li{position:relative;padding-left:3.25rem}
+.steps li+li{margin-top:1.55rem}
+.steps li:before{counter-increment:step;content:counter(step);position:absolute;top:.1rem;left:0;display:grid;place-items:center;width:2.3rem;height:2.3rem;background:#dad4ff;color:#3920a2;font-size:1.05rem;font-weight:650;border-radius:50%}
+.steps h3{margin:0 0 .4rem;font-size:1.28rem;letter-spacing:-.02em}
+.steps p{font-size:1.045rem;line-height:1.56;color:var(--muted)}
+.handoff figcaption{font-size:.98rem;line-height:1.55}
+.handoff figcaption a{color:var(--purple);font-weight:600}
+.tour .screen img{object-fit:contain}
+@media(max-width:980px){
+  .handoff .wrap{grid-template-columns:1fr}
+  .handoff figure{width:min(100%,44rem);justify-self:center}
+}
+@media(max-width:520px){.steps li{padding-left:2.7rem}.steps li:before{width:1.94rem;height:1.94rem}}

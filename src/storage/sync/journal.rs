@@ -25,6 +25,8 @@ pub enum Outcome {
     Applied,
     Copied,
     Resolved,
+    Merged,
+    Restored,
     Withdrawn,
 }
 

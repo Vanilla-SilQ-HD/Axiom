@@ -90,6 +90,17 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call(path=url)[1], self.data)
         self.assertEqual(self.call(path=url, headers={"If-None-Match": sync.etag(self.data)})[0], 304)
 
+    def test_reading_channel_is_independent(self):
+        path = self.url.replace("/v1/", "/v3/")
+        self.assertEqual(self.call(path="/v3", headers={"Authorization": ""})[0], 401)
+        self.assertEqual(self.call("PUT", path, self.data, {"If-None-Match": "*"})[0], 204)
+        self.assertEqual(self.call("PUT", path, self.data, {"If-None-Match": "*"})[0], 412)
+        self.assertEqual(json.loads(self.call(path="/v3")[1]), {"devices": ["a" * 32], "version": 3})
+        self.assertEqual(self.call(path=path)[1], self.data)
+        self.assertEqual(self.call(path=path, headers={"If-None-Match": sync.etag(self.data)})[0], 304)
+        for channel in ("/v1", "/v2"):
+            self.assertEqual(json.loads(self.call(path=channel)[1])["devices"], [])
+
     def test_init_preserves_token(self):
         path = sync.init(self.root)
         original = path.read_bytes()
@@ -112,10 +123,12 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(len(files), 2)
         extra = list(self.root.glob("*.sqdev"))
         self.assertEqual(len(extra), 2)
-        for file in files + extra:
+        reading = list(self.root.glob("*.sqread"))
+        self.assertEqual(len(reading), 2)
+        for file in files + extra + reading:
             payload = file.read_bytes()
             self.assertTrue(payload.startswith(sync.MAGIC))
-            for forbidden in (b"https://", b"Sample text", self.token.encode(), b"private-"):
+            for forbidden in (b"https://", b"Sample text", b"Only in v3", self.token.encode(), b"private-"):
                 self.assertNotIn(forbidden, payload)
 
 

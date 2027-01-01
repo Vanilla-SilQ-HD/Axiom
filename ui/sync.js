@@ -1,6 +1,6 @@
 // В состояние настроек, тему и резервные копии ключ и токен не попадают.
 // Подключение при запуске включается отдельно для сохранённого подключения.
-function createSync({ send, setOverlay, copyText, incognito, review }) {
+function createSync({ send, setOverlay, copyText, incognito, review, projects }) {
   const $ = (id) => document.getElementById(id);
   const dialog = $('syncDialog');
   const key = $('syncKey');
@@ -11,7 +11,7 @@ function createSync({ send, setOverlay, copyText, incognito, review }) {
   const folder = $('syncFolder');
   const info = $('syncMessage');
   const errors = {
-    upgrade:uiText("Обновите сервер Silqo Sync для функций Preview 25 или отключите дополнительные категории."),
+    upgrade:uiText("Обновите сервер Silqo Sync или отключите неподдерживаемые категории."),
     storage: uiText('Не удалось прочитать или сохранить данные профиля. Проверьте свободное место и повторите обмен.'),
     folder: uiText('Выберите доступную папку вне профиля Silqo.'),
     address: uiText('Используйте HTTPS. HTTP доступен только на этом компьютере.'),
@@ -60,6 +60,13 @@ function createSync({ send, setOverlay, copyText, incognito, review }) {
     if (value === 'folder') token.value = '';
     message();
   }
+  const projectSync=advanced.find(v=>v.dataset.device==='projects');
+  const allProjects=$('syncAllProjects'),projectList=$('syncProjectList');
+  function projectMode(){
+    $('syncProjectOptions').hidden=!projectSync.checked;
+    $('syncPickProjects').hidden=allProjects.checked;
+  }
+  projectSync.onchange=allProjects.onchange=projectMode;
   function clearOptions() {
     $('syncAuto').checked = false;
     $('syncBoot').checked=false;
@@ -67,6 +74,15 @@ function createSync({ send, setOverlay, copyText, incognito, review }) {
     $('syncAdvanced').open=false;
     $('syncLabel').value='';
     for(const input of advanced)input.checked=false;
+    projectList.replaceChildren();
+    allProjects.checked=true;
+    for(const p of projects()||[]){
+      const label=document.createElement('label'),check=document.createElement('input'),name=document.createElement('span');
+      check.type='checkbox';check.value=p.id;
+      label.className='sync-check';name.textContent=p.name;
+      label.append(check,name);projectList.append(label);
+    }
+    projectMode();
     $('syncStoreHint').hidden = true;
     $('syncStore').checked = false;
     $('syncPickParts').open = false;
@@ -142,6 +158,11 @@ function createSync({ send, setOverlay, copyText, incognito, review }) {
       $('syncInterval').textContent = m.automatic ? uiText('Каждые 5 минут до выхода из Silqo') : uiText('Синхронизация вручную');
       for (const p of parts) p.checked = m.filter?.[p.dataset.share] !== false;
       $('syncKinds').textContent = [...parts.filter(p=>p.checked),...advanced.filter(p=>m.devices?.[p.dataset.device])].map(p=>p.parentNode.textContent).join(' · ');
+      if(Array.isArray(m.devices?.project_ids)){
+        const ids=new Set(m.devices.project_ids);
+        const names=(projects()||[]).filter(p=>ids.has(p.id)).map(p=>p.name);
+        $('syncKinds').textContent+=' · '+(names.length?names.join(', '):uiText('Если ничего не выбрано, вы будете только получать проекты.'));
+      }
       stats(m.report);
     }
     message(m.error ? errors[m.error] || errors.network : '', !!m.error);
@@ -164,6 +185,9 @@ function createSync({ send, setOverlay, copyText, incognito, review }) {
     }
     go.disabled = true;
     devices.name=$('syncLabel').value.trim();
+    if(devices.projects&&!allProjects.checked){
+      devices.project_ids=Array.from(projectList.querySelectorAll('input:checked'),v=>v.value);
+    }
     devices.startup=$('syncStore').checked&&$('syncBoot').checked;
     action('connect', { mode, devices, key: key.value.trim(), base: server ? base.value.trim() : '',
       token: server ? token.value.trim() : '', automatic: $('syncAuto').checked, filter, remember: $('syncStore').checked });

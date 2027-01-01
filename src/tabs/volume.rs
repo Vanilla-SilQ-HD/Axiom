@@ -30,7 +30,7 @@
 pub const FULL: u8 = 100;
 
 /// Скрипт в каждом фрейме вкладки (см. описание модуля).
-pub const SCRIPT: &str = r#"(() => {
+pub const SCRIPT: &str = r#"((enableGraph) => {
   const W = window;
   const TAG = '__silqoVolume';
   const call = Reflect.apply;
@@ -43,7 +43,9 @@ pub const SCRIPT: &str = r#"(() => {
   let route = () => {};
 
   // ---------- <audio> и <video>: на деле своя громкость × множитель ----------
-  quiet(() => {
+  let tracking = false;
+  function mediaVolume() {
+    tracking = true;
     const P = HTMLMediaElement.prototype;
     const d = desc(P, 'volume');
     const get = d.get, set = d.set;
@@ -137,10 +139,13 @@ pub const SCRIPT: &str = r#"(() => {
     for (const type of ['loadstart', 'play']) {
       W.addEventListener(type, (e) => catchUp(call(target, e, [])), true);
     }
-  });
+  }
+  // На WebKitGTK не меняем обработку медиа до первой регулировки и
+  // не вмешиваемся в граф звука. Видео остаётся в конвейере WebKit.
+  if (enableGraph) quiet(mediaVolume);
 
   // ---------- Web Audio: destination живого контекста — через наш GainNode ----------
-  quiet(() => {
+  if (enableGraph) quiet(() => {
     const N = AudioNode.prototype;
     const connect = N.connect, disconnect = N.disconnect;
     const ctxOf = desc(N, 'context').get;
@@ -250,6 +255,7 @@ pub const SCRIPT: &str = r#"(() => {
     const setK = (v) => {
       if (typeof v !== 'number' || !(v >= 0 && v <= 1)) return;
       if (v !== k) {
+        if (!tracking && v !== 1) quiet(mediaVolume);
         k = v;
         for (const u of updates) quiet(u);
       }
@@ -271,7 +277,7 @@ pub const SCRIPT: &str = r#"(() => {
     Object.defineProperty(W, TAG, { value: (v) => { setK(v); } });
     if (!top) tell(up, '?');
   });
-})();"#;
+})"#;
 
 /// Громкость в допустимых пределах.
 pub fn clamp(volume: u8) -> u8 {
@@ -285,8 +291,9 @@ pub fn clamp(volume: u8) -> u8 {
 /// молчащую — а выключенную кнопкой вкладку не усыпляют. С выключенным звуком движка
 /// и 1 % в странице 0 % ведёт себя так же. Звук движка включается и выключается сразу,
 /// а скрипт доходит до страницы чуть позже — поэтому не 100 %, а 1 %: щелчка громкости
-/// при переходе через ноль нет. В WebKitGTK усыпление на звук не смотрит: там 0 — это 0.
-pub const ZERO_IS_MUTE: bool = cfg!(windows);
+/// при переходе через ноль нет. В WebKitGTK нулевой уровень тоже глушит весь webview,
+/// включая Web Audio, который на Linux остаётся под управлением сайта.
+pub const ZERO_IS_MUTE: bool = cfg!(any(windows, target_os = "linux"));
 
 /// Громкость, которую получает сама страница (см. [`ZERO_IS_MUTE`]).
 pub fn page_volume(volume: u8) -> u8 {
@@ -301,20 +308,13 @@ pub fn engine_muted(muted: bool, volume: u8) -> bool {
     muted || (ZERO_IS_MUTE && volume == 0)
 }
 
-/// Скрипт браузера для главного фрейма вкладки: задать громкость вкладки (0–100)
-/// странице и всем её фреймам. Выполнять через `script::run`: без жеста пользователя.
-/// Скрипт для вкладок этой платформы. На Linux громкость вкладок пока выключена:
-/// после 0.5.3 у тестера на WebKitGTK видео зависало (картинка стоит, звук идёт),
-/// а громкость там вживую не проверена — вернём, когда проверим.
-pub const PAGE_SCRIPT: &str = if cfg!(target_os = "linux") {
-    ""
-} else {
-    SCRIPT
-};
+/// В WebKitGTK управляем только аудио- и видеоэлементами. На остальных
+/// платформах граф подключается до первого скрипта страницы.
+pub static PAGE_SCRIPT: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!("{SCRIPT}({});", !cfg!(target_os = "linux")));
 
-/// Есть ли громкость вкладок на этой платформе.
-pub const SUPPORTED: bool = !cfg!(target_os = "linux");
-
+/// Скрипт браузера для главного фрейма вкладки и встроенных плееров.
+/// Выполнять через `script::run` без жеста пользователя.
 pub fn apply(volume: u8) -> String {
     let k = f64::from(page_volume(volume)) / f64::from(FULL);
     format!("typeof window.__silqoVolume === 'function' && window.__silqoVolume({k})")
@@ -358,6 +358,11 @@ mod tests {
     #[test]
     fn script_answers_apply() {
         // Браузер зовёт ту же функцию, что ставит скрипт, и её метка — та же, что в сообщениях.
+        assert!(PAGE_SCRIPT.ends_with(if cfg!(target_os = "linux") {
+            "(false);"
+        } else {
+            "(true);"
+        }));
         assert!(SCRIPT.contains("const TAG = '__silqoVolume';"));
         assert!(SCRIPT.contains("Object.defineProperty(W, TAG,"));
         assert!(apply(50).contains("window.__silqoVolume("));

@@ -15,6 +15,9 @@
 <link rel="stylesheet" href="tab-library.css">
 <link rel="stylesheet" href="desk.css">
 <link rel="stylesheet" href="center.css">
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="study.css">
+<link rel="stylesheet" href="batch.css">
 <link rel="stylesheet" href="page-tools.css">
 <link rel="stylesheet" href="hub.css">
 <link rel="stylesheet" href="personal.css">
@@ -36,6 +39,7 @@
     <button class="ib sm bm-more off" id="bmMore" aria-label="Остальные закладки" data-i="chevrons"></button>
   </nav>
 
+  <div id="batchBar" role="status" hidden></div>
   <div class="main" id="main">
     <aside class="side" id="side" data-drag>
       <div class="side-top" id="sideTop" data-drag></div>
@@ -52,13 +56,14 @@
       <!-- Разделённый вид: рамки половин (у активной — цвета акцента) и разделитель между
            ними. Страницы — нативные webview поверх рамок, места считает Rust. -->
       <div class="svw" id="svw">
-        <i class="sv-pane" id="svL"></i><i class="sv-pane" id="svR"></i>
+        <i class="sv-pane" id="svL"></i><i class="sv-pane" id="svR"></i><i class="sv-pane" hidden></i><i class="sv-pane" hidden></i>
         <div class="sv-bar" id="svBar" role="separator" aria-orientation="vertical" aria-label="Граница между вкладками" title="Потяните, чтобы изменить ширину. Двойной щелчок — поровну"></div>
       </div>
       <div class="newtab" id="newtab">
         <i class="nt-wall" aria-hidden="true"></i>
         <div class="nt-bg"><i class="nt-glow"></i></div>
         <div class="nt-main">
+          <div id="homeWordmark"><img src="logo.svg" alt="" width="24" height="24">Silqo</div>
           <div class="clock" id="clock"></div>
           <div class="date" id="date"></div>
           <div class="nt-search" id="ntSearch">
@@ -200,6 +205,7 @@
     <button class="ib" data-act="reload" title="Обновить (F5)" data-i="reload"></button>
   </div>
   <div class="tabs" id="tabs" data-drag>
+    <label id="projectPicker" hidden data-nodrag><span data-i="work"></span><b></b><select></select></label>
     <div class="tablist" id="tablist" role="tablist" data-drag></div>
     <button class="ib strip-step" id="tabsBack" data-i="arrowL" hidden title="Вкладки левее" aria-label="Вкладки левее"></button>
     <button class="ib strip-step" id="tabsNext" data-i="arrowR" hidden title="Вкладки правее" aria-label="Вкладки правее"></button>
@@ -264,7 +270,7 @@
     <button class="ib" id="syncClose" data-i="x" aria-label="Закрыть" title="Закрыть"></button>
   </header>
   <div id="syncScroll">
-    <p id="syncIntro">Выберите категории для обмена. Пароли, cookies, история посещений и локальные копии статей остаются на устройстве.</p>
+    <p id="syncIntro">Пароли, cookies и история посещений остаются на устройстве. Статьи передаются только с вашего согласия.</p>
     <div id="syncSaved" hidden>
       <button id="syncRecall" class="btn primary">Подключить сохранённое</button>
       <button id="syncForget" class="btn">Забыть подключение</button>
@@ -318,13 +324,22 @@
         </div>
       </details>
       <details id="syncAdvanced">
-        <summary>Устройства и вкладки · Sync 2.0</summary>
-        <p>Для этих функций нужен Silqo Preview 25 или новее. Если у вас свой сервер, обновите его.</p>
+        <summary>Устройства и вкладки · Sync 3.0</summary>
+        <p>Для передачи статей нужен Preview 30 на обоих устройствах. Если у вас свой сервер, обновите его.</p>
         <label class="sync-check"><input type="checkbox" data-device="receive"><span>Отправка и приём отдельных вкладок</span></label>
-        <label class="sync-check"><input type="checkbox" data-device="tabs"><span>Открытые вкладки обычных окон (до 100)</span></label>
+        <label class="sync-check"><input type="checkbox" data-device="tabs"><span>Вкладки вне проектов и в выбранных проектах (до 100)</span></label>
         <label class="sync-check"><input type="checkbox" data-device="settings"><span>Раскладка, быстрые клавиши и экономия ресурсов</span></label>
         <label class="sync-check"><input type="checkbox" data-device="themes"><span>Оформление и сохранённые темы</span></label>
         <label class="sync-check"><input type="checkbox" data-device="projects"><span>Проекты с заметками, закладками и сохранёнными вкладками</span></label>
+        <div id="syncProjectOptions" hidden>
+          <label class="sync-check"><input id="syncAllProjects" type="checkbox" checked><span>Отправлять все проекты, кроме архивных</span></label>
+          <div id="syncPickProjects" hidden>
+            <div id="syncProjectList"></div>
+            <p>Если ничего не выбрано, вы будете только получать проекты.</p>
+          </div>
+        </div>
+        <label class="sync-check"><input type="checkbox" data-device="articles"><span>Статьи для продолжения чтения</span></label>
+        <p>Передаются текст и позиция восьми последних сохранённых статей, которые вы читали. Учитываются выбранные проекты и статьи вне проектов.</p>
         <label for="syncLabel">Название устройства</label>
         <input id="syncLabel" type="text" autocomplete="off" maxlength="40">
         <p>Адреса могут содержать личные данные. Используйте один ключ только на своих устройствах. Выбор получателя определяет, где покажется ссылка. Общий ключ открывает все файлы группы.</p>
@@ -488,6 +503,9 @@
 <script src="hub.js"></script>
 <script src="page-tools.js"></script>
 <script src="devices.js"></script>
+<script src="batch.js"></script>
+<script src="study.js"></script>
+<script src="studio.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

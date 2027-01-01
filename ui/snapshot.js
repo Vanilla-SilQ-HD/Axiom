@@ -7,7 +7,7 @@
 // При закрытии Rust сначала показывает webview и лишь потом присылает clear.
 function createSnapshot(ax) {
   // side — вторая половина разделённого вида: тоже в области страницы, на своём месте.
-  const HOSTS = { page: '#content', side: '#content', ai: '#aiBody' };
+  const HOSTS = { page: '#content', side: '#content', side2: '#content', side3: '#content', ai: '#aiBody' };
   // Настройкам снимок не нужен: это отдельная вкладка, под ней страницы нет.
   const POPUPS = { sug: '#sug', dl: '#dlp', upd: '#upp', trp: '#trp', tabm: '#tabm', onb: '#onb' };
   // Rust ждёт снимок до 1 с (CAPTURE_LIMIT) и наш ответ 250 мс — дольше окно не придерживаем.
@@ -33,7 +33,7 @@ function createSnapshot(ax) {
       open = true;
       clearTimeout(leftTimer);
       const n = ax.native();
-      waiting = n.page != null || n.side != null || n.ai;
+      waiting = n.page != null || n.side != null || n.side2 != null || n.side3 != null || n.ai;
       if (waiting) waitTimer = setTimeout(reveal, WAIT_LIMIT);
     }
     if (waiting) hold(reason);
@@ -133,7 +133,7 @@ function createSnapshot(ax) {
   function sync() {
     const n = ax.native();
     if (shots.page && shots.page.tab !== n.page) drop('page');
-    if (shots.side && shots.side.tab !== n.side) drop('side');
+    for (const part of ['side', 'side2', 'side3']) if (shots[part] && shots[part].tab !== n[part]) drop(part);
     if (shots.ai && !n.ai) drop('ai');
     for (const k of Object.keys(shots)) place(k);
   }

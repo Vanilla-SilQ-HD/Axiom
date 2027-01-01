@@ -10,11 +10,7 @@ use wry::Rect;
 use super::{App, Win};
 use crate::{
     ipc::ToUi,
-    tabs::{
-        TabId,
-        split::{self, DEFAULT_RATIO},
-        zoom::Area,
-    },
+    tabs::{TabId, split::DEFAULT_RATIO, zoom::Area},
 };
 
 /// Столько после того, как вторая половина встала на экран, её фокус — не щелчок:
@@ -41,8 +37,10 @@ impl App {
             w: size.width,
             h: size.height,
         };
-        let [left, right] = split::panes(area, pair.ratio, framed);
-        vec![(pair.left, to_rect(left)), (pair.right, to_rect(right))]
+        pair.places(area, framed)
+            .into_iter()
+            .map(|(id, area)| (id, to_rect(area, scale, framed)))
+            .collect()
     }
 
     /// «Открыть рядом с текущей вкладкой»: активная вкладка окна остаётся слева
@@ -158,9 +156,12 @@ impl App {
 
     /// Пара только что встала на экран: вторая половина могла спать или ждать
     /// усыпления — теперь она на виду.
-    fn split_shown(&mut self) {
-        let side = self.active().and_then(|a| self.tabs.partner(a));
-        if let Some(side) = side {
+    pub(super) fn split_shown(&mut self) {
+        for side in self
+            .active()
+            .map(|id| self.tabs.companions(id))
+            .unwrap_or_default()
+        {
             if self.mini.as_ref().is_some_and(|s| s.id == side) {
                 self.mini_finish(side);
             }
@@ -188,9 +189,73 @@ impl App {
     }
 }
 
-fn to_rect(area: Area) -> Rect {
+fn to_rect(area: Area, scale: f64, framed: bool) -> Rect {
+    if cfg!(windows) && !framed {
+        // У панелей F11 общий край. Округление позиций и размеров независимо
+        // оставляет щель или лишний пиксель при дробном масштабе.
+        let edge = |v: f64| (v * scale).round() as i32;
+        let (x, y) = (edge(area.x), edge(area.y));
+        return Rect {
+            position: tao::dpi::PhysicalPosition::new(x, y).into(),
+            size: tao::dpi::PhysicalSize::new(
+                (edge(area.x + area.w) - x).max(1) as u32,
+                (edge(area.y + area.h) - y).max(1) as u32,
+            )
+            .into(),
+        };
+    }
     Rect {
         position: LogicalPosition::new(area.x, area.y).into(),
         size: LogicalSize::new(area.w, area.h).into(),
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use crate::tabs::split::Split;
+    #[test]
+    fn fullscreen_panes_cover_monitor_at_fractional_scales() {
+        for (width, height) in [
+            (1365, 767),
+            (1366, 768),
+            (1920, 1080),
+            (3840, 2160),
+            (5120, 1440),
+        ] {
+            for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.25] {
+                for ratio in [0.1, 0.314, 0.5, 0.65, 0.9] {
+                    for more in [[None, None], [Some(3), None], [Some(3), Some(4)]] {
+                        let split = Split {
+                            left: 1,
+                            right: 2,
+                            more,
+                            ratio,
+                        };
+                        let area = Area {
+                            x: 0.,
+                            y: 0.,
+                            w: f64::from(width) / scale,
+                            h: f64::from(height) / scale,
+                        };
+                        let mut rects = Vec::new();
+                        let mut covered = 0;
+                        for (_, place) in split.places(area, false) {
+                            let r = to_rect(place, scale, false);
+                            // Дочернее окно WebView2 ещё может видеть предыдущий DPI.
+                            let (x, y): (i32, i32) = r.position.to_physical::<i32>(1.0).into();
+                            let (w, h): (i32, i32) = r.size.to_physical::<i32>(1.0).into();
+                            assert!(x >= 0 && y >= 0 && x + w <= width && y + h <= height);
+                            for &(l, t, right, bottom) in &rects {
+                                assert!(x >= right || y >= bottom || x + w <= l || y + h <= t);
+                            }
+                            rects.push((x, y, x + w, y + h));
+                            covered += w * h;
+                        }
+                        assert_eq!(covered, width * height);
+                    }
+                }
+            }
+        }
     }
 }

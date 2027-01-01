@@ -335,6 +335,12 @@ fn tab_builder<'a>(
     } else {
         builder
     };
+    #[cfg(target_os = "linux")]
+    let builder = if super::fullscreen::inline_video() {
+        builder.with_initialization_script_for_main_only(include_str!("inline-video.js"), true)
+    } else {
+        builder
+    };
     let builder = builder
         .with_bounds(spec.bounds)
         .with_visible(spec.visible)
@@ -344,8 +350,7 @@ fn tab_builder<'a>(
         .with_initialization_script(super::sleep::DRAFT_TRACKER)
         .with_initialization_script(super::links::TRACKER)
         // Громкость вкладки — во всех фреймах: звук часто играет во встроенном плеере.
-        // (WebView2 и так ставит скрипты во фреймы.) На Linux скрипт пустой, см. `PAGE_SCRIPT`.
-        .with_initialization_script_for_main_only(super::volume::PAGE_SCRIPT, false)
+        .with_initialization_script_for_main_only(super::volume::PAGE_SCRIPT.as_str(), false)
         // Что играет и кнопки для островка — только главный фрейм (см. `media`).
         .with_initialization_script_for_main_only(super::media::PAGE_SCRIPT, true)
         // Скрытие рекламы — во всех фреймах (Windows; на Linux скрипт пустой).
@@ -1123,10 +1128,6 @@ pub fn set_low_memory(webview: &WebView) {
 #[cfg(not(windows))]
 pub fn set_low_memory(_webview: &WebView) {}
 
-/// Звук держит вкладку от усыпления только на Windows (см. [`is_playing_audio`]);
-/// в WebKitGTK усыпление на звук не смотрит (см. `volume::ZERO_IS_MUTE`).
-pub const AUDIO_KEEPS_AWAKE: bool = cfg!(windows);
-
 /// Вкладка ушла в фон (`true`) или снова на экране (`false`). Windows: фоновой
 /// WebView2 держит память в экономном режиме — сбрасывает кэши и отдаёт системе что
 /// может, а страница и звук работают дальше. Так советует сама Microsoft для
@@ -1175,7 +1176,15 @@ pub fn is_playing_audio(webview: &WebView) -> bool {
     unsafe { core.IsDocumentPlayingAudio(&mut playing) }.is_ok() && playing.as_bool()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub fn is_playing_audio(webview: &WebView) -> bool {
+    use gtk::glib::prelude::*;
+    use wry::WebViewExtUnix;
+    let view = webview.webview();
+    view.find_property("is-playing-audio").is_some() && view.property::<bool>("is-playing-audio")
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn is_playing_audio(_webview: &WebView) -> bool {
     false
 }

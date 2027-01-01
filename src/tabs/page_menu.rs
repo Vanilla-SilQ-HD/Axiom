@@ -26,9 +26,12 @@ pub enum Item {
 impl Item {
     #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     fn label(self) -> &'static str {
-        match self {
-            Item::Translate => "Перевести страницу",
-            Item::Original => "Показать оригинал",
+        use crate::ui::{Language, native_language};
+        match (self, native_language()) {
+            (Item::Translate, Language::Ru) => "Перевести страницу",
+            (Item::Original, Language::Ru) => "Показать оригинал",
+            (Item::Translate, Language::En) => "Translate page",
+            (Item::Original, Language::En) => "Show original",
         }
     }
 }
@@ -257,6 +260,18 @@ pub fn install(_webview: &WebView, _tab: TabId, _events: EventLoopProxy<UserEven
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn change_language_without_recreating_tabs() {
+        use crate::ui::{Language, set_native_language};
+        set(77, Some(Item::Translate));
+        set_native_language(Language::En);
+        assert_eq!(item(77).map(Item::label), Some("Translate page"));
+        assert_eq!(Item::Original.label(), "Show original");
+        set_native_language(Language::Ru);
+        assert_eq!(item(77).map(Item::label), Some("Перевести страницу"));
+        set(77, None);
+    }
 
     const LINE: Slot = Slot::Separator;
     const INSPECT: Slot = Slot::Inspect;

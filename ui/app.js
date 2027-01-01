@@ -83,11 +83,13 @@
     bgDim: 0.25, bgNewtab: true, glass: 0.5, glassBlur: 18, depth: 0,
     windowIcon: 'classic', homeClock: true, homeDate: true, homeSearch: true,
     ...(betaBuild ? { liquidGlass: false } : {}),
+    compactChrome:false,homeProject:true,homeArticle:false,homeLater:true,
+    widgetOrder:['project','article','later','tasks','reading','notes','zone'],
     homeZone: '', homeReading: false, homeNotes: false, homeResources: false,
     homeTiles: true, homeSize: 'normal', homeLinks: true,
     // Свои цвета частей поверх темы; пусто — из темы.
     colTab: '', colOmni: '', colText: '', colIcons: '',
-    barOrder: ['nav', 'tabs', 'omni', 'acts'], actsOrder: ['dl', 'ext', 'net', 'ai', 'tasks', 'history', 'sync', 'desk', 'library', 'profiles', 'set'],
+    barOrder: ['nav', 'tabs', 'omni', 'acts'], actsOrder: ['dl', 'ext', 'net', 'ai', 'tasks', 'history', 'sync', 'palette', 'desk', 'library', 'profiles', 'set'],
     showTasks: false, showHistory: false, showSync: false, showLibrary: true,
     // Рабочие пространства (переключатель) и открепляемая боковая панель: sideFree —
     // панель откреплена, sideFold — что от неё остаётся: 'icons' — значки, 'hide' — ничего.
@@ -114,13 +116,12 @@
   let prevActive = null;
 
   const activeTab = () => S.tabs.find((t) => t.id === S.active);
-  // Вторая половина разделённого вида на экране (вкладка рядом с активной) или null.
-  const sideTab = () => {
+  function splitIds() {
     const p = S.split;
-    if (!p || (p.left !== S.active && p.right !== S.active)) return null;
-    const id = p.left === S.active ? p.right : p.left;
-    return S.tabs.find((t) => t.id === id) || null;
-  };
+    return p ? [p.left, p.right, ...(p.more || [])] : [];
+  }
+  const sideTabs = () => splitIds().filter(id => id !== S.active).map(id => S.tabs.find(t => t.id === id));
+  const sideNew = () => sideTabs().find(t => t?.url === NEWTAB);
 
   // ---------- разделённый вид (src/tabs/split.rs) ----------
   // Две вкладки рядом. Места половин — по той же формуле, что у Rust (`split::panes`):
@@ -134,22 +135,28 @@
     const r = Number.isFinite(ratio) ? Math.min(0.9, Math.max(0.1, ratio)) : 0.5;
     return Math.min(room - SV.min, Math.max(SV.min, Math.round(room * r)));
   }
-  // Половины от левого края области страницы: { left, right } — x и ширина вместе
-  // с рамкой, l и r — их вкладки. null — страница одна.
+  // Совпадает с Split::places, координаты с учётом рамки.
   function svPanes() {
-    const p = S.split;
-    if (!p || !sideTab()) return null;
-    const w = Math.round($('#content').getBoundingClientRect().width);
-    const left = svLeft(w, svDrag ?? p.ratio);
-    return { left: { x: 0, w: left }, right: { x: left + SV.gap, w: Math.max(0, w - SV.gap - left) }, l: p.left, r: p.right };
+    const ids = splitIds();
+    if (!ids.includes(S.active) || ids.some(id => !S.tabs.some(t => t.id === id))) return null;
+    const c = $('#content').getBoundingClientRect();
+    const width = Math.round(c.width), height = Math.round(c.height);
+    const left = svLeft(width, svDrag ?? S.split.ratio);
+    const top = Math.round((height - SV.gap) / 2);
+    return ids.map((id, i) => {
+      const right = i === 1 || i === 3 || (i === 2 && ids.length === 3);
+      const full = ids.length === 2 || (i === 0 && ids.length === 3);
+      const y = i >= 2 ? top + SV.gap : 0;
+      return { id, x: right ? left + SV.gap : 0, y, w: right ? Math.max(0, width - SV.gap - left) : left,
+        h: Math.max(0, full ? height : y ? height - y : top) };
+    });
   }
-  // Где страница активной вкладки (CSS px окна): вся область, в разделённом виде — её половина.
   function pageRect() {
     const c = $('#content').getBoundingClientRect();
-    const p = svPanes();
+    const p = svPanes()?.find(pane => pane.id === S.active);
     if (!p) return c;
-    const pane = S.active === p.l ? p.left : p.right;
-    return new DOMRect(c.left + pane.x + SV.frame, c.top + SV.frame, Math.max(0, pane.w - 2 * SV.frame), Math.max(0, c.height - 2 * SV.frame));
+    return new DOMRect(c.left + p.x + SV.frame, c.top + p.y + SV.frame,
+      Math.max(0, p.w - 2 * SV.frame), Math.max(0, p.h - 2 * SV.frame));
   }
 
   // Рабочие пространства (src/tabs/mod.rs): в полосе — только вкладки открытого.
@@ -170,9 +177,10 @@
     // разделённого вида (side, split — она на экране) и панель ИИ.
     native() {
       const t = activeTab();
-      const s = sideTab();
-      const live = (x) => isPage(x) && !x.sleeping && !x.waking;
-      return { page: live(t) ? t.id : null, side: live(s) ? s.id : null, split: !!s, ai: S.aiOpen && aiReady && !isSettings(t) };
+      const live = x => x && isPage(x) && !x.sleeping && !x.waking ? x.id : null;
+      const sides = sideTabs().map(live);
+      const [side, side2, side3] = sides;
+      return { page: live(t), side, side2, side3, split: !!sides.length, ai: S.aiOpen && aiReady && !isSettings(t) };
     },
   });
   // Подсказки адресной строки, меню вкладок, панели и закладок и список загрузок
@@ -282,11 +290,12 @@
 
   // ---------- меню вкладки (ui/tabmenu.js) ----------
   const tm = createTabMenu({
+    batch:tab=>batch.open(null,tab),
     profile: INCOGNITO ? null : (tab) => profiles.openTab(tab),
     container: INCOGNITO ? null : (tab) => profiles.openTab(tab, true),
     collect: INCOGNITO ? null : (tab) => library.collect(tab),
     readLater: INCOGNITO ? null : (tab) => desk.queue(tab),
-    send, ms, esc, setOverlay, NEWTAB, tabs: () => S.tabs, canRestore: () => S.canRestore, volume: () => SYS.platform !== 'linux',
+    send, ms, esc, setOverlay, NEWTAB, tabs: () => S.tabs, canRestore: () => S.canRestore, mediaVolume: () => SYS.platform === 'linux',
     active: () => S.active,
     // Группы — только открытого пространства: в группу другого вкладку не поставить.
     groups: () => S.groups.filter(groupShown),
@@ -318,7 +327,7 @@
   const profiles = createProfiles({ esc, send, setOverlay, incognito: INCOGNITO });
   const library = createTabLibrary({ send, setOverlay, toast, incognito: INCOGNITO, tabNames: TAB_NAMES });
   const dataCenter = createDataCenter({ send, setOverlay, copyText, toast, incognito: INCOGNITO });
-  const syncPanel = createSync({ send, setOverlay, copyText, incognito: INCOGNITO, review:()=>hub.open('devices') });
+  const syncPanel = createSync({ send, setOverlay, copyText, incognito: INCOGNITO, review:()=>hub.open('devices'),projects:()=>hub.prefs().projects });
   const rail = createVerticalTabs({ send, setA, renderTabs });
   const desk = createDesk({
     send, private: INCOGNITO, start: () => A.deskStart, toast, activeTab, setOverlay, layout: queueLayout,
@@ -327,13 +336,22 @@
   });
   const hub=createHub({
     send, setOverlay, toast, hotkey, state:S, private:INCOGNITO, activeTab, spacesOn,
-    note:id=>desk.openNote(id), sync:()=>syncPanel.open(),
+    customize:which=>studio.show(which),note:id=>desk.openNote(id), quote:id=>pageTools.study.openQuote(id), sync:()=>syncPanel.open(),
   });
-  const pageTools=createPageTools({send,activeTab,tabTitle,hub,state:S,private:INCOGNITO,setOverlay,copyText,toast,
+  const batch=createTabBatch({state:S,private:INCOGNITO,send,hub,inSpace,spacesOn,layout:queueLayout,toast,sendTabs:tabs=>devices.sendTabs(tabs)});
+  const pageTools=createPageTools({send,openNote:id=>desk.openNote(id),activeTab,tabTitle,hub,state:S,private:INCOGNITO,setOverlay,copyText,toast,
     hole:holes.set,covered:()=>overlayReasons.size>0});
-  const devices=createDevices({hub,send,sync:syncPanel,activeTab,incognito:INCOGNITO});
+  const devices=createDevices({hub,send,sync:syncPanel,activeTab,incognito:INCOGNITO,toast});
   const diagnostic=createDiagnostic({send,hub,setOverlay,toast,incognito:INCOGNITO});
-  const widgets = createHomeWidgets({ send, desk, tabs: () => S.tabs, incognito: INCOGNITO });
+  const widgets = createHomeWidgets({ send, desk, tabs: () => S.tabs, incognito: INCOGNITO,hub,batch,orderOf });
+  const studio=createStudio({
+    hub,read:()=>A,defaults:DEFAULTS,orderOf,setOverlay,
+    advanced:()=>openSettings('home'),
+    save(changes){
+      Object.assign(A,changes);
+      applyAppearance();saveSettings(true);renderContent();widgets.refresh();
+    },
+  });
   $('#toolsSync').onclick = () => syncPanel.open();
   $('#toolsHistory').onclick = () => openHistory();
   $('#toolsTasks').onclick = () => send({ cmd: 'center', action: { op: 'tasks' } });
@@ -462,7 +480,7 @@
       $('#parts').append(pin, head);
     }
     // Кнопки справа: «Обновить» и ответы — всегда первыми, остальные — в своём порядке.
-    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], tasks: ['#toolsTasks'], history: ['#toolsHistory'], sync: ['#toolsSync'], desk: ['#hubBtn', '#deskBtn'], library: ['#libraryBtn'], profiles: ['#profileBtn'], set: ['#setBtn'] };
+    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], tasks: ['#toolsTasks'], history: ['#toolsHistory'], sync: ['#toolsSync'], palette:['#hubBtn'],desk: ['#deskBtn'], library: ['#libraryBtn'], profiles: ['#profileBtn'], set: ['#setBtn'] };
     // «»» — то, что не влезло в узкое окно, — всегда последней.
     actsEl.append(...['#bivBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
     bf.fit();
@@ -676,6 +694,7 @@
     newtab.configure(A, S.topSites);
     root.toggleAttribute('data-liquid', betaBuild && A.liquidGlass === true);
     if (INCOGNITO) incognitoLook(st);
+    app.classList.toggle('compact-chrome',A.compactChrome===true);
     app.classList.toggle('no-nav', !A.showNav);
     app.classList.toggle('no-ai-btn', !A.showAiBtn);
     app.classList.toggle('no-net-btn', A.showNetBtn === false);
@@ -1055,6 +1074,7 @@
         continue;
       }
       el.classList.toggle('on', active);
+      if(!el.classList.contains('batch-picked'))el.setAttribute('aria-selected',String(active));
       el.classList.toggle('wsx', !visible);
       el.classList.toggle('pin', !!t.pinned);
       el.classList.toggle('grp', !!g);
@@ -1133,8 +1153,6 @@
       strip.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 36 : e.deltaMode === 2 ? strip.clientWidth : 1);
       return;
     }
-    // Linux: громкость вкладок пока выключена (см. src/tabs/volume.rs).
-    if (SYS.platform === 'linux') return;
     const b = e.target.closest('.ta');
     const el = b && !b.hidden && e.target.closest('.tab');
     if (!el || el.classList.contains('out')) return;
@@ -1190,6 +1208,7 @@
     const id = +el.dataset.id;
     if (e.button === 1) { e.preventDefault(); send({ cmd: 'close_tab', id }); return; }
     if (e.button !== 0) return;
+    if (batch.pointer(e,id)) return;
     const onClose = !!e.target.closest('.tx');
     const onSound = !!e.target.closest('.ta');
     const vertical = app.dataset.layout === 'side';
@@ -1331,6 +1350,7 @@
     // Пустое место ряда вкладок — меню панели (ниже); в боковой панели меню нет.
     if (!el && A.layout !== 'side') return;
     e.preventDefault();
+    if (el && batch.selected().some(t=>t.id===+el.dataset.id)) return batch.open();
     if (el && !el.classList.contains('out')) tm.open(+el.dataset.id, e.clientX, e.clientY);
   });
   document.addEventListener('contextmenu', (e) => {
@@ -1544,7 +1564,7 @@
 
   // ---------- контент и новая вкладка (ui/newtab.js) ----------
   const newtab = createNewtab({
-    esc, send, ms, speed, setOverlay,
+    esc, send, ms, speed, setOverlay, customize:()=>studio.show(),
     colors: FAV_COLORS,
     system: () => SYS,
     // Поверх открыто окно (настройки, загрузки…): ввод с клавиатуры не перехватываем.
@@ -1571,7 +1591,7 @@
     const t = activeTab();
     // Новая вкладка на экране: активная или вторая половина пары рядом со страницей.
     const own = !t || t.url === NEWTAB;
-    const nt = own || sideTab()?.url === NEWTAB;
+    const nt = own || !!sideNew();
     const c = $('#content');
     c.classList.toggle('nt', nt);
     const zz = !!t && !own && (!!t.sleeping || !!t.waking);
@@ -1606,27 +1626,28 @@
     const p = svPanes();
     c.classList.toggle('sv', !!p);
     if (!p) return;
-    const put = (el, pane) => Object.assign(el.style, { left: pane.x + 'px', width: pane.w + 'px' });
-    put($('#svL'), p.left);
-    put($('#svR'), p.right);
-    put($('#svBar'), { x: p.left.w, w: SV.gap });
-    $('#svL').classList.toggle('on', S.active === p.l);
-    $('#svR').classList.toggle('on', S.active === p.r);
-    const pane = (id) => (id === p.l ? p.left : p.right);
+    document.querySelectorAll('.sv-pane').forEach((el, i) => {
+      const q = p[i];
+      el.hidden = !q;
+      if (!q) return;
+      el.classList.toggle('on', q.id === S.active);
+      Object.assign(el.style, { left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' });
+    });
+    Object.assign($('#svBar').style, { left: p[0].w + 'px', width: SV.gap + 'px' });
     const at = (name, id) => {
-      const q = pane(id);
-      c.style.setProperty(`--sv-${name}-x`, q.x + SV.frame + 'px');
-      c.style.setProperty(`--sv-${name}-w`, Math.max(0, q.w - 2 * SV.frame) + 'px');
+      const q = p.find(pane => pane.id === id) || p[0];
+      for (const key of ['x', 'y', 'w', 'h']) {
+        const size = key === 'w' || key === 'h';
+        c.style.setProperty(`--sv-${name}-${key}`, Math.max(0, q[key] + (size ? -2 : 1) * SV.frame) + 'px');
+      }
     };
-    const t = activeTab();
-    const s = sideTab();
-    at('nt', t?.url === NEWTAB || s?.url !== NEWTAB ? S.active : s.id);
+    at('nt', sideNew()?.id ?? S.active);
     at('zz', S.active);
   }
   // Щелчок (или клавиатура) в новой вкладке во второй половине делает её активной:
   // набранное в ней откроется в ней, а не в странице рядом.
   const sideNewtab = () => {
-    const s = sideTab();
+    const s = sideNew();
     if (s?.url === NEWTAB) send({ cmd: 'activate_tab', id: s.id });
   };
   $('#newtab').addEventListener('pointerdown', sideNewtab, true);
@@ -2353,7 +2374,7 @@
     return null;
   }
   document.addEventListener('keydown', (e) => {
-    if (diagnostic.isOpen() || pageTools.isOpen() || hub.isOpen() || extensionPrompt.open || profiles.isOpen() || library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
+    if (studio.isOpen() || diagnostic.isOpen() || pageTools.isOpen() || hub.isOpen() || extensionPrompt.open || profiles.isOpen() || library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
     const a = keyAction(e);
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
@@ -2370,6 +2391,7 @@
   }, true);
   function hotkey(a) {
     if(diagnostic.isOpen()||pageTools.isOpen())return;
+    if(studio.isOpen())return;
     if (hub.isOpen()) { if(a==='palette') hub.close(); return; }
     if (library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
     tm.close();
@@ -2596,7 +2618,9 @@
   // ---------- приём сообщений из Rust ----------
   function render() {
     renderSpaces();
+    hub.picker();
     renderTabs();
+    batch.refresh();
     renderContent();
     renderLoader();
     renderOmni();
@@ -2644,7 +2668,10 @@
       }
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
       if (Array.isArray(A.actsOrder) && !A.actsOrder.includes('desk')) {
-        A.actsOrder = A.actsOrder.flatMap(k => k === 'set' ? ['tasks','history','sync','desk','library','profiles','set'] : [k]);
+        A.actsOrder = A.actsOrder.flatMap(k => k === 'set' ? ['tasks','history','sync','palette','desk','library','profiles','set'] : [k]);
+      }
+      if(Array.isArray(A.actsOrder)&&!A.actsOrder.includes('palette')){
+        A.actsOrder=A.actsOrder.flatMap(k=>k==='desk'?['palette','desk']:[k]);
       }
       B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, memory_saver: !!s.memory_saver, energy_saver: s.energy_saver || 'off', no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_strict: !!s.adblock_strict, exit_history: !!s.exit_history, exit_downloads: !!s.exit_downloads, exit_permissions: !!s.exit_permissions, exit_blocked: !!s.exit_blocked, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: !!s.helper_ai, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       B.home_page = typeof s.home_page === 'string' ? s.home_page : '';
@@ -2786,6 +2813,7 @@
     bookmarks(m) { bm.onList(m); if (!INCOGNITO) desk.bookmarks(m.items || []); },
     sync_status(m) { syncPanel.status(m);devices.refresh(); },
     device_state(m){devices.update(m.view);},
+    device_diff(m){devices.diff(m);},
     device_result(m){devices.result(m);},
     center_error(m) { dataCenter.error(m); },
     recycle(m) { dataCenter.trash(m); },
@@ -2797,9 +2825,15 @@
       panels.setPower(m.budget);
     },
     startup_mode(m){diagnostic.status(m);},
-    work_ready(m) { hub.ready(m);pageTools.ready(); },
+    reminders(m){batch.reminders(m.rows);widgets.draw();},
+    batch_result(m){batch.result(m);},
+    work_ready(m) { hub.ready(m);pageTools.ready();widgets.draw(); },
     preview_image(m){pageTools.preview(m);},
     qr_code(m){pageTools.qr(m);},
+    study_state(m){pageTools.study.update(m);},
+    quote_draft(m){pageTools.study.draft(m);},
+    study_changed(m){pageTools.study.changed(m);},
+    article_matches(m){pageTools.matches(m);},
     reader_text(m){pageTools.read(m);},
     offline_list(m){pageTools.list(m);},
     tool_result(m){pageTools.result(m);},

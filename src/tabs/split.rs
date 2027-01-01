@@ -1,14 +1,6 @@
-//! Разделённый вид: две вкладки окна рядом, как в Chrome, Edge и Opera.
-//!
-//! Пара вкладок стоит в полосе рядом (левая — первой) и живёт, пока её не разъединят:
-//! открыта одна из них — на экране обе, каждая в своей половине области страницы,
-//! между ними — разделитель интерфейса, которым меняют ширину половин. Открыли
-//! вкладку вне пары — она на всю область, а пара ждёт в полосе. Активна та половина,
-//! по которой щёлкнули последней (её адрес в адресной строке, вокруг неё рамка акцента).
-//!
-//! Места половин считает Rust ([`panes`]), а интерфейс (`ui/app.js`, `splitPanes`)
-//! рисует рамки и разделитель по той же формуле: обе стороны знают только область
-//! страницы и долю левой половины.
+//! В одном окне можно открыть две, три или четыре страницы. Третья занимает
+//! нижнюю часть правого столбца, в сетке 2×2 нижняя строка идёт слева направо.
+//! Формулы для рамок в ui/app.js совпадают с `Split::places`.
 
 use tao::event_loop::EventLoopProxy;
 use wry::WebView;
@@ -28,28 +20,62 @@ pub const DEFAULT_RATIO: f64 = 0.5;
 const MIN_RATIO: f64 = 0.1;
 const MAX_RATIO: f64 = 0.9;
 
-/// Пара вкладок одного окна.
+/// Связанные вкладки одного окна.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Split {
     pub left: TabId,
     pub right: TabId,
+    pub more: [Option<TabId>; 2],
     /// Доля левой половины в области страницы (без промежутка).
     pub ratio: f64,
 }
 
 impl Split {
-    pub fn has(&self, id: TabId) -> bool {
-        self.left == id || self.right == id
+    pub fn ids(self) -> impl Iterator<Item = TabId> {
+        [self.left, self.right]
+            .into_iter()
+            .chain(self.more.into_iter().flatten())
     }
 
-    /// Вторая вкладка пары.
+    pub fn has(&self, id: TabId) -> bool {
+        self.ids().any(|t| t == id)
+    }
+
     pub fn other(&self, id: TabId) -> Option<TabId> {
-        if self.left == id {
-            Some(self.right)
-        } else if self.right == id {
-            Some(self.left)
-        } else {
-            None
+        self.has(id).then_some({
+            if id == self.left {
+                self.right
+            } else {
+                self.left
+            }
+        })
+    }
+
+    pub fn places(self, area: Area, framed: bool) -> Vec<(TabId, Area)> {
+        let [left, right] = panes(area, self.ratio, framed);
+        let rows = |column: Area| {
+            let gap = if framed { GAP + FRAME * 2.0 } else { 0.0 };
+            let top = ((column.h - gap) * 0.5).round().max(1.0);
+            [
+                Area { h: top, ..column },
+                Area {
+                    y: column.y + top + gap,
+                    h: (column.h - top - gap).max(1.0),
+                    ..column
+                },
+            ]
+        };
+        match self.more {
+            [Some(a), Some(b)] => {
+                let [tl, bl] = rows(left);
+                let [tr, br] = rows(right);
+                vec![(self.left, tl), (self.right, tr), (a, bl), (b, br)]
+            }
+            [Some(a), None] => {
+                let [tr, br] = rows(right);
+                vec![(self.left, left), (self.right, tr), (a, br)]
+            }
+            _ => vec![(self.left, left), (self.right, right)],
         }
     }
 }
@@ -135,6 +161,31 @@ mod tests {
     }
 
     #[test]
+    fn three_and_four_panes_cover_odd_sized_windows() {
+        let grid = Split {
+            left: 1,
+            right: 2,
+            more: [Some(3), Some(4)],
+            ratio: 0.6,
+        };
+        let rect = area(5., 30., 997., 581.);
+        let places = grid.places(rect, true);
+        assert_eq!(places.len(), 4);
+        for (_, pane) in &places[2..] {
+            assert_eq!(pane.y + pane.h + FRAME, 611.);
+        }
+        assert_eq!(places[0].1.h + 4. + GAP + places[0].1.y, places[2].1.y);
+        let three = Split {
+            more: [Some(3), None],
+            ..grid
+        }
+        .places(rect, false);
+        assert_eq!(three[0].1.h, 581.);
+        assert_eq!(three[1].1.y + three[1].1.h, three[2].1.y);
+        assert_eq!(three[2].1.x + three[2].1.w, 1002.);
+    }
+
+    #[test]
     fn halves_share_the_page_area() {
         let [l, r] = panes(area(10.0, 80.0, 1008.0, 600.0), 0.5, true);
         // (1008 − 8) / 2 = 500 на каждую половину, внутри — рамка 2 px.
@@ -181,6 +232,7 @@ mod tests {
     #[test]
     fn pair_knows_its_halves() {
         let s = Split {
+            more: [None; 2],
             left: 3,
             right: 7,
             ratio: 0.5,

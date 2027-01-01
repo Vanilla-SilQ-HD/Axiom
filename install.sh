@@ -20,8 +20,9 @@ best = None
 for release in json.load(sys.stdin):
     if release.get("draft") is not False:
         continue
-    files = {f.get("name") for f in release.get("assets", [])
-             if f.get("state") == "uploaded" and f.get("size", 0) > 0}
+    assets = [f for f in release.get("assets", [])
+              if f.get("state") == "uploaded" and f.get("size", 0) > 0]
+    files = {f.get("name") for f in assets}
     if not {package, "SHA256SUMS.txt"} <= files:
         continue
     tag = release.get("tag_name", "")
@@ -40,10 +41,20 @@ for release in json.load(sys.stdin):
     else:
         continue
     if best is None or key > best[0]:
-        best = key, tag
+        best = key, tag, [f for f in assets if f["name"] == package]
 if best:
-    print(best[1])
+    if len(best[2]) != 1:
+        sys.exit("Нужен один файл выбранного пакета в выпуске Silqo.")
+    digest = best[2][0].get("digest")
+    if digest is not None and (not isinstance(digest, str) or not re.fullmatch("sha256:[0-9a-fA-F]{64}", digest)):
+        sys.exit("Некорректная контрольная сумма GitHub.")
+    print(best[1], digest[7:].lower() if digest else "", sep="|")
 ' "$1" "$2"
+}
+
+confirm_checksum() {
+    [ -z "$1" ] || [ "$1" = "$(printf '%s' "$2" | tr 'A-F' 'a-f')" ] \
+        || die "контрольные суммы GitHub и SHA256SUMS.txt не совпали. Установка остановлена."
 }
 
 main() {
@@ -74,8 +85,10 @@ main() {
 
     items=$(fetch --max-time 45 "https://api.github.com/repos/$repo/releases?per_page=20") \
         || die "не удалось получить список выпусков с GitHub"
-    tag=$(printf '%s' "$items" | select_tag "$package" "$channel") \
+    selected=$(printf '%s' "$items" | select_tag "$package" "$channel") \
         || die "не удалось прочитать список выпусков Silqo"
+    tag=${selected%%|*}
+    digest=${selected#*|}
     [ -n "$tag" ] || die "нет подходящей сборки Silqo. Проверьте выпуски $releases"
     base="$releases/download/$tag"
     printf 'Silqo %s\n%s/%s\n' "$tag" "$base" "$package"
@@ -94,6 +107,7 @@ main() {
     sum=$(awk -v file="$package" 'NF == 2 && ($2 == file || $2 == "*" file) {print $1}' "$tmp/SHA256SUMS.txt")
     case "$sum" in *[!0-9a-fA-F]*) die "неверная или повторная запись SHA-256 для $package" ;; esac
     [ "${#sum}" -eq 64 ] || die "нет контрольной суммы для $package"
+    confirm_checksum "$digest" "$sum"
     fetch -o "$tmp/$package" "$base/$package"
     (cd "$tmp" && printf '%s  %s\n' "$sum" "$package" | sha256sum -c --status -) \
         || die "контрольная сумма Silqo не совпала. Установка остановлена."

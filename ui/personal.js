@@ -130,13 +130,16 @@ const personal = (() => {
   return { configure, keyboard, sync, label, zones };
 })();
 
-function createHomeWidgets({ send, desk, tabs, incognito }) {
+function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf }) {
   const root = document.getElementById('homeWidgets');
   let visible = false, settings = {}, stats = null, timer = null, requested = false;
   function card(key, text, count, line, action) {
     const node = document.createElement(action ? 'button' : 'div');
     node.className = 'home-widget';
     node.dataset.widget = key;
+    const glyph=hub.context.glyph(({project:'work',article:'file',later:'clock',reading:'library',notes:'compose',zone:'globe',tasks:'cpu'})[key]);
+    node.append(glyph);
+    node.title=line;
     for (const [tag, value] of [['span', text], ['b', count], ['small', line]]) {
       const child = document.createElement(tag);
       child.textContent = String(value);
@@ -161,14 +164,34 @@ function createHomeWidgets({ send, desk, tabs, incognito }) {
     }
     if (settings.homeReading) out.push(card('reading', en ? 'Unread' : 'Не прочитано', stats?.reading ?? '—', stats?.article || uiText('Список чтения'), () => desk.reveal('reading')));
     if (settings.homeNotes) out.push(card('notes', uiText('Заметки'), stats?.notes ?? '—', stats?.pinned || uiText('Боковая панель'), () => desk.reveal('notes')));
+    const project=hub.prefs().projects?.[0];
+    if(settings.homeProject && project) {
+      const summary=(en?'Tabs':'Вкладки')+' · '+project.tabs+'   '+(en?'Notes':'Заметки')+' · '+project.notes;
+      const tile=card('project',en?'Continue project':'Продолжить проект',project.name,summary,()=>send({cmd:'work',action:{op:'resume',id:project.id}}));
+      tile.title=project.name;
+      tile.dataset.color=project.color;
+      out.push(tile);
+    }
+    const recent=stats?.recent;
+    if(settings.homeArticle && recent){
+      const tile=card('article',en?'Resume reading':'Продолжить чтение',recent[1]||(en?'Article':'Статья'),Math.round(recent[2]/100)+'%',()=>send({cmd:'page_tool',action:{op:'open',saved:recent[0]}}));
+      tile.title=recent[1];tile.style.setProperty('--reading',Math.round(recent[2]/100)+'%');
+      out.push(tile);
+    }
+    if(settings.homeLater && batch.rows().length){
+      const rows=batch.rows();
+      out.push(card('later',en?'Snoozed':'Отложено',rows.length,rows[0].title||rows[0].url,()=>batch.open('list')));
+    }
+    const order=orderOf(settings.widgetOrder,['project','article','later','tasks','reading','notes','zone']);
+    out.sort((a,b)=>order.indexOf(a.dataset.widget)-order.indexOf(b.dataset.widget));
     root.replaceChildren(...out);
     root.hidden = !out.length;
   }
   function render(on, a) {
     visible = on && !incognito;
-    if (a.homeNotes !== settings.homeNotes || a.homeReading !== settings.homeReading || !visible) { stats = null; requested = false; }
-    settings = { homeZone: a.homeZone, homeNotes: a.homeNotes, homeReading: a.homeReading, homeResources: a.homeResources };
-    if (visible && (a.homeNotes || a.homeReading) && !requested) {
+    if (a.homeArticle !== settings.homeArticle || a.homeNotes !== settings.homeNotes || a.homeReading !== settings.homeReading || !visible) { stats = null; requested = false; }
+    settings = {homeArticle:a.homeArticle,homeLater:a.homeLater,homeProject:a.homeProject,widgetOrder:a.widgetOrder, homeZone: a.homeZone, homeNotes: a.homeNotes, homeReading: a.homeReading, homeResources: a.homeResources };
+    if (visible && (a.homeArticle || a.homeNotes || a.homeReading) && !requested) {
       requested = true;
       send({cmd:'center', action:{op:'widgets'}});
     }
@@ -177,9 +200,9 @@ function createHomeWidgets({ send, desk, tabs, incognito }) {
     draw();
   }
   function refresh() {
-    if (visible && (settings.homeReading || settings.homeNotes)) {
+    if (visible && (settings.homeArticle || settings.homeReading || settings.homeNotes)) {
       send({cmd:'center', action:{op:'widgets'}});
     }
   }
-  return { render, refresh, result(m) { if (visible) { stats = m; draw(); } } };
+  return { draw, render, refresh, result(m) { if (visible) { stats = m; draw(); } } };
 }

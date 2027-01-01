@@ -9,10 +9,13 @@ use super::{
 };
 use crate::tabs::{group_color, space_icon};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 const FILE: &str = "projects.json";
-const MAX_BYTES: u64 = 8 << 20;
+const CURRENT_BYTES: u64 = 8 << 20;
+pub(super) const MAX_BYTES: u64 = 24 << 20;
+const PER_PROJECT: usize = 12;
+const HISTORY: usize = 120;
 type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -25,6 +28,14 @@ pub struct Board {
     pub gestures: bool,
     pub previews: bool,
     pub pins: Vec<Link>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub auto: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub archived: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub homes: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub timeline: Vec<Project>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -67,6 +78,19 @@ pub struct Rule {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
+    Preferences {
+        id: String,
+        home: String,
+        auto: bool,
+    },
+    Archive {
+        id: String,
+        archived: bool,
+    },
+    Restore {
+        id: String,
+        version: String,
+    },
     Create {
         name: String,
         icon: String,
@@ -209,6 +233,50 @@ impl Project {
     }
 }
 
+fn merge_tabs(current: &mut Session, incoming: &Session) -> Result<()> {
+    let mut extra = incoming.clone();
+    let mut urls: HashSet<_> = current.tabs.iter().map(|t| t.url.clone()).collect();
+    for tab in &mut extra.tabs {
+        if !urls.insert(tab.url.clone()) {
+            tab.url.clear();
+        }
+        tab.space = None;
+        tab.pinned = false;
+    }
+    if extra.tabs.iter().all(|t| t.url.is_empty()) {
+        return Ok(());
+    }
+    // snapshot разрывает неполные группы разделённого вида. Ни одна старая
+    // панель не должна получить в соседи случайную вкладку.
+    let mut extra = tab_library::snapshot(extra)?;
+    let mut used: HashSet<_> = current
+        .groups
+        .iter()
+        .map(|g| g.id)
+        .chain(current.tabs.iter().filter_map(|t| t.group))
+        .collect();
+    let mut remap = BTreeMap::new();
+    let mut next = 1;
+    for mut group in extra.groups {
+        if remap.contains_key(&group.id) {
+            continue;
+        }
+        while !used.insert(next) {
+            next += 1
+        }
+        remap.insert(group.id, next);
+        group.id = next;
+        current.groups.push(group);
+    }
+    for tab in &mut extra.tabs {
+        tab.group = tab.group.and_then(|id| remap.get(&id).copied());
+    }
+    current.tabs.append(&mut extra.tabs);
+    current.windows[0].tabs = current.tabs.len();
+    *current = tab_library::snapshot(std::mem::take(current))?;
+    Ok(())
+}
+
 /// Снимок ровно одного пространства. Остальные адреса, служебные страницы
 /// и положение окна на экране не должны попасть в проект или в обмен.
 pub fn capture(mut s: Session, space: u64) -> Result<Session> {
@@ -239,7 +307,83 @@ pub fn capture(mut s: Session, space: u64) -> Result<Session> {
     tab_library::snapshot(s)
 }
 
+#[derive(Debug, Serialize)]
+pub struct Card<'a> {
+    id: &'a str,
+    name: &'a str,
+    icon: &'a str,
+    color: &'a str,
+    updated: u64,
+    tabs: usize,
+    notes: usize,
+}
+impl<'a> From<&'a Project> for Card<'a> {
+    fn from(p: &'a Project) -> Self {
+        Self {
+            id: &p.id,
+            name: &p.name,
+            icon: &p.icon,
+            color: &p.color,
+            updated: p.updated,
+            tabs: p.saved.as_ref().map_or(0, |s| s.tabs.len()),
+            notes: p.notes.len(),
+        }
+    }
+}
+#[derive(Debug, Serialize)]
+pub struct Version<'a> {
+    #[serde(flatten)]
+    card: Card<'a>,
+    version: &'a str,
+    links: usize,
+}
+#[derive(Debug, Serialize)]
+pub struct View<'a> {
+    revision: u64,
+    projects: &'a [Project],
+    rules: &'a [Rule],
+    by_site: bool,
+    previews: bool,
+    gestures: bool,
+    auto: &'a BTreeSet<String>,
+    archived: &'a BTreeSet<String>,
+    homes: &'a BTreeMap<String, String>,
+    timeline: Vec<Version<'a>>,
+}
 impl Board {
+    pub fn cards(&self) -> Vec<Card<'_>> {
+        let mut cards: Vec<_> = self
+            .projects
+            .iter()
+            .filter(|p| !self.archived.contains(&p.id))
+            .map(Card::from)
+            .collect();
+        cards.sort_by_key(|p| std::cmp::Reverse(p.updated));
+        cards
+    }
+    pub fn view(&self) -> View<'_> {
+        View {
+            revision: self.revision,
+            projects: &self.projects,
+            rules: &self.rules,
+            by_site: self.by_site,
+            gestures: self.gestures,
+            previews: self.previews,
+            auto: &self.auto,
+            archived: &self.archived,
+            homes: &self.homes,
+            timeline: self
+                .timeline
+                .iter()
+                .map(|p| Version {
+                    card: p.into(),
+                    version: &p.version,
+                    links: p.links.len(),
+                })
+                .collect(),
+        }
+    }
+
     pub fn load(paths: &Paths) -> Result<Self> {
         let b = read_checked::<Self>(&paths.root.join(FILE), MAX_BYTES)
             .map_err(|_| Error::Storage)?
@@ -247,7 +391,7 @@ impl Board {
         b.valid().then_some(b).ok_or(Error::Storage)
     }
 
-    fn valid(&self) -> bool {
+    pub(super) fn valid(&self) -> bool {
         let mut ids = HashSet::new();
         let mut domains = HashSet::new();
         self.revision < 1 << 53
@@ -256,6 +400,20 @@ impl Board {
                 .projects
                 .iter()
                 .all(|p| p.valid() && ids.insert(p.id.as_str()))
+            && self
+                .auto
+                .iter()
+                .chain(&self.archived)
+                .all(|id| ids.contains(id.as_str()))
+            && self
+                .homes
+                .iter()
+                .all(|(id, url)| ids.contains(id.as_str()) && eligible(url))
+            && self.timeline.len() <= HISTORY
+            && self
+                .timeline
+                .iter()
+                .all(|p| ids.contains(p.id.as_str()) && p.valid())
             && self.pins.len() <= 12
             && self.pins.iter().all(Link::valid)
             && self.rules.len() <= 128
@@ -275,6 +433,7 @@ impl Board {
     pub fn rule(&self, site: &str) -> Option<&Rule> {
         self.rules
             .iter()
+            .filter(|r| !self.archived.contains(&r.project))
             .filter(|r| {
                 r.host == site
                     || (r.subdomains
@@ -314,12 +473,44 @@ impl Board {
                 }
                 board.unique(&item.id, &item.name)?;
                 let saved = board.duplicate(board.projects[i].clone())?;
+                // В ещё открытом окне могут остаться предыдущие вкладки.
+                board.auto.remove(&item.id);
                 board.projects[i] = item;
                 board.projects.push(saved);
                 return Ok(());
             }
             board.unique("", &item.name)?;
             board.projects.push(item);
+            Ok(())
+        })
+    }
+
+    /// В спорных местах оставляем местное расположение. Добавляем отсутствующие
+    /// адреса и все отличающиеся заметки, включая одноимённые правки.
+    pub fn merge_project(&mut self, paths: &Paths, incoming: &Project) -> Result<()> {
+        self.commit(paths, self.revision, |board| {
+            if !incoming.valid() || board.archived.contains(&incoming.id) {
+                return Err(Error::Changed);
+            }
+            let local = board.touch(&incoming.id)?;
+            for note in &incoming.notes {
+                if !local.notes.contains(note) {
+                    local.notes.push(note.clone());
+                }
+            }
+            for link in &incoming.links {
+                if !local.links.iter().any(|l| l.url == link.url) {
+                    local.links.push(link.clone());
+                }
+            }
+            if let Some(extra) = &incoming.saved {
+                if let Some(current) = &mut local.saved {
+                    merge_tabs(current, extra)?;
+                } else {
+                    local.saved = Some(extra.clone());
+                }
+            }
+            board.auto.remove(&incoming.id);
             Ok(())
         })
     }
@@ -352,9 +543,47 @@ impl Board {
 
     fn edit(&mut self, edit: Edit, snapshot: Option<Session>) -> Result<Option<String>> {
         match edit {
+            Edit::Preferences { id, home, auto } => {
+                self.get(&id).ok_or(Error::Changed)?;
+                if home.is_empty() {
+                    self.homes.remove(&id);
+                } else if eligible(&home) {
+                    self.homes.insert(id.clone(), home);
+                } else {
+                    return Err(Error::Name);
+                }
+                if auto {
+                    self.auto.insert(id);
+                } else {
+                    self.auto.remove(&id);
+                }
+            }
+            Edit::Archive { id, archived } => {
+                self.get(&id).ok_or(Error::Changed)?;
+                if archived {
+                    self.archived.insert(id);
+                } else {
+                    self.archived.remove(&id);
+                }
+            }
+            Edit::Restore { id, version } => {
+                let mut copy = self
+                    .timeline
+                    .iter()
+                    .find(|p| p.id == id && p.version == version)
+                    .cloned()
+                    .ok_or(Error::Changed)?;
+                self.unique(&id, &copy.name)?;
+                let dest = self.touch(&id)?;
+                copy.version.clone_from(&dest.version);
+                copy.updated = dest.updated;
+                *dest = copy;
+                self.auto.remove(&id);
+            }
             Edit::Create { name, icon, color } => {
                 self.unique("", &name)?;
                 let id = key()?;
+                self.auto.insert(id.clone());
                 self.projects.push(Project {
                     id: id.clone(),
                     version: key()?,
@@ -419,6 +648,34 @@ impl Board {
         Ok(None)
     }
 
+    pub fn autosave(
+        &mut self,
+        paths: &Paths,
+        snapshots: BTreeMap<String, Session>,
+    ) -> Result<bool> {
+        let updates: Vec<_> = snapshots
+            .into_iter()
+            .filter(|(id, new)| {
+                self.auto.contains(id)
+                    && !self.archived.contains(id)
+                    && self.get(id).is_some_and(|p| {
+                        p.saved.as_ref().is_none_or(|old| {
+                            old.active != new.active || !tab_library::same_layout(old, new)
+                        })
+                    })
+            })
+            .collect();
+        if updates.is_empty() {
+            return Ok(false);
+        }
+        self.commit(paths, self.revision, |board| {
+            for (id, new) in updates {
+                board.touch(&id)?.saved = Some(new);
+            }
+            Ok(true)
+        })
+    }
+
     pub fn change(
         &mut self,
         paths: &Paths,
@@ -427,6 +684,116 @@ impl Board {
         snapshot: Option<Session>,
     ) -> Result<Option<String>> {
         self.commit(paths, revision, |b| b.edit(edit, snapshot))
+    }
+
+    pub(super) fn for_archive(&self) -> Self {
+        Self {
+            projects: self.projects.clone(),
+            rules: self.rules.clone(),
+            by_site: self.by_site,
+            homes: self.homes.clone(),
+            auto: self.auto.clone(),
+            archived: self.archived.clone(),
+            timeline: self.timeline.clone(),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn import(&mut self, other: Self) -> Result<usize> {
+        if !other.valid() {
+            return Err(Error::Backup);
+        }
+        let mut added = 0;
+        for mut p in other.projects {
+            if let Some(local) = self.get(&p.id) {
+                // Разные версии одного проекта можно выбрать в истории после импорта.
+                if local.version != p.version
+                    && !self
+                        .timeline
+                        .iter()
+                        .any(|v| v.id == p.id && v.version == p.version)
+                {
+                    self.timeline.insert(0, p);
+                    added += 1;
+                }
+                continue;
+            }
+            if self.unique("", &p.name).is_err() {
+                p.name = self.duplicate(p.clone())?.name;
+            }
+            if other.auto.contains(&p.id) {
+                self.auto.insert(p.id.clone());
+            }
+            if other.archived.contains(&p.id) {
+                self.archived.insert(p.id.clone());
+            }
+            if let Some(home) = other.homes.get(&p.id) {
+                self.homes.insert(p.id.clone(), home.clone());
+            }
+            self.projects.push(p);
+            added += 1;
+        }
+        for r in other.rules {
+            if !self.rules.iter().any(|old| old.host == r.host) {
+                self.rules.push(r);
+                added += 1;
+            }
+        }
+        if other.by_site && !self.by_site {
+            self.by_site = true;
+            added += 1;
+        }
+        for v in other.timeline {
+            if self.get(&v.id).is_some_and(|p| p.version != v.version)
+                && !self
+                    .timeline
+                    .iter()
+                    .any(|old| v.id == old.id && v.version == old.version)
+                && self.timeline.iter().filter(|old| old.id == v.id).count() < PER_PROJECT
+                && self.timeline.len() < HISTORY
+            {
+                self.timeline.push(v);
+                added += 1;
+            }
+        }
+        if added > 0 {
+            self.revision += 1;
+            self.compact()?;
+        }
+        Ok(added)
+    }
+    pub(super) fn save_import(&mut self, paths: &Paths) -> Result<()> {
+        write_bytes(&paths.root.join(FILE), &self.compact()?).map_err(|_| Error::Storage)
+    }
+
+    fn compact(&mut self) -> Result<Vec<u8>> {
+        let history = std::mem::take(&mut self.timeline);
+        let mut used = serde_json::to_vec(self).map_err(|_| Error::Storage)?.len() as u64;
+        if used > CURRENT_BYTES {
+            return Err(Error::Limit);
+        }
+        let mut per = BTreeMap::new();
+        // Храним свежие версии. Ограничения на историю не мешают записать сам проект.
+        for old in history {
+            let count = per.entry(old.id.clone()).or_insert(0);
+            if *count >= PER_PROJECT {
+                continue;
+            }
+            let size = serde_json::to_vec(&old).map_err(|_| Error::Storage)?.len() as u64 + 1;
+            if used + size + 32 > MAX_BYTES {
+                break;
+            }
+            used += size;
+            *count += 1;
+            self.timeline.push(old);
+            if self.timeline.len() == HISTORY {
+                break;
+            }
+        }
+        if !self.valid() {
+            return Err(Error::Limit);
+        }
+        serde_json::to_vec(self).map_err(|_| Error::Storage)
     }
 
     pub(super) fn commit<T>(
@@ -441,13 +808,12 @@ impl Board {
         let mut next = self.clone();
         let value = apply(&mut next)?;
         next.revision += 1;
-        if !next.valid() {
-            return Err(Error::Limit);
+        for old in &self.projects {
+            if next.get(&old.id).is_some_and(|p| p.version != old.version) {
+                next.timeline.insert(0, old.clone());
+            }
         }
-        let bytes = serde_json::to_vec(&next).map_err(|_| Error::Storage)?;
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err(Error::Limit);
-        }
+        let bytes = next.compact()?;
         write_bytes(&paths.root.join(FILE), &bytes).map_err(|_| Error::Storage)?;
         *self = next;
         Ok(value)
@@ -528,6 +894,157 @@ mod tests {
     }
 
     #[test]
+    fn project_merge_keeps_both_edits_and_reassigns_groups() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths::open(dir.path().join("test"))?;
+        let mut b = Board::default();
+        let id = b
+            .change(
+                &paths,
+                0,
+                Edit::Create {
+                    name: "Project".into(),
+                    icon: "".into(),
+                    color: "purple".into(),
+                },
+                None,
+            )?
+            .ok_or(Error::Changed)?;
+        let sample = |host: &str| -> anyhow::Result<Session> {
+            Ok(serde_json::from_value(serde_json::json!({
+                "tabs":[{"url":"https://common.test","title":"A","group":1,"split":0.5},
+                        {"url":format!("https://{host}.test"),"title":"B","group":1}],
+                "active":0,"windows":[{"tabs":2,"spaces":[{"id":2}]}],
+                "groups":[{"id":1,"name":host,"color":"blue"}]
+            }))?)
+        };
+        b.autosave(&paths, BTreeMap::from([(id.clone(), sample("local")?)]))?;
+        b.change(
+            &paths,
+            b.revision,
+            Edit::Note {
+                id: id.clone(),
+                title: "Plan".into(),
+                text: "My text".into(),
+                index: None,
+            },
+            None,
+        )?;
+        let before = b.projects[0].clone();
+        let mut other = before.clone();
+        other.saved = Some(sample("other")?);
+        other.notes[0].text = "Other text".into();
+        other.links.push(Link {
+            title: "Doc".into(),
+            url: "https://docs.test/".into(),
+        });
+        b.merge_project(&paths, &other)?;
+        assert_eq!(b.timeline[0], before);
+        assert!(!b.auto.contains(&id));
+        let p = &b.projects[0];
+        let saved = p.saved.as_ref().ok_or(Error::Changed)?;
+        assert_eq!(p.notes.len(), 2);
+        assert_eq!(saved.tabs.len(), 3);
+        assert_eq!(saved.tabs[0].split, Some(0.5));
+        assert_eq!(saved.tabs[2].split, None);
+        assert_ne!(saved.tabs[1].group, saved.tabs[2].group);
+        b.merge_project(&paths, &other)?;
+        assert_eq!(b.projects[0].notes.len(), 2);
+        assert_eq!(b.projects[0].links.len(), 1);
+        assert_eq!(b, Board::load(&paths)?);
+        Ok(())
+    }
+
+    #[test]
+    fn versioned_autosave_and_archive_are_local_and_reversible() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths::open(dir.path().join("test"))?;
+        let mut b = Board::default();
+        let id = b
+            .change(
+                &paths,
+                0,
+                Edit::Create {
+                    name: "Test".into(),
+                    icon: "".into(),
+                    color: "purple".into(),
+                },
+                None,
+            )?
+            .unwrap_or_default();
+        assert!(b.auto.contains(&id));
+        let sample = |n: usize| -> anyhow::Result<_> {
+            let mut s: Session = serde_json::from_value(
+                serde_json::json!({"tabs":[{"url":format!("https://example.test/{n}"),"title":"A","alias":"Custom"}],"active":0,"windows":[{"tabs":1,"spaces":[{"id":2}]}]}),
+            )?;
+            s.tabs[0].space = Some(2);
+            Ok(BTreeMap::from([(id.clone(), capture(s, 2)?)]))
+        };
+        assert!(b.autosave(&paths, sample(1)?)?);
+        assert!(!b.autosave(&paths, sample(1)?)?);
+        let before = b.clone();
+        assert!(
+            b.change(
+                &paths,
+                b.revision,
+                Edit::Preferences {
+                    id: id.clone(),
+                    home: "file:///not-allowed".into(),
+                    auto: false
+                },
+                None
+            )
+            .is_err()
+        );
+        assert_eq!(b, before);
+        for n in 2..18 {
+            assert!(b.autosave(&paths, sample(n)?)?);
+        }
+        assert_eq!(b.timeline.len(), PER_PROJECT);
+        b.change(
+            &paths,
+            b.revision,
+            Edit::Archive {
+                id: id.clone(),
+                archived: true,
+            },
+            None,
+        )?;
+        assert!(!b.autosave(&paths, sample(19)?)?);
+        assert!(b.cards().is_empty());
+        b.change(
+            &paths,
+            b.revision,
+            Edit::Archive {
+                id: id.clone(),
+                archived: false,
+            },
+            None,
+        )?;
+        let version = b.timeline[0].version.clone();
+        let prev = b.timeline[0].saved.clone();
+        b.change(
+            &paths,
+            b.revision,
+            Edit::Restore {
+                id: id.clone(),
+                version,
+            },
+            None,
+        )?;
+        assert_eq!(b.projects[0].saved, prev);
+        assert!(!b.auto.contains(&id));
+        assert_eq!(Board::load(&paths)?, b);
+        let mut old = serde_json::to_value(&b)?;
+        if let Some(o) = old.as_object_mut() {
+            o.remove("timeline");
+        }
+        let old: Board = serde_json::from_value(old)?;
+        assert!(old.auto.is_empty() && old.timeline.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn capture_keeps_only_the_selected_workspace_and_http_tabs() -> Result<()> {
         let mut s = Session::default();
         s.windows.push(SavedWindow {
@@ -564,6 +1081,8 @@ mod tests {
                 pinned: false,
                 group: None,
                 split: None,
+                alias: String::new(),
+                panes: None,
             });
         }
         s.tabs[1].split = Some(0.42);

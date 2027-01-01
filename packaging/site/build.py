@@ -14,7 +14,8 @@ from content import COPY
 HERE = Path(__file__).resolve().parent
 PROJECT = "https://github.com/Vanilla-SilQ-HD/Silqo"
 WEBSITE = "https://vanilla-silq-hd.github.io/Silqo/"
-SCREENS = ("home", "profiles", "sync", "tasks", "archive", "projects", "reader", "search", "devices")
+SCREENS = ("home", "profiles", "sync", "tasks", "archive", "projects", "reader", "search", "devices",
+           "grid", "themes", "review", "widgets")
 FILES = {
     "setup": "Silqo-setup-windows-x64.exe",
     "portable": "Silqo-windows-x64.exe",

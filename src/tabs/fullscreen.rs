@@ -98,14 +98,64 @@ pub fn install(webview: &WebView, owner: Owner, events: EventLoopProxy<UserEvent
     }
 }
 
-/// WebKitGTK: крейта webkit2gtk среди зависимостей нет, поэтому подключаемся
-/// к сигналам по имени через GObject.
+// В пакете Jammy 2.50.4 разворачивание даже пустого документа завершает
+// процесс в WebFullScreenManagerProxy. Учитываем и версию ОС, и движка.
+#[cfg(target_os = "linux")]
+fn affected(version: (u32, u32, u32), release: &str) -> bool {
+    version == (2, 50, 4)
+        && release.lines().any(|line| {
+            matches!(
+                line.trim(),
+                "UBUNTU_CODENAME=jammy" | "VERSION_CODENAME=jammy"
+            )
+        })
+}
+
+#[cfg(target_os = "linux")]
+pub fn inline_video() -> bool {
+    static ACTIVE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        // SAFETY: функции чтения версии WebKitGTK без аргументов и побочных эффектов.
+        let version = unsafe {
+            (
+                webkit2gtk::ffi::webkit_get_major_version(),
+                webkit2gtk::ffi::webkit_get_minor_version(),
+                webkit2gtk::ffi::webkit_get_micro_version(),
+            )
+        };
+        affected(
+            version,
+            &std::fs::read_to_string("/etc/os-release").unwrap_or_default(),
+        )
+    });
+    *ACTIVE
+}
+
+#[cfg(target_os = "linux")]
+pub fn video_browser_mode(webview: &WebView, on: bool) {
+    if inline_video() {
+        let cmd = if on {
+            "window.__silqoInlineVideo?.(true)"
+        } else {
+            "window.__silqoInlineVideo?.(false)"
+        };
+        super::script::run(webview, cmd);
+    }
+}
+
+/// WebKitGTK сообщает о разворачивании страниц сигналами GTK.
 #[cfg(target_os = "linux")]
 pub fn install(webview: &WebView, owner: Owner, events: EventLoopProxy<UserEvent>) {
     use gtk::glib::prelude::*;
     use wry::WebViewExtUnix;
 
     let view = webview.webview();
+    if inline_video() {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+        if let Some(settings) = view.settings() {
+            settings.set_enable_fullscreen(false);
+        }
+        return;
+    }
     for (signal, on) in [("enter-fullscreen", true), ("leave-fullscreen", false)] {
         let events = events.clone();
         view.connect_local(signal, false, move |_| {
@@ -122,6 +172,14 @@ pub fn install(_webview: &WebView, _owner: Owner, _events: EventLoopProxy<UserEv
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn video_fallback_is_limited_to_the_affected_engine() {
+        assert!(affected((2, 50, 4), "ID=ubuntu\nVERSION_CODENAME=jammy\n"));
+        assert!(!affected((2, 50, 4), "VERSION_CODENAME=noble"));
+        assert!(!affected((2, 52, 1), "UBUNTU_CODENAME=jammy"));
+    }
 
     #[test]
     fn video_leaves_on_any_hotkey() {

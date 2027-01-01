@@ -19,6 +19,13 @@ use serde::{Deserialize, Serialize};
 use super::{Paths, read_json, write_json};
 use crate::tabs::{DOWNLOADS, HISTORY, SETTINGS, TASKS};
 
+pub fn valid_alias(value: &str) -> bool {
+    !value
+        .chars()
+        .any(|c| c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
+        && value.chars().count() <= 96
+}
+
 const FILE: &str = "session.json";
 pub(super) const MAX_TABS: usize = 500;
 
@@ -26,6 +33,11 @@ pub(super) const MAX_TABS: usize = 500;
 pub struct SavedTab {
     pub url: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alias: String,
+    /// Число панелей, если их больше двух. Старые версии откроют первую пару.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panes: Option<u8>,
     #[serde(default)]
     pub ai: bool,
     /// «Не усыплять»: после запуска вкладка сразу грузится, а не спит до первого клика.
@@ -174,7 +186,7 @@ impl Session {
             let mut active = window.active;
             // Пара разделённого вида — левая вкладка и следующая: следующую выбросили —
             // пары нет (иначе левая встала бы в пару с чужой вкладкой).
-            let mut paired = false;
+            let mut grid: Option<(usize, usize)> = None;
             // Новый номер каждой вкладки окна (выброшенная — `None`).
             let mut moved = Vec::with_capacity(window.tabs);
             for (i, mut tab) in tabs.by_ref().take(window.tabs).enumerate() {
@@ -189,22 +201,36 @@ impl Session {
                     || (tab.url == DOWNLOADS && std::mem::replace(&mut downloads, true));
                 if is_restorable(&tab.url) && !extra && kept_tabs.len() + kept.len() < MAX_TABS {
                     moved.push(Some(kept.len()));
-                    paired = tab.split.is_some();
+                    if !valid_alias(&tab.alias) {
+                        tab.alias.clear();
+                    }
+                    if let Some((_, end)) = grid {
+                        tab.split = None;
+                        tab.panes = None;
+                        if i == end {
+                            grid = None;
+                        }
+                    } else if tab.split.is_some() {
+                        tab.panes = tab.panes.filter(|&n| (3..=4).contains(&n));
+                        grid = Some((kept.len(), i + usize::from(tab.panes.unwrap_or(2)) - 1));
+                    } else {
+                        tab.panes = None;
+                    }
                     kept.push(tab);
                     continue;
                 }
                 moved.push(None);
-                if std::mem::take(&mut paired)
-                    && let Some(left) = kept.last_mut()
-                {
-                    left.split = None;
+                if let Some((first, _)) = grid.take() {
+                    kept[first].split = None;
+                    kept[first].panes = None;
                 }
                 if i < window.active {
                     active = active.saturating_sub(1);
                 }
             }
-            if paired && let Some(left) = kept.last_mut() {
-                left.split = None;
+            if let Some((first, _)) = grid {
+                kept[first].split = None;
+                kept[first].panes = None;
             }
             if kept.is_empty() {
                 continue;
@@ -259,6 +285,7 @@ impl Session {
             .map(|mut t| {
                 t.group = None;
                 t.split = None;
+                t.panes = None;
                 t
             })
             .collect();
@@ -271,6 +298,8 @@ impl Session {
             pinned: false,
             group: None,
             split: None,
+            panes: None,
+            alias: String::new(),
             space: None,
         });
         let active = tabs.len() - 1;
@@ -374,6 +403,8 @@ mod tests {
             pinned: false,
             group: None,
             split: None,
+            panes: None,
+            alias: String::new(),
             space: None,
         }
     }

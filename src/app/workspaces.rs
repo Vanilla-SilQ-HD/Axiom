@@ -47,8 +47,9 @@ impl App {
         }
         self.enter(win);
         let tab = self.tabs.switch_space(win, id).unwrap_or_else(|| {
+            let url = self.project_home(Some(id)).unwrap_or_else(|| NEWTAB.into());
             self.tabs
-                .add(win, NEWTAB.into(), String::new(), false, Some(usize::MAX))
+                .add(win, url, String::new(), false, Some(usize::MAX))
         });
         self.activate(tab);
     }

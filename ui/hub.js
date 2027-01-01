@@ -21,7 +21,7 @@ function createHub(ax) {
   const colorNames = t(['Фиолетовый','Синий','Голубой','Зелёный','Жёлтый','Оранжевый','Красный','Розовый','Серый'],
     ['Purple','Blue','Cyan','Green','Yellow','Orange','Red','Pink','Grey']);
   const pages = { search: t('Поиск', 'Search'), projects: t('Проекты', 'Projects'), rules: t('Правила', 'Rules') };
-  const names = {tab:t('Вкладки','Tabs'),bookmark:t('Закладки','Bookmarks'),note:t('Заметки','Notes'),
+  const names = {article:t('Статьи','Articles'),quote:t('Цитаты','Quotes'),tab:t('Вкладки','Tabs'),bookmark:t('Закладки','Bookmarks'),note:t('Заметки','Notes'),
     reading:t('Чтение','Reading list'),history:t('История','History'),project:t('Проекты','Projects'),cmd:t('Команды','Commands')};
   let page = 'search', board, selected, editing, pending, discard, timer, request = 0, wanted = null;
   let input, matches = [], filter = '', cursor = 0, choices = [], buttons = [];
@@ -114,9 +114,9 @@ function createHub(ax) {
   function run(fn) { close(); if (!dialog.open) fn(); }
   function open(next='search', context) {
     if (dialog.open || document.querySelector('dialog[open]')) return;
-    if ((ax.private && next!=='search') || (safe && next==='devices')) return;
+    if ((ax.private && !['search','tabs'].includes(next)) || (safe && next==='devices')) return;
     wanted=context || null;
-    selected=state.spaces.find(s=>s.id===state.space)?.project || null;
+    selected=context?.all?null:context?.project || state.spaces.find(s=>s.id===state.space)?.project || null;
     ax.setOverlay('hub',true);
     dialog.showModal();
     navigate(next);
@@ -133,7 +133,7 @@ function createHub(ax) {
     page=next;
     nav.replaceChildren();
     for (const [k,v] of Object.entries(pages)) {
-      if ((ax.private && k!=='search')|| (safe && k==='devices')) continue;
+      if ((ax.private && !['search','tabs'].includes(k))|| (safe && k==='devices')) continue;
       const b=button(v,()=>{ if (page===k && k==='projects' && !editing) selected=null; navigate(k); },null,'hub-nav-btn');
       b.setAttribute('aria-pressed',String(k===page));
       nav.append(b);
@@ -164,6 +164,9 @@ function createHub(ax) {
       ['reload','Обновить страницу','Reload page','reload','Ctrl+R']
     ];
     if (!ax.private) actions.unshift(
+      ['layout','Настроить главную и виджеты','Customise home and widgets',()=>run(()=>ax.customize('home'))],
+      ['sliders','Редактор панели и компактный режим','Toolbar editor and compact mode',()=>run(()=>ax.customize('panel'))],
+      ['palette','Галерея тем','Theme gallery',()=>run(()=>ax.customize('themes'))],
       ['work','Проекты и закладки','Projects and saved links',()=>navigate('projects')],
       ['grp','Группировка вкладок и жесты','Tab grouping and gestures',()=>navigate('rules')],
       ['library','Библиотека вкладок','Tab library','tab_library',personal.label('A')],
@@ -176,7 +179,7 @@ function createHub(ax) {
       safe?['shield','Вернуться в обычный профиль','Return to normal profile',()=>run(()=>ax.send({cmd:'diagnostic'}))]:
         ['shield','Открыть безопасный режим','Open safe mode',()=>run(()=>ax.send({cmd:'diagnostic'}))],
       ...Array.from(extra.entries()).flatMap(([k,x])=>k==='devices'&&safe?[]:x.commands?.() || []));
-    return actions.map(([ic,ru,en,a,hint])=>({ic,kind:'cmd',title:t(ru,en),hint,words:ru+' '+en,go:typeof a==='function'?a:()=>run(()=>ax.hotkey(a))}));
+    return actions.map(([ic,ru,en,a,hint])=>({ic,kind:'cmd',title:t(ru,en),hint,words:ru+'\n'+en,go:typeof a==='function'?a:()=>run(()=>ax.hotkey(a))}));
   }
   function search() {
     matches=[]; filter=''; cursor=0;
@@ -240,13 +243,20 @@ function createHub(ax) {
     const parts=raw.replace(/^>/,'').trim().split(/\s+/);
     const contains=v=>parts.every(word=>v.toLowerCase().includes(word));
     let items=commands().filter(c=>contains(c.words));
+    const phrase=parts.join(' ');
+    if(phrase) {
+      const exact=items.findIndex(c=>c.words.toLowerCase().split('\n').includes(phrase));
+      if(exact>0)items.unshift(...items.splice(exact,1));
+    }
     if(!commandsOnly && raw)items=[...matches.map(r=>({
-      ...r,ic:({tab:'globe',bookmark:'star',history:'clock',note:'compose',reading:'library',project:'work'})[r.kind],
+      ...r,ic:({article:'file',quote:'compose',tab:'globe',bookmark:'star',history:'clock',note:'compose',reading:'library',project:'work'})[r.kind],
       go:()=>{
+        if(r.kind==='quote'){ax.quote(r.id);return;}
         if(r.kind==='project'){selected=r.id;navigate('projects');return;}
         run(()=>{
           if(r.kind==='tab')ax.send({cmd:'library',action:{op:'focus',id:Number(r.id)}});
           else if(r.kind==='note')ax.note(r.id);
+          else if(r.kind==='article')ax.send({cmd:'page_tool',action:{op:'open',saved:Number(r.id)}});
           else if(r.url)ax.send({cmd:'new_tab',input:r.url});
         });
       }
@@ -272,6 +282,29 @@ function createHub(ax) {
   function switchTo(id) {
     if (!ax.spacesOn()) {info(t('Включите рабочие пространства в разделе «Раскладка».','Enable workspaces in Layout first.'),true);return;}
     run(()=>send('switch',{id}));
+  }
+  const pickerBox=$('projectPicker'), quick=pickerBox.querySelector('select');
+  let pickerKey='';
+  function picker(){
+    const projects=prefs.projects || [];
+    pickerBox.hidden=ax.private || !projects.length || !ax.spacesOn();
+    if (pickerBox.hidden) return;
+    const project=projects.find(p=>p.id===state.spaces.find(s=>s.id===state.space)?.project);
+    const key=[prefs.revision,project?.id].join('|');
+    if(key===pickerKey)return;
+    pickerKey=key;
+    quick.replaceChildren(new Option(pages.projects,''),...projects.map(p=>new Option([p.icon,p.name].filter(Boolean).join(' '),p.id)),
+      new Option(t('Все проекты…','All projects…'),'list'));
+    quick.value=project?.id || '';
+    quick.setAttribute('aria-label',t('Переключить проект','Switch project'));
+    pickerBox.title=project?.name||quick.getAttribute('aria-label');
+    pickerBox.querySelector('b').textContent=project?.name || pages.projects;
+    quick.onchange=()=>{
+      const id=quick.value;
+      quick.value=project?.id || '';
+      if (!id || id==='list') { open('projects',{all:true}); return; }
+      send('resume',{id});
+    };
   }
   function projectList(p) {
     const b=node('button','hub-project'), description=node('span','hub-hit-label');
@@ -336,23 +369,82 @@ function createHub(ax) {
     watchEdits(form);
     title.focus();
   }
+  function projectOptions(p){
+    body.replaceChildren();
+    const card=node('div','hub-form');
+    const home=field(t('Адрес стартовой страницы','Home page URL'),board.homes?.[p.id]||'',8192);
+    home.type='url';
+    const auto=mark(t('Автосохранение вкладок','Autosave tabs'),!!board.auto?.includes(p.id));
+    const cancel=button(t('Назад','Back'),()=>{if(canLeave())render();},'arrowL');
+    const apply=button(t('Сохранить','Save'),()=>{
+      const url=home.value.trim();
+      if(url && !profileLink(url)) return info(t('Укажите адрес HTTP или HTTPS без пароля.','Enter an HTTP or HTTPS address without credentials.'),true);
+      change({kind:'preferences',id:p.id,home:url,auto:auto.firstChild.checked});
+    },'check','hub-btn hub-primary');
+    const archive=button(t('В архив','Archive project'),()=>{
+      if (!canLeave())return;
+      change({kind:'archive',id:p.id,archived:true},()=>{selected=null;render();});
+    },'folder');
+    card.append(row(cancel,archive),heading(p.name),auto,desc(t('Сохраняются веб-страницы, группы и расположение. Если проект открыт в двух окнах, приоритет у активного окна.',
+      'Keeps web pages, groups and layout. If two windows show this project, the active one takes priority.')),
+      heading(t('Стартовая страница','Home page')),home,
+      desc(t('Открывается в пустом проекте и по Ctrl+T. Пустое поле возвращает обычную новую вкладку. Адрес остаётся локальной настройкой.',
+        'Opens in an empty project and with Ctrl+T. Leave blank for the usual new tab. This setting stays on this device.')),row(apply));
+    watchEdits(card);
+    body.append(card);
+  }
+  function history(p){
+    const previous=(board.timeline||[]).filter(v=>v.id===p.id);
+    body.replaceChildren(button(t('Назад','Back'),render,'arrowL'),heading(p.name+' · '+t('История версий','Version history')),
+      desc(t('Хранится до 12 недавних версий. Откат сохранит текущую версию в истории и приостановит автосохранение. Открытые вкладки останутся на месте.',
+        'Up to 12 recent versions. Restoring keeps the current version in history and pauses autosave. Open tabs stay in place.')));
+    if (!previous.length) body.append(desc(t('Пока нет прошлых версий','No previous versions yet')));
+    for (const v of previous){
+      const label=new Date(v.updated*1000).toLocaleString(uiLanguage==='en'?'en-GB':'ru-RU');
+      const restore=button(t('Восстановить','Restore'),()=>{
+        if (!restore.dataset.confirm) {
+          restore.dataset.confirm='true';
+          restore.textContent=t('Подтвердить откат','Confirm restore');
+          return;
+        }
+        change({kind:'restore',id:p.id,version:v.version},()=>{
+          render();
+          info(t('Восстановлено. Нажмите «Открыть копию», чтобы загрузить сохранённые вкладки.','Restored. Use “Open saved tabs” to load the restored pages.'));
+        });
+      },'undo');
+      const item=node('div','batch-item');
+      item.append(row(node('strong','',v.name),node('time','',label)),row(
+        desc([t('Вкладки','Tabs')+' · '+v.tabs,names.note+' · '+v.notes,names.bookmark+' · '+v.links].join('   /   ')),restore));
+      body.append(item);
+    }
+  }
   function projects() {
     const p=board.projects.find(p=>p.id===selected);
     if(!p) {
       body.append(row(heading(pages.projects),button(t('Новый проект','New project'),()=>projectEdit(),'plus','hub-btn hub-primary')),
         desc(t('В каждом проекте можно хранить свои вкладки, заметки и закладки. Привяжите сайты к проектам на вкладке «Правила».',
           'Give each project its own tabs, notes and bookmarks. Use Rules to route sites into projects.')));
-      for(const entry of board.projects)body.append(projectList(entry));
+      const archive=node('details','hub-saved');
+      archive.append(node('summary','',t('Архив','Archive')+' · '+(board.archived?.length||0)));
+      for(const entry of board.projects) (board.archived?.includes(entry.id)?archive:body).append(projectList(entry));
+      if(board.archived?.length) body.append(archive);
       if(!board.projects.length)body.append(desc(t('Начните с проекта для работы, учёбы или отдыха.','Start with a project for work, study or leisure.')));
       return;
     }
     const back=button(t('Все проекты','All projects'),()=>{selected=null;render();},'arrowL');
+    if (board.archived?.includes(p.id)) {
+      body.append(back,heading(p.name),desc(t('Проект в архиве. Его правила, автосохранение и передача на другие устройства приостановлены.',
+        'Archived project. Rules, autosave and sharing are paused.')),
+        button(t('Вернуть из архива','Unarchive'),()=>change({kind:'archive',id:p.id,archived:false}),'undo'));
+      return;
+    }
     const style=button(t('Оформление','Appearance'),()=>projectEdit(p),'palette');
     const head=projectList(p);
     head.onclick=()=>switchTo(p.id);
     body.append(row(back,style),head);
     const space=state.spaces.find(s=>s.project===p.id);
-    const go=button(t('Перейти в проект','Go to project'),()=>switchTo(p.id),'work','hub-btn hub-primary');
+    const go=button(p.saved?t('Продолжить проект','Continue project'):t('Перейти в проект','Go to project'),
+      ()=>p.saved?run(()=>send('resume',{id:p.id})):switchTo(p.id),'work','hub-btn hub-primary');
     const actions=row(go);
     if (space) {
       const capture=button(t('Сохранить вкладки','Save tabs'),()=>{
@@ -368,6 +460,9 @@ function createHub(ax) {
     }
     if(p.saved) actions.append(button(t('Открыть копию','Open saved tabs'),()=>run(()=>send('reopen',{id:p.id})),'windows'));
     body.append(actions);
+    const options=button(t('Запуск и сохранение','Startup and saving'),()=>projectOptions(p),'sliders');
+    const versions=button(t('История версий','Version history'),()=>history(p),'clock');
+    body.append(row(options,versions));
     if (state.space!==space?.id) {
       const a=ax.activeTab();
       if(a && webLink() && !a.pinned && !a.group && !a.split && ax.spacesOn()){
@@ -396,7 +491,7 @@ function createHub(ax) {
     for(const entry of p.links)body.append(linkRow(entry));
   }
   function linkRow(item) {
-    const b=button(item.title||item.url,()=>run(()=>ax.send({cmd:'new_tab',input:item.url})),'globe','hub-hit');
+    const b=button(item.alias||item.title||item.url,()=>run(()=>ax.send({cmd:'new_tab',input:item.url})),'globe','hub-hit');
     b.title=item.url;
     return b;
   }
@@ -453,10 +548,18 @@ function createHub(ax) {
     const hint=errors[code]||t('Не удалось прочитать или сохранить данные.','Could not read or save data.');
     if(dialog.open)info(hint,true);else ax.toast(hint);
   }
-  return {open,close,bind,safe:on=>{safe=on;},current:()=>dialog.open?page:null,isOpen:()=>dialog.open, prefs:()=>prefs, context:{node,button,row,heading,info,desc,field,mark,select,glyph,body,webLink,change,run,render,navigate,linkRow},
-    ready(m){prefs=m;},
+  return {open,close,bind,safe:on=>{safe=on;},isSafe:()=>safe,current:()=>dialog.open?page:null,isOpen:()=>dialog.open, prefs:()=>prefs, context:{dirty:value=>{editing=value;discard=false;},node,button,row,heading,info,desc,field,mark,select,glyph,body,webLink,change,run,render,navigate,linkRow},
+    picker,
+    ready(m){
+      prefs=m;
+      picker();
+      if(m.autosaved && board && m.revision===board.revision+1) {
+        board.revision=m.revision;
+        if(!editing && !pending && page==='projects' && dialog.open)send('show');
+      }
+    },
     update(m) {
-      if (!dialog.open || page==='devices' || (page==='tools' && !pending)) return;
+      if (!dialog.open || (extra.has(page) && !pending)) return;
       board=m.board;
       body.inert=false;
       info();

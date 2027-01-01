@@ -215,7 +215,7 @@ function createPanels(ax) {
     barOrder: { nav: ['back', uiText('Назад, вперёд')], tabs: ['layout', uiText('Вкладки')], omni: ['search', uiText('Адресная строка')], acts: ['chevrons', uiText('Кнопки')] },
     actsOrder: { dl: ['download', uiText('Загрузки')], ext: ['puzzle', uiText('Расширения')], net: ['net', uiText('Прокси')], ai: ['sparkles', uiText('ИИ')],
       tasks:['cpu',uiText('Диспетчер задач')], history:['clock',uiText('История')], sync:['swap',uiText('Синхронизация Silqo')],
-      desk:['layers',uiText('Боковая панель')], library:['library',uiText('Библиотека вкладок')], profiles:['profile',uiText('Профили Silqo')], set: ['sliders', uiText('Настройки')] },
+      palette:['command',uiLanguage==='en'?'Commands':'Команды'],desk:['layers',uiText('Боковая панель')], library:['library',uiText('Библиотека вкладок')], profiles:['profile',uiText('Профили Silqo')], set: ['sliders', uiText('Настройки')] },
   };
   // «Свой адрес» нажат, но годного шаблона ещё нет: поле открыто, система прежняя.
   let customOpen = false;

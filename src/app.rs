@@ -4,6 +4,7 @@ mod adblock;
 mod agent;
 mod ai_tabs;
 mod app_links;
+mod batch;
 mod bookmarks_bar;
 mod center;
 mod downloads_page;
@@ -20,6 +21,7 @@ pub(crate) mod profile_picker;
 mod profiles;
 mod recovery;
 mod split_view;
+mod study;
 mod sync;
 mod tab_actions;
 mod tab_groups;
@@ -103,6 +105,7 @@ pub(crate) struct Win {
     private: bool,
     library_open: bool,
     notebook_open: bool,
+    resume_reader: Option<u64>,
     search_index: Option<hub::LocalIndex>,
     page_tools: tools::State,
     /// Область контента и панели ИИ от интерфейса (логические px).
@@ -129,7 +132,7 @@ pub(crate) struct Win {
     place: Option<Place>,
     /// Вторая половина разделённого вида, которую `apply_layout` показал последней:
     /// пару разъединили или открыли другую вкладку — её надо спрятать.
-    shown_side: std::cell::Cell<Option<TabId>>,
+    shown_sides: std::cell::Cell<[Option<TabId>; 3]>,
     /// Когда вторая половина встала на экран: новой парой или снова после окна поверх
     /// страниц, полного экрана (см. `App::on_page_focused`).
     side_since: std::cell::Cell<Option<Instant>>,
@@ -371,6 +374,7 @@ impl App {
         // Развёрнутым — если так было, если так просят настройки и в самый первый раз
         // (сессии ещё нет): окно 1280×820 на большом экране выглядит островком.
         let maximized = first.maximized || settings.start_maximized || session.is_none();
+        ui::set_native_language(settings.ui_language);
         let window = build_window(event_loop, first.place, maximized, false, &settings)?;
         // Окна, которые открывают сайты, создаются в этом окне, а потом переезжают
         // в окно своей вкладки.
@@ -831,6 +835,7 @@ impl App {
                 self.win_mut().search_index = None;
                 self.win_mut().page_tools = tools::State::default();
                 self.work_ready();
+                self.reminders(false);
                 self.library_ready();
                 if !self.safe {
                     self.start_sync();
@@ -840,6 +845,11 @@ impl App {
                     self.send(&ToUi::AiLook(look));
                 }
                 self.push_state();
+                if let Some(saved) = self.win_mut().resume_reader.take()
+                    && let Ok(article) = crate::storage::offline::open(&self.paths, saved)
+                {
+                    self.show_reader(article, true);
+                }
                 self.push_proxy();
                 // Интерфейс нового окна: идущую установку расширения не сбрасывает.
                 #[cfg(windows)]
@@ -916,7 +926,9 @@ impl App {
                 if was_shown && self.foreground() != Some(self.cur) {
                     return Ok(Flow::Continue);
                 }
-                if self.active_tab().is_some_and(|t| t.is_newtab()) {
+                if self.win().page_tools.article.is_some()
+                    || self.active_tab().is_some_and(|t| t.is_newtab())
+                {
                     let _ = self.win().ui.focus();
                 } else {
                     // Окно только что показано, и фокус у самого окна, а не у
@@ -983,6 +995,7 @@ impl App {
             UiCmd::AiPopOut => self.pop_out_ai(),
             UiCmd::Overlay { open } => self.set_overlay(open),
             UiCmd::OpenSettings => self.open_settings(),
+            UiCmd::TabBatch { action, tabs } => self.tab_batch(action, &tabs),
             UiCmd::PageTool { action } => self.page_tool(action),
             UiCmd::Work { action } => self.work_action(action),
             UiCmd::Library { action } => self.library_action(action),
@@ -1639,6 +1652,7 @@ impl App {
                 group,
             );
             if let Some(tab) = self.tabs.get_mut(id) {
+                tab.alias = saved_tab.alias.clone();
                 tab.no_sleep = saved_tab.no_sleep;
                 tab.volume = crate::tabs::volume::clamp(saved_tab.volume);
                 tab.loaded = true;
@@ -1670,12 +1684,11 @@ impl App {
         }
         // Закреплённые — первыми, группы — подряд, даже если файл правили руками.
         self.tabs.settle(win);
-        // Пара — левая и следующая за ней вкладка окна.
         for (i, saved_tab) in tabs.iter().enumerate() {
-            if let (Some(ratio), Some(&left), Some(&right)) =
-                (saved_tab.split, ids.get(i), ids.get(i + 1))
+            if let Some(ratio) = saved_tab.split
+                && let Some(ids) = ids.get(i..i + usize::from(saved_tab.panes.unwrap_or(2)))
             {
-                self.tabs.split(left, right, ratio);
+                self.tabs.grid(ids, ratio);
             }
         }
         for g in collapsed {
@@ -1762,7 +1775,7 @@ impl App {
         // Прежняя — со страницы, если это не вторая половина той же пары (тогда обе
         // остаются на экране, меняется только активная). Вторую половину прежней пары
         // спрячет `apply_layout`.
-        let side = self.tabs.partner(id);
+        let sides = self.tabs.companions(id);
         let prev = self.active().filter(|&p| p != id);
         if let Some(prev) = prev {
             self.capture_thumbnail(prev);
@@ -1771,16 +1784,19 @@ impl App {
             && let Some(tab) = self.tabs.get_mut(prev)
         {
             tab.last_active = Instant::now();
-            if side != Some(prev)
+            if !sides.contains(&prev)
                 && let Some(webview) = &tab.webview
             {
                 let _ = webview.set_visible(false);
             }
         }
-        if let Some(side) = side
-            && self.mini.as_ref().is_some_and(|s| s.id == side)
+        if let Some(id) = self
+            .mini
+            .as_ref()
+            .map(|s| s.id)
+            .filter(|id| sides.contains(id))
         {
-            self.mini_finish(side);
+            self.mini_finish(id);
         }
         self.tabs.set_active(id);
         self.close_app_link_unless(id);
@@ -1791,24 +1807,19 @@ impl App {
         {
             eprintln!("не удалось разбудить вкладку: {err:#}");
         }
-        let mut internal = false;
-        for (shown, active) in [(Some(id), true), (side, false)] {
-            let Some(tab) = shown.and_then(|t| self.tabs.get_mut(t)) else {
-                continue;
-            };
-            tab.last_active = Instant::now();
-            tab.sleep_requested = None;
-            tab.keep_alive = false;
-            if active {
-                internal = tab.is_internal();
+        let internal = self.tabs.get(id).is_some_and(|tab| tab.is_internal());
+        for shown in std::iter::once(id).chain(sides) {
+            if let Some(tab) = self.tabs.get_mut(shown) {
+                tab.last_active = Instant::now();
+                tab.sleep_requested = None;
+                tab.keep_alive = false;
             }
-        }
-        // Вторая половина пары тоже на экране — спящая просыпается.
-        if let Some(side) = side
-            && self.tabs.get(side).is_some_and(|t| t.is_sleeping())
-            && let Err(err) = self.wake(side)
-        {
-            eprintln!("не удалось разбудить вторую половину: {err:#}");
+            if shown != id
+                && self.tabs.get(shown).is_some_and(|t| t.is_sleeping())
+                && let Err(err) = self.wake(shown)
+            {
+                eprintln!("Не удалось разбудить соседнюю вкладку {err:#}");
+            }
         }
         if internal {
             let _ = self.win().ui.focus();
@@ -2014,6 +2025,13 @@ impl App {
         let url = input
             .and_then(omnibox::resolve_typed)
             .map(|t| self.untracked(t.into_url(self.settings.search())))
+            .or_else(|| {
+                if input.is_none() {
+                    self.project_home(self.tabs.current_space(self.cur))
+                } else {
+                    None
+                }
+            })
             .unwrap_or_else(|| self.settings.home_url(self.win().private));
         let title = if url == NEWTAB {
             String::new()
@@ -2231,6 +2249,7 @@ impl App {
             group,
         );
         if let Some(tab) = self.tabs.get_mut(id) {
+            tab.alias = closed.alias;
             tab.no_sleep = closed.no_sleep;
             tab.volume = closed.volume;
         }
@@ -2741,6 +2760,7 @@ impl App {
             });
             return;
         }
+        ui::set_native_language(language);
         for win in &self.wins {
             win.window
                 .set_title(ui::window_title(win.private, language));
@@ -3054,6 +3074,10 @@ impl App {
         if self.active_tab().is_some_and(|t| t.webview.is_some()) {
             self.win_mut().fullscreen.browser = true;
             self.sync_fullscreen();
+            #[cfg(target_os = "linux")]
+            if let Some(webview) = self.active_tab().and_then(|t| t.webview.as_ref()) {
+                fullscreen::video_browser_mode(webview, true);
+            }
         } else {
             self.send(&ToUi::Toast {
                 text: "Откройте сайт, чтобы развернуть его на весь экран",
@@ -3062,6 +3086,10 @@ impl App {
     }
 
     fn leave_fullscreen(&mut self) {
+        #[cfg(target_os = "linux")]
+        if let Some(webview) = self.active_tab().and_then(|t| t.webview.as_ref()) {
+            fullscreen::video_browser_mode(webview, false);
+        }
         if let Some(owner) = self.win_mut().fullscreen.page.take() {
             self.exit_page(owner);
         }
@@ -3139,25 +3167,28 @@ impl App {
             Some(rect) => self.page_places(win, rect, full.is_none()),
             None => Vec::new(),
         };
-        let side = places
+        let mut sides = places
             .iter()
             .map(|&(id, _)| id)
-            .find(|&id| Some(id) != self.active());
-        let old = win.shown_side.replace(side);
+            .filter(|&id| Some(id) != self.active());
+        let next = std::array::from_fn(|_| sides.next());
+        let old = win.shown_sides.replace(next);
         let shown = visible && !places.is_empty();
         let was_shown = win.pages_shown.replace(shown);
-        if side.is_some() && shown && (old != side || !was_shown) {
+        if next[0].is_some()
+            && shown
+            && (next.iter().flatten().any(|id| !old.contains(&Some(*id))) || !was_shown)
+        {
             win.side_since.set(Some(Instant::now()));
         }
-        // Половина, что была на экране, а теперь нет: пару разъединили, открыли вкладку
-        // вне её, видео второй половины ушло на весь экран.
-        if let Some(old) = old
-            && Some(old) != side
-            && Some(old) != self.active()
-            && self.tabs.win_of(old) == Some(win.id)
-            && let Some(webview) = self.tabs.get(old).and_then(|t| t.webview.as_ref())
-        {
-            let _ = webview.set_visible(false);
+        for previous in old.into_iter().flatten() {
+            if !next.contains(&Some(previous))
+                && Some(previous) != self.active()
+                && self.tabs.win_of(previous) == Some(win.id)
+                && let Some(webview) = self.tabs.get(previous).and_then(|t| t.webview.as_ref())
+            {
+                let _ = webview.set_visible(false);
+            }
         }
         if places.is_empty()
             && let Some(tab) = self.active_tab()
@@ -3176,7 +3207,7 @@ impl App {
         }
         // Экономный режим памяти — по тому, что теперь на экране: пару могли собрать
         // или разъединить и без переключения вкладки.
-        for id in old.into_iter().chain(on_screen) {
+        for id in old.into_iter().flatten().chain(on_screen) {
             self.sync_memory_level(id);
         }
         // Панель ИИ — только в своём окне.
@@ -3243,13 +3274,18 @@ impl App {
             .active_tab()
             .filter(|t| !t.is_waking())
             .and_then(|t| snapshot::target(t.webview.as_ref()?, Part::Page, Some(t.id)));
-        // Вторая половина разделённого вида — своим снимком на своём месте.
         let side = self
             .active()
-            .and_then(|a| self.tabs.partner(a))
-            .and_then(|id| self.tabs.get(id))
-            .filter(|t| !t.is_waking())
-            .and_then(|t| snapshot::target(t.webview.as_ref()?, Part::Side, Some(t.id)));
+            .into_iter()
+            .flat_map(|id| self.tabs.companions(id))
+            .zip([Part::Side, Part::Side2, Part::Side3])
+            .filter_map(|(id, part)| {
+                let t = self.tabs.get(id)?;
+                if t.is_waking() {
+                    return None;
+                }
+                snapshot::target(t.webview.as_ref()?, part, Some(t.id))
+            });
         let ai = self
             .ai
             .webview
@@ -3493,7 +3529,7 @@ impl App {
                     .is_some_and(|w| !tab_webview::is_playing_audio(w))
                     // Движок «молчит» и в паузе между фразами: вкладку, у которой горит
                     // значок звука, тоже не усыпляем (см. `tabs::sound`).
-                    && !(tab_webview::AUDIO_KEEPS_AWAKE && t.sound.on())
+                    && !t.sound.on()
             })
             .map(|t| (t.last_active, t.id))
             .collect()
@@ -3669,6 +3705,12 @@ impl App {
                 session.tabs.push(SavedTab {
                     url: t.url.clone(),
                     title: t.title.clone(),
+                    alias: t.alias.clone(),
+                    panes: self
+                        .tabs
+                        .split_of(t.id)
+                        .filter(|p| p.left == t.id && p.more[0].is_some())
+                        .map(|p| p.ids().count() as u8),
                     ai: t.ai,
                     no_sleep: t.no_sleep,
                     volume: t.volume,
@@ -3727,6 +3769,7 @@ impl App {
             return;
         }
         let session = self.capture_session(None);
+        self.save_projects(&session);
         match session.save(&self.paths) {
             Ok(()) => self.session_dirty = false,
             Err(err) => eprintln!("сессия не сохранена: {err:#}"),
@@ -3820,7 +3863,8 @@ impl App {
                 .in_window(win.id)
                 .map(|t| TabView {
                     id: t.id,
-                    title: &t.title,
+                    title: t.label(),
+                    alias: &t.alias,
                     url: &t.url,
                     #[cfg(windows)]
                     favicon: t.favicon.for_ui(t.loading),
@@ -3870,10 +3914,10 @@ impl App {
             let split = self.tabs.shown_split(win.id);
             // Новая вкладка на экране — активная или вторая половина пары.
             let on_newtab = self.tabs.active_tab(win.id).is_some_and(|t| t.is_newtab())
-                || split
-                    .and_then(|p| active.and_then(|a| p.other(a)))
-                    .and_then(|id| self.tabs.get(id))
-                    .is_some_and(|t| t.is_newtab());
+                || split.is_some_and(|p| {
+                    p.ids()
+                        .any(|id| self.tabs.get(id).is_some_and(|t| t.is_newtab()))
+                });
             // На новой вкладке инкогнито плиток нет — там рассказ об инкогнито.
             let top_sites = on_newtab.then(|| {
                 if win.private || !self.settings.show_tiles() {
@@ -3897,6 +3941,7 @@ impl App {
                     split: split.map(|p| ipc::SplitView {
                         left: p.left,
                         right: p.right,
+                        more: p.more.into_iter().flatten().collect(),
                         ratio: p.ratio,
                     }),
                     spaces,

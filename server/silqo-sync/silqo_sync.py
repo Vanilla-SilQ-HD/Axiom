@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private Silqo Sync v1 + v2 storage. Python 3.10+, standard library only.
+"""Private Silqo Sync v1 + v2 + v3 storage. Python 3.10+, standard library only.
 
 One user per instance. Listen on loopback behind an HTTPS reverse proxy.
 The pairing key belongs to Silqo. This service only knows a bearer token.
@@ -137,9 +137,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401)
         if self.headers.get_all("Transfer-Encoding") or self.headers.get_all("Content-Encoding"):
             return self.reply(400)
-        version = 2 if self.path == "/v2" or self.path.startswith("/v2/") else 1
+        version = {"v2": 2, "v3": 3}.get(self.path.partition("/")[2].partition("/")[0], 1)
         prefix = f"/v{version}"
-        store = self.server.devices if version == 2 else self.server.store
+        store = {1: self.server.store, 2: self.server.devices, 3: self.server.reading}[version]
         if self.command == "GET" and self.path == prefix:
             with store.lock:
                 files = sorted(store.files())
@@ -194,6 +194,7 @@ def create_server(root, port):
     server.auth = ("Bearer " + token).encode("ascii")
     server.store = Store(root)
     server.devices = Store(root, ".sqdev")
+    server.reading = Store(root, ".sqread")
     server.slots = threading.BoundedSemaphore(4)
     return server
 

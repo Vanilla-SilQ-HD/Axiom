@@ -1,6 +1,6 @@
 'use strict';
 
-function createDevices({hub,send,sync,activeTab,incognito}){
+function createDevices({hub,send,sync,activeTab,incognito,toast}){
   const t=(ru,en)=>uiLanguage==='en'?en:ru;
   const {node,button,row,heading,info,desc,body,webLink,run,navigate,linkRow}=hub.context;
   const title=t('Устройства','Devices');
@@ -8,18 +8,20 @@ function createDevices({hub,send,sync,activeTab,incognito}){
   const action=(op,args={})=>send({cmd:'devices',action:{op,...args}});
   const names={
     exchanged:t('Обмен завершён','Sync complete'),failed:t('Ошибка обмена','Sync failed'),
-    sent:t('Вкладка отправлена','Tab sent'),kept:t('Оставлена местная версия','Local version kept'),
+    merged:t('Проекты объединены','Projects merged'),restored:t('Состояние восстановлено','Local state restored'),
+    sent:t('Вкладки отправлены','Tabs sent'),kept:t('Оставлена местная версия','Local version kept'),
     applied:t('Приняты изменения','Changes applied'),copied:t('Создана копия проекта','Project copied'),
     resolved:t('Конфликт разрешён','Conflict resolved'),withdrawn:t('Публикация данных устройства остановлена','Device sharing stopped')
   };
   const time=seconds=>new Date(seconds*1000).toLocaleString(uiLanguage==='en'?'en-US':'ru-RU');
   const isHere=()=>hub.current()==='devices';
-  let section='peers',snapshot=null;
+  let section='peers',snapshot=null,picked=[],sending=false,undoing=false;
+  const diffs=new Map();
   const connect=()=>run(()=>sync.open());
   const peerName=p=>p?.name||p?.id?.slice(0,10)||title;
   function refresh(){if(isHere())action('show');}
   function reset(){
-    snapshot=null;section='peers';
+    snapshot=null;section='peers';picked=[];sending=false;undoing=false;diffs.clear();
   }
   function show(){
     body.append(desc(t('Проверяем состояние…','Checking status…')));
@@ -36,6 +38,17 @@ function createDevices({hub,send,sync,activeTab,incognito}){
   function navigateTo(page){
     section=page;
     navigate('devices');
+  }
+  function sendTabs(tabs){
+    if(incognito||!tabs.length)return;
+    const refs=tabs.map(({id,url})=>({id,url}));
+    if(refs.length>32||new TextEncoder().encode(JSON.stringify(refs)).length>250*1024)
+      return info(t('За один раз можно отправить до 32 вкладок. Выберите меньше адресов.',
+        'Send up to 32 tabs at a time. Select fewer links.'),true);
+    if(tabs.some(tab=>tab.ai||!profileLink(tab.url)))
+      return info(t('Выберите только обычные веб-страницы.','Select regular web pages only.'),true);
+    picked=refs;
+    navigateTo('peers');
   }
   function inbox(peer){
     for(const message of peer.messages){
@@ -63,13 +76,29 @@ function createDevices({hub,send,sync,activeTab,incognito}){
           'Connect a shared folder or your server on each device. Select what to share under Devices and tabs.')),
           button(t('Синхронизация Silqo','Silqo Sync'),connect,'swap','hub-btn hub-primary'));
     }else{
+      if(picked.length){
+        body.append(row(heading(t('Выбрано вкладок','Selected tabs')+' · '+picked.length),
+          button(t('Сбросить','Clear'),()=>{picked=[];update(v);})));
+        if(!v.options.receive||!v.peers.some(p=>p.receive)){
+          body.append(desc(t('Включите отправку и приём вкладок на обоих устройствах.',
+            'Turn on sending and receiving tabs on both devices.')));
+        }
+      }
       for(const peer of v.peers)inbox(peer);
       if(!v.peers.length)body.append(desc(t('Подключите ещё одно устройство с тем же ключом и нажмите «Обновить».',
         'Connect another device with the same key and choose Sync now.')));
       for(const peer of v.peers){
         const box=node('div','hub-rule');
         box.append(row(heading(peerName(peer)),desc(peer.id.slice(0,10))));
-        if(peer.receive&&v.options.receive){
+        if(peer.receive&&v.options.receive&&picked.length){
+          const share=button(t('Отправить выбранные','Send selected tabs')+' · '+picked.length,()=>{
+            if(sending)return;
+            sending=true;share.disabled=true;
+            action('send_tabs',{to:peer.id,tabs:picked});
+          },'arrowR','hub-btn hub-primary');
+          share.disabled=v.busy||sending;
+          box.append(share);
+        }else if(peer.receive&&v.options.receive){
           const share=button(t('Отправить вкладку','Send tab'),()=>{
             const expected={id:tab.id,url:link.url};
             action('send',{to:peer.id,tab:expected});share.disabled=true;
@@ -77,6 +106,15 @@ function createDevices({hub,send,sync,activeTab,incognito}){
           share.disabled=v.busy||!link||tab?.ai;
           box.append(desc(link?link.title:t('Откройте веб-страницу для отправки.','Open a web page to send it.')),share);
           if(link)share.title=link.url;
+        }
+        for(const c of peer.articles||[]){
+          const card=node('div','device-chapter');
+          const progress=Math.round(c.place.cursor.progress/100)+'%';
+          const open=button(t('Продолжить чтение','Continue reading')+' · '+progress,
+            ()=>run(()=>action('read_article',{peer:peer.id,token:c.token})),'library');
+          open.disabled=v.busy;
+          card.append(node('b','',c.caption.title),desc(c.caption.url),desc(time(c.place.updated)),open);
+          box.append(card);
         }
         if(peer.tabs.length){
           const details=node('details','device-section');
@@ -96,8 +134,8 @@ function createDevices({hub,send,sync,activeTab,incognito}){
       const stop=toggle(t('Отозвать данные устройства','Withdraw shared device data'),()=>action('withdraw'));
       stop.disabled=v.busy;
       body.append(row(button(t('Подключение','Connection'),connect,'swap'),stop),
-        desc(t('Отзыв заменяет снимок Sync 2.0 пустым и отключает обмен. Библиотека, уже принятые данные и местные проекты сохранятся.',
-          'Withdrawing replaces the Sync 2.0 snapshot with an empty one and disconnects. The library, imported data and local projects are kept.')));
+        desc(t('Silqo отзовёт данные устройства и статьи для включённых каналов и отключит обмен. Библиотека и местные данные сохранятся.',
+          'Withdraw device data and articles from enabled channels and disconnect. Your library and local data stay in place.')));
     }
     if(v.startup)body.append(button(t('Отключить подключение при запуске','Turn off connection at startup'),()=>action('stop_startup')));
   }
@@ -125,6 +163,43 @@ function createDevices({hub,send,sync,activeTab,incognito}){
     }
     return card;
   }
+  function diff({token,comparison}){
+    const target=diffs.get(token);
+    if(!isHere()||!target?.isConnected)return;
+    target.replaceChildren();
+    const names=[t('Вкладки','Tabs'),t('Закладки','Bookmarks'),t('Заметки','Notes')];
+    const column=(item,label)=>{
+      const el=node('div');
+      el.append(desc(label));
+      if(!item){el.append('—');return el;}
+      const before=[item.position,item.group,item.pin?t('Закреплена','Pinned'):'',item.active?t('Активна','Active'):'',
+        item.panes?t('Панелей','Panes')+' · '+item.panes:''].filter(Boolean).join(' · ');
+      if(before)el.append(desc(before));
+      el.append(node('b','',item.name),desc(item.text+(item.more?'…':'')));
+      return el;
+    };
+    comparison.forEach((rows,i)=>{
+      if(!rows.length)return;
+      const area=node('div','device-rows');
+      target.append(heading(names[i]+' · '+rows.length),area);
+      let index=0;
+      const show=()=>{
+        const end=Math.min(rows.length,index+15);
+        for(;index<end;index++){
+          const item=rows[index];
+          const pair=node('div','device-change');
+          pair.append(column(item.local,t('Здесь','Local')),column(item.remote,t('На устройстве','Remote')));
+          area.append(pair);
+        }
+        if(index<rows.length){
+          const more=button(t('Ещё','Show more')+' · '+(rows.length-index),()=>{more.remove();show();});
+          area.append(more);
+        }
+      };
+      show();
+    });
+    if(!target.childElementCount)target.append(desc(t('Содержимое совпадает.','Contents match.')));
+  }
   function changes(v){
     if(!v.offers.length)body.append(desc(t('Нет изменений для проверки.','No changes to review.')));
     for(const {token,details:d} of v.offers){
@@ -150,7 +225,7 @@ function createDevices({hub,send,sync,activeTab,incognito}){
       }
       const buttons=row();
       function decision(text,choice,confirm=false){
-        const fn=()=>action('choose',{token,choice});
+        const fn=()=>choice==='resume'?run(()=>action('choose',{token,choice})):action('choose',{token,choice});
         const btn=confirm?toggle(text,fn):button(text,fn);btn.disabled=v.busy;buttons.append(btn);
       }
       if(note){
@@ -159,15 +234,50 @@ function createDevices({hub,send,sync,activeTab,incognito}){
       }else{
         decision(t('Оставить как есть','Keep local'),'keep');
         if(d.kind==='project'){
-          if(d.local)decision(t('Как копию','Import copy'),'copy');
-          if(d.local&&d.unique)box.append(desc(t('При замене сохранится отдельная копия местного проекта.','Replacing the project keeps a separate local copy.')));
+          const details=node('details','device-section'),view=node('div','device-diff');
+          details.append(node('summary','',t('Сравнить содержимое','Compare contents')),view);
+          details.ontoggle=()=>{
+            if(!details.open||view.childElementCount||v.busy)return;
+            diffs.set(token,view);action('compare',{token});
+          };
+          if(!d.position_only)box.append(details);
+          if(d.resume){
+            const progress=Number.isFinite(d.progress)?' · '+Math.round(d.progress/100)+'%':'';
+            if(d.article)box.append(desc(t('Вернуться к чтению','Resume reading')+' · '+d.article+progress));
+            box.append(desc(d.position_only?t('Проекты совпадают. В новом окне откроются те же вкладки и более свежая позиция чтения.',
+              'Projects match. Open these tabs in a new window at your more recent reading position.'):
+              t('При продолжении проект сохранится и его вкладки откроются в новом окне.',
+              'Continue to save this project and open its tabs in a new window.')));
+            decision(t('Продолжить проект','Continue project'),'resume');
+          }
+          if(d.merge){
+            box.append(desc(t('При объединении сохранятся местная раскладка и оба текста спорных заметок. Новые адреса добавятся в конец. Автосохранение приостановится.',
+              'Merging keeps your layout and both versions of edited notes. New links are appended. Autosave will pause.')));
+            decision(t('Объединить','Merge'),'merge',true);
+          }
+          if(d.local&&!d.position_only)decision(t('Как копию','Import copy'),'copy');
+          if(d.local&&d.unique&&!d.position_only)box.append(desc(t('При замене сохранится отдельная копия местного проекта.','Replacing the project keeps a separate local copy.')));
         }
-        if(d.unique!==false)decision(t('Принять','Apply'),'apply',true);
+        if(d.unique!==false&&!d.position_only)decision(t('Принять','Apply'),'apply',true);
       }
       box.append(buttons);body.append(box);
     }
   }
   function history(v){
+    if(v.restore){
+      const labels={projects:t('Проекты','Projects'),bookmarks:t('Закладки','Bookmarks'),library:t('Библиотека','Library'),
+        notes:t('Записи','Notes'),reading:t('Чтение','Reading'),appearance:t('Настройки','Settings')};
+      const items=Object.keys(v.restore.scope).filter(k=>v.restore.scope[k]).map(k=>labels[k]).join(' · ');
+      const undo=toggle(t('Отменить последнее изменение','Undo latest change'),()=>{
+        undoing=true;action('undo',{token:v.restore.token});
+      });
+      undo.disabled=v.busy;
+      const point=node('div','hub-rule');
+      point.append(heading(t('Восстановление','Restore')),desc(items),desc(time(v.restore.time)),
+        desc(t('Изменения отменятся только здесь. Silqo проверит, что в этих разделах нет более свежих правок. Автоматический обмен остановится.',
+          'Only this device will change. Silqo checks these sections for newer edits first. Automatic sync will stop.')),undo);
+      body.append(point);
+    }
     if(!v.history.length)body.append(desc(t('Обменов пока не было.','No sync activity yet.')));
     for(const item of v.history){
       const line=node('div','hub-rule');
@@ -178,7 +288,7 @@ function createDevices({hub,send,sync,activeTab,incognito}){
   }
   function update(v){
     if(!isHere())return;
-    snapshot=v;
+    snapshot=v;diffs.clear();
     body.replaceChildren();
     const nav=row();nav.classList.add('device-switches');
     const choices={peers:t('Обмен','Sharing'),changes:t('Изменения','Review')+(v.offers.length?' · '+v.offers.length:''),history:t('Журнал','History')};
@@ -196,9 +306,14 @@ function createDevices({hub,send,sync,activeTab,incognito}){
     ['check','Изменения и конфликты','Review changes and conflicts',()=>navigateTo('changes')],
     ['clock','Журнал обмена','Sync history',()=>navigateTo('history')]
   ]});
-  return {update,refresh,result({error}){
-    if(incognito||!isHere())return;
-    info(error?sync.error(error):'',!!error);
-    if(!error)refresh();
+  return {update,refresh,sendTabs,diff,result({error}){
+    if(incognito)return;
+    if(!isHere()){if(error)toast(sync.error(error));return;}
+    const stale=undoing&&error==='changed';
+    info(stale?t('В этих разделах уже есть новые правки. Данные не изменены.',
+      'These sections have newer edits. Nothing was changed.'):error?sync.error(error):'',!!error);
+    if(sending&&!error)picked=[];
+    sending=false;undoing=false;
+    refresh();
   }};
 }

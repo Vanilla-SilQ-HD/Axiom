@@ -19,7 +19,9 @@ type Result<T> = std::result::Result<T, Error>;
 pub(super) struct State {
     thumb: Option<(TabId, Instant)>,
     pending: Option<(TabId, Instant)>,
-    article: Option<Article>,
+    pub(super) article: Option<Article>,
+    pub(super) article_project: Option<String>,
+    pub(super) clip: Option<(TabId, String, String)>,
 }
 #[derive(Debug)]
 pub(crate) struct Event {
@@ -32,6 +34,7 @@ pub(crate) struct Event {
 #[derive(Debug)]
 enum Answer {
     Text(String),
+    Selection(String),
     Image { bytes: Option<Vec<u8>>, thumb: bool },
 }
 
@@ -94,6 +97,9 @@ fn status(error: Error) -> &'static str {
 impl App {
     pub(super) fn page_navigated(&mut self, id: TabId) {
         let s = &mut self.win_mut().page_tools;
+        if s.clip.as_ref().is_some_and(|(t, _, _)| *t == id) {
+            s.clip = None;
+        }
         if s.thumb.is_some_and(|(t, _)| t == id) {
             s.thumb = None;
         }
@@ -192,14 +198,27 @@ impl App {
             return self.tool_result("changed");
         }
         let result = match answer {
+            Answer::Selection(data) => {
+                let text = serde_json::from_str::<String>(&data).unwrap_or_default();
+                if text.trim().is_empty() {
+                    return self.tool_result("selection");
+                }
+                if text.chars().count() > 8192 {
+                    return self.tool_result("limit");
+                }
+                let title = self.active_tab().map_or("", |t| t.label());
+                self.send(&ToUi::QuoteDraft {
+                    text: &text,
+                    title,
+                    url: &url,
+                });
+                self.win_mut().page_tools.clip = Some((id, url, text));
+                Ok(())
+            }
             Answer::Text(data) => {
                 let title = self.active_tab().map_or("", |t| &t.title);
                 Article::from_page(title, &url, &data).map(|article| {
-                    self.send(&ToUi::ReaderText {
-                        article: &article,
-                        offline: false,
-                    });
-                    self.win_mut().page_tools.article = Some(article);
+                    self.show_reader(article, false);
                 })
             }
             Answer::Image {
@@ -250,18 +269,28 @@ impl App {
 
     fn do_tool(&mut self, action: ToolAction) -> Result<()> {
         match action {
-            ToolAction::Reader { tab } => {
-                let t = self.target_page(&tab)?;
+            ToolAction::Reader { ref tab } | ToolAction::SelectQuote { ref tab } => {
+                let quote = matches!(action, ToolAction::SelectQuote { .. });
+                let t = self.target_page(tab)?;
                 let view = t.webview.as_ref().ok_or(Error::Empty)?;
                 let events = self.events.clone();
-                let (win, id, url, start) = (self.cur, tab.id, tab.url, Instant::now());
-                if !script::ask(view, include_str!("../tabs/reader.js"), move |text| {
+                let (win, id, url, start) = (self.cur, tab.id, tab.url.clone(), Instant::now());
+                let js = if quote {
+                    include_str!("../tabs/quote.js")
+                } else {
+                    include_str!("../tabs/reader.js")
+                };
+                if !script::ask(view, js, move |text| {
                     let _ = events.send_event(UserEvent::PageTool(Event {
                         win,
                         id,
                         url: url.clone(),
                         start,
-                        answer: Answer::Text(text),
+                        answer: if quote {
+                            Answer::Selection(text)
+                        } else {
+                            Answer::Text(text)
+                        },
                     }));
                 }) {
                     return Err(Error::Empty);
@@ -289,26 +318,28 @@ impl App {
                     .as_ref()
                     .ok_or(Error::Changed)?
                     .save(&self.paths)?;
+                self.invalidate_search();
                 self.tool_result("saved");
             }
             ToolAction::Forget { saved, url } => {
                 offline::forget(&self.paths, saved, &url)?;
+                self.invalidate_search();
                 self.send(&ToUi::OfflineList {
                     items: offline::list(&self.paths)?,
                 });
             }
             ToolAction::Open { saved } => {
                 let article = offline::open(&self.paths, saved)?;
-                self.send(&ToUi::ReaderText {
-                    article: &article,
-                    offline: true,
-                });
+                self.show_reader(article, true);
             }
             ToolAction::Dismiss {} => {
                 let s = &mut self.win_mut().page_tools;
                 s.article = None;
+                s.article_project = None;
+                s.clip = None;
                 s.pending = None;
             }
+            other => return self.study_action(other),
         }
         Ok(())
     }

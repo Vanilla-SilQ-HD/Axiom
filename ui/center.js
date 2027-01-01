@@ -11,6 +11,9 @@ function createDataCenter({ send, setOverlay, copyText, toast, incognito }) {
     notes: uiText('Заметки'), reading: uiText('Список чтения'), pins: t('Закреплённые сайты', 'Pinned sites'),
     settings: t('Оформление и основные настройки', 'Appearance and basic settings'),
     history: uiText('История'),
+    projects:t('Проекты, версии и правила','Projects, versions and rules'),
+    offline:t('Офлайн-статьи','Offline articles'),
+    study:t('Цитаты, теги и места чтения','Quotes, tags and reading positions'),
   };
   const types = {
     bookmark: uiText('Закладка'), collection: uiText('Коллекция'), link: t('Ссылка', 'Link'),
@@ -149,7 +152,7 @@ function createDataCenter({ send, setOverlay, copyText, toast, incognito }) {
       check.type = 'checkbox';
       check.dataset.include = k;
       check.disabled = !!counts && !counts[k];
-      check.checked = !check.disabled && k !== 'history' && (!counts || k !== 'settings');
+      check.checked = !check.disabled && k !== 'history' && (!counts || !['settings','projects'].includes(k));
       label.append(check, el('span', '', name));
       if (counts) label.append(el('b', '', String(counts[k] || 0)));
       grid.append(label);
@@ -210,7 +213,7 @@ function createDataCenter({ send, setOverlay, copyText, toast, incognito }) {
     if (m.stage === 'preview') {
       reset();
       token = m.token;
-      body.append(el('h3', '', t('Содержимое архива', 'Archive contents')), el('p', '', t('Выберите категории для добавления. Выбранные настройки могут заменить текущие.', 'Choose what to add. Selected preferences may replace your current settings.')));
+      body.append(el('h3', '', t('Содержимое архива', 'Archive contents')), el('p', '', t('Выберите категории для добавления. Проверьте настройки и правила проектов. Другие версии проектов попадут в историю.', 'Choose what to add. Review preferences and project rules. Different versions of a project go to its history.')));
       choices(m.counts);
       foot.append(button(uiText('Отмена'), () => archiveForm(false)), button(t('Восстановить выбранное', 'Restore selected'), () => {
         const selected = parts();

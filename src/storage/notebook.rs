@@ -211,16 +211,20 @@ impl Notebook {
         Ok(())
     }
 
-    pub fn save(&mut self, paths: &Paths) -> Result<()> {
+    pub(super) fn encoded(&mut self) -> Result<Vec<u8>> {
         self.ensure_device()?;
-        if !Self::valid(&self.entries) {
+        if !hex(&self.device) || !Self::valid(&self.entries) {
             return Err(Error::Limit);
         }
         let bytes = serde_json::to_vec(self).map_err(|_| Error::Storage)?;
         if bytes.len() as u64 > MAX_BYTES {
             return Err(Error::Limit);
         }
-        write_bytes(&paths.root.join(FILE), &bytes).map_err(|_| Error::Storage)
+        Ok(bytes)
+    }
+
+    pub fn save(&mut self, paths: &Paths) -> Result<()> {
+        write_bytes(&paths.root.join(FILE), &self.encoded()?).map_err(|_| Error::Storage)
     }
 
     fn put(&mut self, mut entry: Entry) -> Result<Entry> {

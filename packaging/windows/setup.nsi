@@ -38,6 +38,7 @@ ShowInstDetails show
 !insertmacro MUI_PAGE_LICENSE "${SRC}/LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_TEXT "$(ReadyInfo)"
 !define MUI_FINISHPAGE_LINK "$(ReleaseInfo)"
 !define MUI_FINISHPAGE_LINK_LOCATION "$(InfoURL)"
 !insertmacro MUI_PAGE_FINISH
@@ -47,10 +48,12 @@ ShowInstDetails show
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Russian"
 
-LangString ReleaseInfo ${LANG_ENGLISH} "What’s new in Silqo and how to get started"
-LangString ReleaseInfo ${LANG_RUSSIAN} "Что нового в Silqo и с чего начать"
-LangString InfoURL ${LANG_ENGLISH} "${SITE}en/#changes"
-LangString InfoURL ${LANG_RUSSIAN} "${SITE}#changes"
+LangString ReadyInfo ${LANG_ENGLISH} "Silqo Preview ${BUILD} is ready.$\r$\n$\r$\nPress Ctrl+Shift+P for Projects and Devices. To share articles, update Silqo on both devices and your server if you host one."
+LangString ReadyInfo ${LANG_RUSSIAN} "Silqo Preview ${BUILD} установлен.$\r$\n$\r$\nНажмите Ctrl+Shift+P для доступа к проектам и устройствам. Для обмена статьями обновите Silqo на обоих устройствах и свой сервер, если он есть."
+LangString ReleaseInfo ${LANG_ENGLISH} "Continue a project on another computer"
+LangString ReleaseInfo ${LANG_RUSSIAN} "Как продолжить проект на другом компьютере"
+LangString InfoURL ${LANG_ENGLISH} "${SITE}en/#continue"
+LangString InfoURL ${LANG_RUSSIAN} "${SITE}#continue"
 LangString Welcome ${LANG_ENGLISH} "Install Silqo for this Windows account. Close all Silqo windows first.$\r$\n$\r$\nProfiles and default browser preferences are preserved. Microsoft Edge WebView2 Runtime is required.$\r$\n$\r$\n$LOCALAPPDATA\Programs\Silqo"
 LangString Welcome ${LANG_RUSSIAN} "Silqo установится для текущего пользователя Windows. Сначала закройте все окна Silqo.$\r$\n$\r$\nПрофили и выбор браузера по умолчанию сохранятся. Для работы нужен Microsoft Edge WebView2 Runtime.$\r$\n$\r$\n$LOCALAPPDATA\Programs\Silqo"
 LangString DesktopLink ${LANG_ENGLISH} "Desktop shortcut"

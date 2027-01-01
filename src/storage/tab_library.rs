@@ -156,7 +156,13 @@ pub(super) fn valid_session(s: &Session) -> bool {
         })
         && s.windows.iter().map(|w| w.tabs).sum::<usize>() == s.tabs.len()
         && s.groups.len() <= s.tabs.len()
-        && s.tabs.iter().all(|t| !t.ai && eligible(&t.url))
+        && s.tabs.iter().all(|t| {
+            !t.ai
+                && eligible(&t.url)
+                && super::session::valid_alias(&t.alias)
+                && t.panes
+                    .is_none_or(|n| t.split.is_some() && (3..=4).contains(&n))
+        })
 }
 
 pub fn snapshot(mut s: Session) -> Result<Session> {
@@ -218,6 +224,8 @@ pub(super) fn same_layout(a: &Session, b: &Session) -> bool {
                     && l.no_sleep == r.no_sleep
                     && l.volume == r.volume
                     && l.split == r.split
+                    && l.panes == r.panes
+                    && l.alias == r.alias
                     && group(a, l.group) == group(b, r.group)
                     && space(x, l.space) == space(y, r.space)
             })

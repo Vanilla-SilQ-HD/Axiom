@@ -160,7 +160,7 @@ impl App {
     /// Громкость вкладки — её странице. Новая страница начинает с полной, поэтому
     /// полную не шлём. Без жеста пользователя (см. `tabs::script`).
     pub(super) fn apply_volume(tab: &Tab) {
-        if !volume::SUPPORTED || volume::page_volume(tab.volume) == volume::FULL {
+        if volume::page_volume(tab.volume) == volume::FULL {
             return;
         }
         if let Some(webview) = &tab.webview {
@@ -326,7 +326,7 @@ impl App {
             tab_webview::set_background(ai, minimized || !self.ai.open);
         }
         let active = self.tabs.active(win);
-        let side = active.and_then(|a| self.tabs.partner(a));
+        let side = active.map(|a| self.tabs.companions(a)).unwrap_or_default();
         for id in active.into_iter().chain(side) {
             self.sync_memory_level(id);
         }

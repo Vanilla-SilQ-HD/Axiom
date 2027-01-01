@@ -60,6 +60,27 @@ impl Content {
 }
 
 impl Article {
+    pub fn valid(&self) -> bool {
+        eligible(&self.caption.url)
+            && self.caption.title.len() <= 2048
+            && self.caption.saved < 1 << 53
+            && self.text.valid()
+    }
+    pub fn edition(&self) -> String {
+        super::sync::digest(&serde_json::to_vec(&self.text).unwrap_or_default())
+    }
+    pub fn search_text(&self) -> String {
+        self.text
+            .blocks
+            .iter()
+            .map(|(_, s)| s.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    pub fn contains(&self, quote: &str) -> bool {
+        let plain = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        plain(&self.search_text()).contains(&plain(quote))
+    }
     pub fn from_page(title: &str, url: &str, data: &str) -> Result<Self> {
         if data.len() > 1 << 20 || !eligible(url) {
             return Err(Error::Limit);
@@ -104,31 +125,55 @@ impl Article {
         persist(paths, &articles)
     }
 }
-fn load(paths: &Paths) -> Result<Vec<Article>> {
+pub fn load(paths: &Paths) -> Result<Vec<Article>> {
     let data = read_checked::<Vec<Article>>(&paths.root.join(FILE), MAX_FILE)
         .map_err(|_| Error::Storage)?
         .unwrap_or_default();
-    if data.len() > 256
-        || !data.iter().all(|a| {
-            eligible(&a.caption.url)
-                && a.caption.title.len() <= 2048
-                && a.caption.saved < (1 << 53)
-                && a.text.valid()
-        })
-        || data
-            .windows(2)
-            .any(|p| p[0].caption.saved <= p[1].caption.saved)
-    {
+    if !valid(&data) {
         return Err(Error::Storage);
     }
     Ok(data)
 }
-fn persist(paths: &Paths, data: &[Article]) -> Result<()> {
+pub fn valid(data: &[Article]) -> bool {
+    data.len() <= 256
+        && data.iter().all(Article::valid)
+        && data
+            .windows(2)
+            .all(|p| p[0].caption.saved > p[1].caption.saved)
+}
+pub(super) fn encode(data: &[Article]) -> Result<Vec<u8>> {
+    if !valid(data) {
+        return Err(Error::Limit);
+    }
     let bytes = serde_json::to_vec(data).map_err(|_| Error::Storage)?;
     if bytes.len() as u64 > MAX_FILE {
         return Err(Error::Limit);
     }
-    write_bytes(&paths.root.join(FILE), &bytes).map_err(|_| Error::Storage)
+    Ok(bytes)
+}
+pub fn persist(paths: &Paths, data: &[Article]) -> Result<()> {
+    write_bytes(&paths.root.join(FILE), &encode(data)?).map_err(|_| Error::Storage)
+}
+pub fn merge(data: &mut Vec<Article>, articles: Vec<Article>) -> Result<usize> {
+    let before = data.len();
+    for mut item in articles.into_iter().rev() {
+        if !item.valid() {
+            return Err(Error::Backup);
+        }
+        if data
+            .iter()
+            .any(|a| a.caption.url == item.caption.url && a.text == item.text)
+        {
+            continue;
+        }
+        if data.iter().any(|a| a.caption.saved == item.caption.saved) {
+            item.caption.saved = data.first().map_or_else(now_secs, |a| a.caption.saved + 1);
+        }
+        let i = data.partition_point(|a| a.caption.saved > item.caption.saved);
+        data.insert(i, item);
+    }
+    encode(data)?;
+    Ok(data.len() - before)
 }
 pub fn list(paths: &Paths) -> Result<Vec<Caption>> {
     Ok(load(paths)?.into_iter().map(|a| a.caption).collect())

@@ -1,0 +1,14 @@
+#batchBar:not([hidden]){display:flex;align-items:center;gap:6px;flex:none;margin:0 var(--gap) 5px;padding:4px 7px;border-radius:var(--r);background:var(--s2);flex-wrap:wrap}
+#batchBar button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 10px;color:var(--t1);font-size:12px;border-radius:calc(var(--r)*.72)}
+#batchBar button:hover,#batchBar .batch-bell,#batchBar button:first-child{background:color-mix(in srgb,var(--acc) 20%,var(--s1))}
+#batchBar button svg{width:15px;height:15px;display:block}
+#batchBar .batch-bell{margin-left:auto}
+.tablist .tab.batch-picked{background:color-mix(in srgb,var(--acc) 24%,var(--s1))!important;outline:2px solid var(--acc);outline-offset:-2px}
+#hub .batch-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:7px}
+#hub .batch-cards button{justify-content:flex-start;background:var(--s2);padding:13px;text-align:left}
+#hub .batch-cards .hub-glyph,#hub .batch-due{color:var(--acc)}
+#hub .batch-names{max-height:176px;overflow:auto;background:var(--bg);border-radius:var(--r);padding:7px 12px}
+#hub .batch-names div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:2}
+#hub .batch-item{display:grid;gap:6px;min-width:0;background:var(--s2);padding:14px;border-radius:var(--r)}
+#hub .batch-primary{background:var(--hl)}
+@media(max-width:450px){#batchBar .batch-extra{display:none}}
