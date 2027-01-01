@@ -1,0 +1,24 @@
+#pageView.pv-photo{width:min(1400px,calc(100% - 24px));height:calc(100% - 28px);overflow:auto}
+#pageView.pv-photo>.hub-row{flex:none;padding:9px 13px}
+#pageView.pv-photo .photo-tools{flex-wrap:wrap;justify-content:flex-start;border-block:1px solid var(--line);gap:5px}
+#pageView.pv-photo .photo-tools button[aria-pressed=true]{color:var(--t1);background:color-mix(in srgb,var(--acc) 25%,var(--s1));box-shadow:inset 0 0 0 1px var(--acc)}
+#pageView.pv-photo .photo-tools button:disabled{opacity:.5}
+#pageView.pv-photo .photo-colors{gap:4px;padding-inline:5px}
+#pageView.pv-photo .photo-colors button{display:grid;place-items:center;width:25px;min-height:25px;padding:0;border-radius:50%}
+.photo-colors button::before{content:'';border-radius:50%;background:var(--swatch);width:15px;height:15px}
+#pageView.pv-photo .photo-zoom{min-width:76px;max-width:100%;margin-left:auto;background:var(--s2);color:var(--t1);padding:7px;border-radius:var(--r);border:1px solid var(--line);font-size:13px}
+#pageView.pv-photo .photo-area{flex:1;min-height:128px;padding:14px;overflow:auto;overscroll-behavior:contain;background:var(--bg);background-image:radial-gradient(var(--line) 1px, transparent 1px);background-size:12px 12px}
+.photo-paper{position:relative;cursor:crosshair;margin:auto;overflow:hidden;isolation:isolate;touch-action:none;box-shadow:var(--shadow)}
+.photo-paper canvas,.photo-outline{position:absolute;pointer-events:none}
+.photo-outline{border:2px solid #6655fc;box-shadow:0 0 0 1px white;transform-origin:0 50%;background:rgb(105 112 149 / .35)}
+.photo-outline.arrow{border:none}
+.photo-outline.cover{background:#191e2d}
+.photo-outline.crop{background:transparent;box-shadow:0 0 0 100vmax #12132599}
+#pageView.pv-photo .photo-foot{flex-wrap:wrap;border-top:1px solid var(--line)}
+#pageView.pv-photo .photo-status{color:var(--t2);flex:1 1 120px;font-size:12px}
+#pageView.pv-photo .photo-size{font-size:12px;font-variant-numeric:tabular-nums}
+#pageView.pv-photo .photo-save{background:var(--acc);color:var(--acc-fg);padding-inline:15px}
+@media (max-width:500px){
+  #pageView.pv-photo .photo-tools button{font-size:12px;min-height:26px;padding:5px}
+  #pageView.pv-photo>.hub-row{padding:6px 9px}
+}

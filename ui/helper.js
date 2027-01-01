@@ -100,7 +100,9 @@ function createHelper(ax, h) {
   function verbOf(w) {
     if (w === 'вкл' || w === 'on') return 'on';
     if (w === 'off') return 'off';
-    if (w === 'без') return 'hide';
+    if (w === 'без' || w === 'hide' || w === 'remove') return 'hide';
+    if (w === 'show' || w === 'open') return 'open';
+    if (['change', 'set', 'switch', 'move', 'make', 'use'].includes(w)) return 'set';
     for (const [k, list] of VERBS) if (list.some((p) => w.startsWith(p))) return k;
     if (BLOCK.some((p) => w.startsWith(p))) return 'block';
     return null;
@@ -221,7 +223,7 @@ function createHelper(ax, h) {
   function parse(raw) {
     let text = norm(raw).trim();
     let swapped = '';
-    if (!/[а-я]/.test(text) && /[a-z]/.test(text)) {
+    if (uiLanguage === 'ru' && !/[а-я]/.test(text) && /[a-z]/.test(text)) {
       const ru = toRu(text);
       const count = (s) => split(s).filter(known).length;
       if (count(ru) > count(text)) { swapped = ru; text = ru; }
@@ -232,7 +234,7 @@ function createHelper(ax, h) {
     let greet = false, thanks = false, help = false;
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i];
-      if (w === 'не') {
+      if (w === 'не' || w === 'not' || w === 'never') {
         const nx = ws[i + 1];
         if (nx && NEG_HIDE.some((p) => nx.startsWith(p))) { kinds.add('hide'); i++; } else if (nx) kinds.add('neg');
         continue;
@@ -242,7 +244,7 @@ function createHelper(ax, h) {
       if (HELP.test(w)) { help = true; continue; }
       const k = verbOf(w);
       if (k) { kinds.add(k); if (k !== 'block') continue; }
-      if (STOP.has(w)) continue;
+      if (STOP.has(w) || /^(a|an|the|turn|to|please|my|i|me|want|would|like)$/.test(w)) continue;
       content.push(w);
     }
     const intent = kinds.has('neg') ? null : kinds.has('on') ? 'on' : kinds.has('off') ? 'off' : kinds.has('hide') ? 'hide'
@@ -379,12 +381,12 @@ function createHelper(ax, h) {
   function think(raw, at) {
     vocabCache = null;
     const q = parse(raw);
-    const pre = q.swapped ? `Читаю как «${q.swapped}». ` : '';
+    const pre = q.swapped ? `${uiText('Читаю как')} «${q.swapped}». ` : '';
     if (!q.toks.length) {
-      if (q.thanks) return { text: 'Пожалуйста! Если нужно что-то ещё — спрашивайте.' };
+      if (q.thanks) return { text: uiText('Пожалуйста! Если нужно что-то ещё — спрашивайте.') };
       if (q.help) return { text: HELLO, examples: true };
-      if (q.greet) return { text: 'Привет! Напишите, что хотите поменять, — найду и покажу.', examples: true };
-      if (q.verb) return { text: 'А что именно? Например: «включи подсказки», «убери кнопки навигации», «сделай панель снизу».' };
+      if (q.greet) return { text: uiText('Привет! Напишите, что хотите поменять, — найду и покажу.'), examples: true };
+      if (q.verb) return { text: uiText('А что именно? Например: «включи подсказки», «убери кнопки навигации», «сделай панель снизу».') };
       return lost(pre);
     }
     const scored = collect().map((d) => ({ d, ...score(d, q) })).filter((x) => x.v >= 1.8).sort((a, b) => b.v - a.v);
@@ -393,11 +395,11 @@ function createHelper(ax, h) {
     const secs = scored.filter((x) => x.d.kind === 'sec');
     const top = rows[0];
     const topSec = secs[0];
-    const hi = q.greet ? 'Привет! ' : '';
+    const hi = q.greet ? uiText('Привет! ') : '';
     // Общий вопрос («как кастомизировать браузер») — разделы.
     if (!top || (topSec && topSec.v >= top.v)) {
       const list = secs.filter((x) => x.v >= topSec.v * 0.7).slice(0, 3).map((x) => x.d.s);
-      return { text: `${hi}${pre}${list.length > 1 ? 'Это настраивается здесь:' : `Это в разделе «${list[0].title}»:`}`, secs: list };
+      return { text: `${hi}${pre}${list.length > 1 ? uiText('Это настраивается здесь:') : (uiLanguage === 'en' ? `In ${list[0].title}` : `Это в разделе «${list[0].title}»:`)}`, secs: list };
     }
     const list = rows.filter((x) => x.v >= top.v * 0.6).slice(0, 3);
     const clear = list.length === 1 || top.v >= rows[1].v + 1;
@@ -406,9 +408,9 @@ function createHelper(ax, h) {
       const done = act(top, q, at);
       if (done) return { ...done, text: `${hi}${pre}${done.text}`, rows: [top.d] };
     }
-    const out = { text: `${hi}${pre}${list.length > 1 ? 'Вот что подходит:' : 'Это здесь:'}`, rows: list.map((x) => x.d) };
+    const out = { text: `${hi}${pre}${list.length > 1 ? uiText('Вот что подходит:') : uiText('Это здесь:')}`, rows: list.map((x) => x.d) };
     if (list.length === 1 && top.pick && !q.intent) {
-      out.text = `${hi}${pre}${top.pick.el.classList.contains('on') ? `Это здесь — сейчас уже «${top.pick.text}».` : `Это здесь — нажмите «${top.pick.text}».`}`;
+      out.text = `${hi}${pre}${top.pick.el.classList.contains('on') ? (uiLanguage === 'en' ? `Already set to “${top.pick.text}”.` : `Это здесь — сейчас уже «${top.pick.text}».`) : (uiLanguage === 'en' ? `Choose “${top.pick.text}” here.` : `Это здесь — нажмите «${top.pick.text}».`)}`;
     }
     if (list.length === 1 && top.d.tip) out.text += ` ${top.d.tip}`;
     // Мало строк, а раздел подходит почти так же — его тоже.
@@ -421,7 +423,7 @@ function createHelper(ax, h) {
   const HELLO_CHAT = uiText('Задайте вопрос выбранной модели. Управление браузером выключено.');
   const HELLO_AI = uiText('Задайте вопрос или попросите меня открыть сайт, найти настройку или переключить вкладку. Текст получит выбранная вами модель.');
   function lost(pre) {
-    return { text: `${pre}Не получилось понять, о чём это. Попробуйте другими словами — например, «тёмная тема», «вкладки сбоку» или «убрать рекламу». Или загляните в раздел:`, all: true, lost: true };
+    return { text: (uiLanguage === 'en' ? `${pre}Try another phrase, such as “dark theme”, “vertical tabs” or “block ads”. You can also browse these sections.` : `${pre}Не получилось понять, о чём это. Попробуйте другими словами — например, «тёмная тема», «вкладки сбоку» или «убрать рекламу». Или загляните в раздел:`), all: true, lost: true };
   }
   // Слова — почти название настройки или раздела («двойной поиск», «горячие клавиши»):
   // это помощнику, а не Google.
@@ -439,18 +441,18 @@ function createHelper(ax, h) {
     const cb = $('input[type=checkbox]', d.el);
     if (cb && !cb.id && !cb.disabled && q.intent && !d.options.length) {
       // «Убери рекламу» — включить блокировку, «убери кнопки» — выключить кнопки.
-      const blocker = /^(блокир|убира|запрещ|не )/.test(norm(d.title));
+      const blocker = /^(блокир|убира|запрещ|не |block |hide |prevent |do not )/.test(norm(d.title));
       const want = q.intent === 'on' || q.intent === 'set' ? true : q.intent === 'off' ? false : q.intent === 'hide' ? blocker : !blocker;
-      const state = want ? 'включено' : 'выключено';
-      if (cb.checked === want) return { text: `Уже ${state}: «${d.title}».${d.tip ? ` ${d.tip}` : ''}` };
+      const state = want ? uiText('включено') : uiText('выключено');
+      if (cb.checked === want) return { text: `${uiText('Уже')} ${state}: «${d.title}».${d.tip ? ` ${d.tip}` : ''}` };
       cb.click();
-      return { text: `Готово — ${state}: «${d.title}».`, undo: () => { if (cb.checked === want) cb.click(); } };
+      return { text: `${uiText('Готово')} — ${state}: «${d.title}».`, undo: () => { if (cb.checked === want) cb.click(); } };
     }
     if (q.open) {
       const b = $('button[data-act]', d.el);
       if (b && OPENERS.has(b.dataset.act)) {
         b.click();
-        return { text: `Открываю: «${d.title}».` };
+        return { text: `${uiText('Открываю')}: «${d.title}».` };
       }
     }
     return null;
@@ -461,7 +463,7 @@ function createHelper(ax, h) {
   function pickOption(d, o, at) {
     const b = o.el;
     if (needsMore(b)) return null;
-    if (b.classList.contains('on')) return { text: `Уже так: ${d.title} — «${o.text}».` };
+    if (b.classList.contains('on')) return { text: `${uiText('Уже так')}: ${d.title} — «${o.text}».` };
     let undo = null;
     if (b.dataset.preset) {
       const A = ax.A;
@@ -472,7 +474,7 @@ function createHelper(ax, h) {
       if (cur && !needsMore(cur)) undo = () => press(cur, at);
     }
     press(b, at);
-    return { text: `Готово — ${d.title}: «${o.text}».`, undo };
+    return { text: `${uiText('Готово')} — ${d.title}: «${o.text}».`, undo };
   }
   // Щелчок по настоящей кнопке раздела. Смена темы расходится кругом от ответа (at).
   function press(b, at) {
@@ -544,30 +546,30 @@ function createHelper(ax, h) {
     if (c.kind === 'switch') {
       if (!/^(on|true|1|да|вкл|off|false|0|нет|выкл)$/i.test(v)) return show(uiText('Проверьте значение настройки.'));
       const want = /^(on|true|1|да|вкл)$/i.test(v);
-      const state = want ? 'включено' : 'выключено';
-      if (c.cb.checked === want) return { text: `Уже ${state}: «${d.title}».`, row: d };
+      const state = want ? uiText('включено') : uiText('выключено');
+      if (c.cb.checked === want) return { text: `${uiText('Уже')} ${state}: «${d.title}».`, row: d };
       c.cb.click();
       // Переключатель, который сам себя вернул (WARP ещё не поставлен), — показать.
-      if (c.cb.checked !== want) return show(`«${d.title}» нужно включить вручную — вот эта настройка.`);
-      return { text: `Готово — ${state}: «${d.title}».`, undo: () => { if (c.cb.checked === want) c.cb.click(); }, row: d };
+      if (c.cb.checked !== want) return show((uiLanguage === 'en' ? `Turn on “${d.title}” manually here.` : `«${d.title}» нужно включить вручную — вот эта настройка.`));
+      return { text: `${uiText('Готово')} — ${state}: «${d.title}».`, undo: () => { if (c.cb.checked === want) c.cb.click(); }, row: d };
     }
     if (c.kind === 'choice') {
       const o = c.opts.find((x) => same(x.text, v)) || c.opts.find((x) => norm(x.text).startsWith(norm(v)) && v);
-      if (!o) return show(`В «${d.title}» нет варианта «${v}».`);
+      if (!o) return show((uiLanguage === 'en' ? `“${v}” is unavailable in “${d.title}”.` : `В «${d.title}» нет варианта «${v}».`));
       return { ...pickOption(d, o, at), row: d };
     }
     if (c.kind === 'select') {
       const o = $$('option', c.sel).find((x) => same(x.textContent, v) || x.value === v);
-      if (!o) return show(`В «${d.title}» нет варианта «${v}».`);
-      if (c.sel.value === o.value) return { text: `Уже так: ${d.title} — «${o.textContent.trim()}».`, row: d };
+      if (!o) return show((uiLanguage === 'en' ? `“${v}” is unavailable in “${d.title}”.` : `В «${d.title}» нет варианта «${v}».`));
+      if (c.sel.value === o.value) return { text: `${uiText('Уже так')}: ${d.title} — «${o.textContent.trim()}».`, row: d };
       const was = c.sel.value;
       const put = (x) => { c.sel.value = x; c.sel.dispatchEvent(new Event('input', { bubbles: true })); c.sel.dispatchEvent(new Event('change', { bubbles: true })); };
       put(o.value);
-      return { text: `Готово — ${d.title}: «${o.textContent.trim()}».`, undo: () => put(was), row: d };
+      return { text: `${uiText('Готово')} — ${d.title}: «${o.textContent.trim()}».`, undo: () => put(was), row: d };
     }
     if (c.kind === 'number') {
       const n = Number(v.replace(',', '.'));
-      if (!Number.isFinite(n)) return show(`Для «${d.title}» нужно число.`);
+      if (!Number.isFinite(n)) return show((uiLanguage === 'en' ? `Enter a number for “${d.title}”.` : `Для «${d.title}» нужно число.`));
       const r = c.rng;
       const step = +r.step || 1;
       const x = Math.min(+r.max, Math.max(+r.min, Math.round(n / step) * step));
@@ -579,16 +581,16 @@ function createHelper(ax, h) {
         if (r.dataset.key) ax.setA(r.dataset.key, +r.value);
         else r.dispatchEvent(new Event('input', { bubbles: true }));
       };
-      if (was === x) return { text: `Уже так: «${d.title}».`, row: d };
+      if (was === x) return { text: `${uiText('Уже так')}: «${d.title}».`, row: d };
       put(x);
       // Подпись значения («14 px», «5 мин») обновляет сверка раздела.
       h.sync();
       const shown = $('output', d.el)?.textContent.trim();
-      return { text: `Готово — «${d.title}»${shown ? `: ${shown}` : ''}.`, undo: () => put(was), row: d };
+      return { text: `${uiText('Готово')} — «${d.title}»${shown ? `: ${shown}` : ''}.`, undo: () => put(was), row: d };
     }
     if (c.kind === 'open') {
       c.b.click();
-      return { text: `Открываю: «${d.title}».`, row: null };
+      return { text: `${uiText('Открываю')}: «${d.title}».`, row: null };
     }
     return { text: '', row: d };
   }
@@ -855,7 +857,7 @@ function createHelper(ax, h) {
         fn();
         h.sync();
         const note = document.createElement('small');
-        note.textContent = 'Вернули как было.';
+        note.textContent = uiText('Вернули как было.');
         b.replaceWith(note);
       }
     }
@@ -893,7 +895,7 @@ function createHelper(ax, h) {
         let res;
         try { res = think(text, at); } catch (err) { console.error(err); res = lost(''); }
         // Не про настройки, а рядом Google — вопрос ему.
-        if (res.lost && opt.toGoogle) return { text: 'Спрашиваю Google AI Mode.', google: text };
+        if (res.lost && opt.toGoogle) return { text: uiText('Спрашиваю Google AI Mode.'), google: text };
         return res;
       };
       const now = talk;
@@ -1031,11 +1033,11 @@ function createHelper(ax, h) {
     box.className = 'hp-card';
     const ti = targets.push(d.el) - 1;
     const head = `<div class="hp-where">${icon(d.s.icon)}<span>${esc(d.s.title)}</span>`;
-    const where = `${head}<button class="lnk" data-hp-go="${ti}">${panel ? 'В настройках' : 'Открыть в разделе'}</button></div>`;
+    const where = `${head}<button class="lnk" data-hp-go="${ti}">${panel ? uiText('В настройках') : uiText('Открыть в разделе')}</button></div>`;
     if (!live(d.el, panel)) {
       const note = d.el.classList.contains('srow') ? $('.sl small', d.el)?.textContent || '' : '';
       box.innerHTML = `${head}</div><div class="card"><div class="srow"><span class="sl"><b>${esc(d.title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>
-        <span class="sc"><button class="btn" data-hp-go="${ti}">Показать</button></span></div></div>`;
+        <span class="sc"><button class="btn" data-hp-go="${ti}">${uiText('Показать')}</button></span></div></div>`;
       return box;
     }
     const c = d.el.cloneNode(true);

@@ -478,6 +478,64 @@ fn capture(
 
 /// Отдельный снимок только webview. Это не снимок рабочего стола и не
 /// картинка для затемнения под модальным окном.
+/// Захват всей отрисованной страницы без изменения окна и позиции прокрутки.
+/// На Windows границы задаём явно, чтобы растущий документ не снялся целиком.
+#[cfg(windows)]
+pub fn document(
+    view: &WebView,
+    width: u32,
+    height: u32,
+    reply: impl FnOnce(Option<Vec<u8>>) + 'static,
+) -> bool {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows_core::HSTRING;
+    use wry::WebViewExtWindows;
+    #[derive(serde::Deserialize)]
+    struct Capture<'a> {
+        data: &'a str,
+    }
+    let args = serde_json::json!({
+        "format":"png","fromSurface":true,"captureBeyondViewport":true,
+        "clip":{"x":0,"y":0,"width":width,"height":height,"scale":1}
+    });
+    let handler =
+        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |done, json| {
+            let bytes = if done.is_ok() && json.len() <= 40 << 20 {
+                serde_json::from_str::<Capture<'_>>(&json)
+                    .ok()
+                    .and_then(|image| STANDARD.decode(image.data).ok())
+            } else {
+                None
+            };
+            reply(bytes);
+            Ok(())
+        }));
+    unsafe {
+        view.webview().CallDevToolsProtocolMethod(
+            &HSTRING::from("Page.captureScreenshot"),
+            &HSTRING::from(args.to_string()),
+            &handler,
+        )
+    }
+    .is_ok()
+}
+
+#[cfg(target_os = "linux")]
+pub fn document(
+    view: &WebView,
+    _width: u32,
+    _height: u32,
+    reply: impl FnOnce(Option<Vec<u8>>) + 'static,
+) -> bool {
+    linux_snapshot(view, false, webkit2gtk::SnapshotRegion::FullDocument, reply)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn document(_: &WebView, _: u32, _: u32, _: impl FnOnce(Option<Vec<u8>>) + 'static) -> bool {
+    false
+}
+
 #[cfg(windows)]
 pub fn page(view: &WebView, thumb: bool, reply: impl FnOnce(Option<Vec<u8>>) + 'static) -> bool {
     use wry::WebViewExtWindows;
@@ -491,7 +549,17 @@ pub fn page(view: &WebView, thumb: bool, reply: impl FnOnce(Option<Vec<u8>>) + '
 
 #[cfg(target_os = "linux")]
 pub fn page(view: &WebView, thumb: bool, reply: impl FnOnce(Option<Vec<u8>>) + 'static) -> bool {
-    use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
+    linux_snapshot(view, thumb, webkit2gtk::SnapshotRegion::Visible, reply)
+}
+
+#[cfg(target_os = "linux")]
+fn linux_snapshot(
+    view: &WebView,
+    thumb: bool,
+    region: webkit2gtk::SnapshotRegion,
+    reply: impl FnOnce(Option<Vec<u8>>) + 'static,
+) -> bool {
+    use webkit2gtk::{SnapshotOptions, WebViewExt};
     use wry::WebViewExtUnix;
     fn encode(surface: gtk::cairo::Surface, thumb: bool) -> Option<Vec<u8>> {
         let surface = gtk::cairo::ImageSurface::try_from(surface).ok()?;
@@ -515,7 +583,7 @@ pub fn page(view: &WebView, thumb: bool, reply: impl FnOnce(Option<Vec<u8>>) + '
     }
     WebViewExt::snapshot(
         &view.webview(),
-        SnapshotRegion::Visible,
+        region,
         SnapshotOptions::empty(),
         None::<&gtk::gio::Cancellable>,
         move |result| {

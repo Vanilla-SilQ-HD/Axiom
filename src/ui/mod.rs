@@ -162,9 +162,54 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/devices.js"),
     },
     Asset {
+        path: "/photo.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/photo.css"),
+    },
+    Asset {
+        path: "/planner.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/planner.css"),
+    },
+    Asset {
+        path: "/tour.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/tour.css"),
+    },
+    Asset {
         path: "/batch.css",
         mime: "text/css; charset=utf-8",
         bytes: include_bytes!("../../ui/batch.css"),
+    },
+    Asset {
+        path: "/panes.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/panes.js"),
+    },
+    Asset {
+        path: "/photo.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/photo.js"),
+    },
+    Asset {
+        path: "/versions.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/versions.js"),
+    },
+    Asset {
+        path: "/planner.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/planner.js"),
+    },
+    Asset {
+        path: "/workspace.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/workspace.js"),
+    },
+    Asset {
+        path: "/tour.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/tour.js"),
     },
     Asset {
         path: "/batch.js",

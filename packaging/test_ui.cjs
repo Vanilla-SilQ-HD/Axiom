@@ -49,6 +49,13 @@ test('Notice translation preserves user text and filenames', () => {
   assert.equal(en.uiNotice('сервер вернул HTTP 502'), 'The server returned HTTP 502');
   assert.match(en.uiNotice('SHA256SUMS.txt и контрольная сумма GitHub не совпали'), /GitHub checksum/);
   assert.equal(en.uiNotice(''), '');
+  assert.equal(en.uiNotice('Ошибка сети'), 'Network error');
+  assert.equal(en.uiNotice('Добавлено 2, обновлено 0, пропущено 1. Пропущены: строка 4 — пустой пароль.'),
+    'Added 2, updated 0, skipped 1. Skipped: Row 4 — empty password.');
+  assert.ok(en.uiNotice(`Выгружено записей: 1 — в файл «${filename}». Пароли в нём не зашифрованы: удалите его, когда перенесёте их.`)
+    .startsWith(`Exported 1 entries to “${filename}”`));
+  assert.equal(en.uiPlural(22, 'пароль', 'пароля', 'паролей'), 'passwords');
+  assert.equal(ru.uiPlural(22, 'пароль', 'пароля', 'паролей'), 'пароля');
 });
 
 test('Reading progress survives a zero-width WebKit window and a resize before the scroll event', () => {
@@ -134,4 +141,114 @@ test('A quote spans paragraph breaks without moving the highlight into adjacent 
   assert.equal(blocks[1].nodes[1].title,'West');
   assert.equal(blocks[2].nodes[1].dataset.tint,'rose');
   study.done();
+});
+
+test('Wake completed short documents without revealing blank or loading pages', () => {
+  const script=read('src/tabs/waking.rs').match(/const PROBE: &str = "([\s\S]*?)";/)[1];
+  function ready(innerText,readyState='complete',visible=false,painted=true){
+    const body={querySelectorAll:()=>[],innerText};
+    const document={body,readyState,visibilityState:visible?'visible':'hidden'};
+    const performance={getEntriesByType:()=>painted?[{name:'first-contentful-paint'}]:[]};
+    return vm.runInNewContext(script,{document,performance});
+  }
+  assert.equal(ready('Index'),true);
+  assert.equal(ready('Индекс','complete',true),true);
+  assert.equal(ready('Index','loading'),false);
+  assert.equal(ready('  '),false);
+  assert.equal(ready('Loading','complete',true,false),false);
+  assert.equal(ready('long text '.repeat(7),'interactive'),true);
+});
+
+test('Pane dividers follow independent cuts, including stacked and narrow grids', () => {
+  const ui=language('en');
+  vm.runInNewContext(read('ui/panes.js'),ui);
+  const grid={ratio:.6,layout:{stacked:false,cross:[.3,.75]}};
+  const page=(n,w=1008,h=808)=>ui.paneGeometry([1,2,3,4].slice(0,n),grid,w,h);
+  assert.equal(page(2).bars.length,1);
+  assert.equal(page(3).cells[0].h,808);
+  assert.equal(page(4).cells[0].h,240);
+  assert.equal(page(4).cells[1].h,600);
+  assert.equal(page(4,408).cells[0].w,200);
+  grid.layout.stacked=true;
+  assert.equal(page(4).cells[0].w,300);
+  assert.equal(page(4).cells[1].w,750);
+  assert.equal(page(4).cells[3].y,488);
+  assert.equal(page(3).bars[2].horizontal,false);
+});
+
+test('Page comparison retains duplicates, punctuation, and the original order of both editions', () => {
+  const ui=language('ru');
+  vm.runInNewContext(read('ui/versions.js'),ui);
+  const a=['Введение','A','A','B','C','last'], b=['Введение','A','B','D','C','last.'];
+  const rows=Array.from(ui.compareParagraphs(a,b));
+  assert.deepEqual(rows.filter(([op])=>op!=='added').map(([,s])=>s),a);
+  assert.deepEqual(rows.filter(([op])=>op!=='removed').map(([,s])=>s),b);
+  assert.deepEqual(rows.filter(([op])=>op==='added').map(([,s])=>s),['D','last.']);
+  assert.throws(()=>ui.compareParagraphs(Array(1401).fill(''),[]));
+});
+
+test('The shortcut editor preserves legacy letters, shows swaps and supports unassigned actions', () => {
+  const ui = language('en');
+  const controls = new Map();
+  ui.document.documentElement.style = { setProperty() {} };
+  ui.document.getElementById = id => {
+    if (!controls.has(id)) controls.set(id, {
+      getAttribute() { return id; },
+      setAttribute(k,v) { this[k] = v; },
+      removeAttribute(k) { delete this[k]; },
+    });
+    return controls.get(id);
+  };
+  const editor = vm.runInNewContext(read('ui/personal.js') + '\npersonal', ui);
+  editor.configure({shortcuts:'GPBFA'});
+  assert.equal(editor.keyboard('KeyG'), 'tab_library');
+  assert.equal(editor.keyboard('KeyP'), 'vertical_tabs');
+  assert.equal(editor.keyboard('KeyH'), 'palette');
+  assert.equal(editor.keyboard('KeyL'), 'projects');
+  assert.equal(editor.keyboard('KeyE'), null);
+  const hub = controls.get('hubBtn');
+  assert.equal(hub['aria-keyshortcuts'], 'Control+Shift+H');
+  editor.configure({shortcuts:'AYEFB----'});
+  assert.equal(editor.label('O'), '');
+  assert.equal(editor.keyboard('KeyP'), null);
+  assert.equal(hub['aria-keyshortcuts'], undefined);
+  for (const shortcuts of ['AYEFBPPMO', 'AYEFBPTMO', 'GPB--', undefined]) {
+    editor.configure({shortcuts});
+    assert.equal(editor.label('P'), 'Ctrl+Shift+P');
+    assert.equal(editor.keyboard('KeyO'), 'calendar');
+    assert.equal(editor.keyboard('KeyT'), undefined);
+  }
+});
+
+test('Calendar groups deadlines by local day and skips archived projects and completed tasks', () => {
+  const ui = language('en'), elements = [];
+  const now=new Date(2028,1,29,12);
+  ui.Date=class extends Date {
+    constructor(...args){ super(...(args.length ? args : [now.getTime()])); }
+    static now(){ return now.getTime(); }
+  };
+  const node = (tag, cls, text) => {
+    const el = {tag, cls, text, children:[], dataset:{}, classList:{toggle(){}},
+      setAttribute(k,v){ this[k]=v; }, append(...items){ this.children.push(...items); }};
+    elements.push(el);
+    return el;
+  };
+  const planner = vm.runInNewContext(read('ui/planner.js')+'\ncreatePlanner',ui)({
+    t:(ru,en)=>en, body:node('div'), node, row:()=>node('row'), heading:()=>node('h1'),
+    desc:()=>node('small'), select:()=>node('select'), button:(s,onclick,i,cls)=>{
+      const el=node('button',cls,s); el.onclick=onclick; return el;
+    }
+  });
+  const at=(hour,minute)=>new Date(now.getFullYear(),now.getMonth(),now.getDate(),hour,minute).getTime()/1000;
+  const task=(title,lane,h,m)=>({title, lane, due:at(h,m), checks:[]});
+  const board={projects:[{id:'p',name:'A'},{id:'r',name:'R'}], archived:['r'], tasks:{
+    p:[task('Evening','doing',23,59),task('First','todo',0,1),task('Finished','done',9,0)],
+    r:[task('Archived','todo',8,30)]}};
+  planner.reset('calendar');
+  assert.equal(planner.view(board),true);
+  const day=elements.find(el=>el['aria-current']==='date');
+  assert.equal(day.text,'29');
+  assert.equal(day.children[0].text,2);
+  assert.deepEqual(elements.filter(el=>el.cls==='planner-title').map(el=>el.text),['First','Evening']);
+  assert.equal(planner.opener(board,board.projects[0]).text,'Board · 2');
 });

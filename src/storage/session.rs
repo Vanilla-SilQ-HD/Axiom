@@ -38,6 +38,8 @@ pub struct SavedTab {
     /// Число панелей, если их больше двух. Старые версии откроют первую пару.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panes: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane_layout: Option<crate::tabs::split::Layout>,
     #[serde(default)]
     pub ai: bool,
     /// «Не усыплять»: после запуска вкладка сразу грузится, а не спит до первого клика.
@@ -207,14 +209,17 @@ impl Session {
                     if let Some((_, end)) = grid {
                         tab.split = None;
                         tab.panes = None;
+                        tab.pane_layout = None;
                         if i == end {
                             grid = None;
                         }
                     } else if tab.split.is_some() {
+                        tab.pane_layout = tab.pane_layout.map(|l| l.clean());
                         tab.panes = tab.panes.filter(|&n| (3..=4).contains(&n));
                         grid = Some((kept.len(), i + usize::from(tab.panes.unwrap_or(2)) - 1));
                     } else {
                         tab.panes = None;
+                        tab.pane_layout = None;
                     }
                     kept.push(tab);
                     continue;
@@ -223,6 +228,7 @@ impl Session {
                 if let Some((first, _)) = grid.take() {
                     kept[first].split = None;
                     kept[first].panes = None;
+                    kept[first].pane_layout = None;
                 }
                 if i < window.active {
                     active = active.saturating_sub(1);
@@ -231,6 +237,7 @@ impl Session {
             if let Some((first, _)) = grid {
                 kept[first].split = None;
                 kept[first].panes = None;
+                kept[first].pane_layout = None;
             }
             if kept.is_empty() {
                 continue;
@@ -286,6 +293,7 @@ impl Session {
                 t.group = None;
                 t.split = None;
                 t.panes = None;
+                t.pane_layout = None;
                 t
             })
             .collect();
@@ -299,6 +307,7 @@ impl Session {
             group: None,
             split: None,
             panes: None,
+            pane_layout: None,
             alias: String::new(),
             space: None,
         });
@@ -404,6 +413,7 @@ mod tests {
             group: None,
             split: None,
             panes: None,
+            pane_layout: None,
             alias: String::new(),
             space: None,
         }

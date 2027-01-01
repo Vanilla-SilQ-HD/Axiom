@@ -119,11 +119,12 @@ function createHub(ax) {
     selected=context?.all?null:context?.project || state.spaces.find(s=>s.id===state.space)?.project || null;
     ax.setOverlay('hub',true);
     dialog.showModal();
-    navigate(next);
-
+    navigate(next,context?.planner);
   }
-  function navigate(next) {
+  function navigate(next,plan) {
     if (!canLeave()) return;
+    planner.reset(plan);
+    if(next==='projects' && plan==='calendar' && page==='search' && !wanted?.project)selected=null;
     editing=false;
     info();
     clearTimeout(timer);
@@ -167,7 +168,8 @@ function createHub(ax) {
       ['layout','Настроить главную и виджеты','Customise home and widgets',()=>run(()=>ax.customize('home'))],
       ['sliders','Редактор панели и компактный режим','Toolbar editor and compact mode',()=>run(()=>ax.customize('panel'))],
       ['palette','Галерея тем','Theme gallery',()=>run(()=>ax.customize('themes'))],
-      ['work','Проекты и закладки','Projects and saved links',()=>navigate('projects')],
+      ['work','Проекты и закладки','Projects and saved links',()=>navigate('projects'),personal.label('G')],
+      ['clock','Календарь задач и напоминаний','Task calendar and reminders',()=>navigate('projects','calendar'),personal.label('O')],
       ['grp','Группировка вкладок и жесты','Tab grouping and gestures',()=>navigate('rules')],
       ['library','Библиотека вкладок','Tab library','tab_library',personal.label('A')],
       ['layers','Заметки и чтение','Notes and reading list','desk',personal.label('E')],
@@ -337,17 +339,23 @@ function createHub(ax) {
     symbol.oninput=()=>{preview.textContent=symbol.value || 'S';};
     color.onchange();
     const form=node('form','hub-form');
+    const template=select(t('Шаблон проекта','Project template'),[
+      ['',t('Пустой проект','Blank project')],['work',t('Работа','Work')],['study',t('Учёба','Study')],
+      ['personal',t('Личные дела','Personal')]],'');
     const save=button(p?t('Сохранить','Save'):t('Создать проект','Create project'),null,'check','hub-btn hub-primary');
     save.type='submit';
     form.append(heading(p?t('Оформление проекта','Project appearance'):t('Новый проект','New project')),
       desc(t('Проект открывается в своём рабочем пространстве. Чтобы разделить аккаунты сайтов, используйте контейнеры.',
         'Each project opens in its own workspace. Use containers to keep site accounts separate.')),
-      row(preview,name),row(symbol,color),row(save,button(t('Назад','Back'),()=>navigate('projects'))));
+      row(preview,name),row(symbol,color),...(p?[]:[desc(t('Шаблоны добавляют на доску три задачи и чек-лист.',
+        'Templates add three tasks and a checklist to the board.')),template]),row(save,button(t('Назад','Back'),()=>navigate('projects'))));
     form.onsubmit=e=>{
       e.preventDefault();
       if (!name.value.trim()) { name.focus(); return; }
-      change({kind:p?'style':'create',...(p?{id:p.id}:{}),name:name.value.trim(),icon:symbol.value.trim(),color:color.value},
-        m=>{selected=m.created||p?.id;render();});
+      const base={name:name.value.trim(),icon:symbol.value.trim(),color:color.value};
+      change(template.value?{...base,kind:'template',template:template.value,english:uiLanguage==='en'}:
+        {kind:p?'style':'create',...(p?{id:p.id}:{}),...base},
+        m=>{selected=m.created||p?.id;planner.reset(template.value?'board':null);render();});
     };
     watchEdits(form);
     body.replaceChildren(form);
@@ -364,7 +372,7 @@ function createHub(ax) {
     const form=node('div','hub-form');
     form.append(heading(p.name),title,text,row(button(t('Сохранить','Save'),save,'check','hub-btn hub-primary'),
       button(t('Назад','Back'),()=>navigate('projects'))));
-    form.onkeydown=e=>{if(e.ctrlKey&&e.code==='KeyS'){e.preventDefault();save();}};
+    form.onkeydown=e=>{if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.code==='KeyS'){e.preventDefault();save();}};
     body.replaceChildren(form);
     watchEdits(form);
     title.focus();
@@ -420,8 +428,9 @@ function createHub(ax) {
   }
   function projects() {
     const p=board.projects.find(p=>p.id===selected);
+    if(planner.view(board,board.archived?.includes(p?.id)?null:p))return;
     if(!p) {
-      body.append(row(heading(pages.projects),button(t('Новый проект','New project'),()=>projectEdit(),'plus','hub-btn hub-primary')),
+      body.append(row(heading(pages.projects),planner.calendarButton(),button(t('Новый проект','New project'),()=>projectEdit(),'plus','hub-btn hub-primary')),
         desc(t('В каждом проекте можно хранить свои вкладки, заметки и закладки. Привяжите сайты к проектам на вкладке «Правила».',
           'Give each project its own tabs, notes and bookmarks. Use Rules to route sites into projects.')));
       const archive=node('details','hub-saved');
@@ -441,7 +450,9 @@ function createHub(ax) {
     const style=button(t('Оформление','Appearance'),()=>projectEdit(p),'palette');
     const head=projectList(p);
     head.onclick=()=>switchTo(p.id);
-    body.append(row(back,style),head);
+    const md=button(t('Экспорт в Markdown','Export Markdown'),()=>send('markdown',{project:p.id,revision:board.revision}),'download');
+    md.title=t('Заметки, задачи, источники и цитаты со страниц проекта','Project notes, tasks, sources and quotes from project pages');
+    body.append(row(back,style,md),head);
     const space=state.spaces.find(s=>s.project===p.id);
     const go=button(p.saved?t('Продолжить проект','Continue project'):t('Перейти в проект','Go to project'),
       ()=>p.saved?run(()=>send('resume',{id:p.id})):switchTo(p.id),'work','hub-btn hub-primary');
@@ -462,7 +473,7 @@ function createHub(ax) {
     body.append(actions);
     const options=button(t('Запуск и сохранение','Startup and saving'),()=>projectOptions(p),'sliders');
     const versions=button(t('История версий','Version history'),()=>history(p),'clock');
-    body.append(row(options,versions));
+    body.append(row(planner.opener(board,p),planner.calendarButton(),options,versions));
     if (state.space!==space?.id) {
       const a=ax.activeTab();
       if(a && webLink() && !a.pinned && !a.group && !a.split && ax.spacesOn()){
@@ -539,15 +550,24 @@ function createHub(ax) {
   }
   function bind(key,title,section) { pages[key]=title; extra.set(key,section); }
   dialog.oncancel=e=>{e.preventDefault();close();};
-  dialog.addEventListener('keydown',e=>{if(e.code==='KeyP'&&e.ctrlKey&&e.shiftKey){e.preventDefault();close();}});
+  dialog.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && !e.getModifierState('AltGraph')
+        && personal.keyboard(e.code) === 'palette') {
+      e.preventDefault();
+      close();
+    }
+  });
   function error(code) {
     const errors={empty:t('Нет доступных веб-страниц.','No eligible web pages.'),exists:t('Такая запись уже есть.','This entry already exists.'),
       changed:t('Данные изменились. Откройте раздел заново.','Data changed. Reopen this section.'),name:t('Проверьте название или адрес.','Check the name or address.'),
       limit:t('Проверьте длину полей и число записей.','Check field lengths and item counts.')};
     pending=null;body.inert=false;
+    errors.save_copy=t('Выберите новое имя с расширением .md.','Choose a new file name ending in .md.');
     const hint=errors[code]||t('Не удалось прочитать или сохранить данные.','Could not read or save data.');
     if(dialog.open)info(hint,true);else ax.toast(hint);
   }
+  const planner=createPlanner({body,button,row,heading,desc,info,field,node,mark,select,watchEdits,
+    linkRow,webLink,change,render,canLeave,dirty:()=>{editing=true;discard=false;},t});
   return {open,close,bind,safe:on=>{safe=on;},isSafe:()=>safe,current:()=>dialog.open?page:null,isOpen:()=>dialog.open, prefs:()=>prefs, context:{dirty:value=>{editing=value;discard=false;},node,button,row,heading,info,desc,field,mark,select,glyph,body,webLink,change,run,render,navigate,linkRow},
     picker,
     ready(m){
@@ -556,6 +576,9 @@ function createHub(ax) {
       if(m.autosaved && board && m.revision===board.revision+1) {
         board.revision=m.revision;
         if(!editing && !pending && page==='projects' && dialog.open)send('show');
+      }else if(board && m.revision!==board.revision && !pending && !editing) {
+        board=null;
+        if(dialog.open && ['projects','rules'].includes(page))send('show');
       }
     },
     update(m) {

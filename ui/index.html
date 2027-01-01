@@ -17,6 +17,9 @@
 <link rel="stylesheet" href="center.css">
 <link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="study.css">
+<link rel="stylesheet" href="photo.css">
+<link rel="stylesheet" href="planner.css">
+<link rel="stylesheet" href="tour.css">
 <link rel="stylesheet" href="batch.css">
 <link rel="stylesheet" href="page-tools.css">
 <link rel="stylesheet" href="hub.css">
@@ -30,7 +33,7 @@
   <div id="focusStrip" data-drag hidden>
     <span data-i="moon"></span><span id="focusTitle"></span>
     <time id="focusTimer" role="timer"></time>
-    <button id="focusExit" title="Выйти из режима концентрации (Ctrl+Shift+F)">Завершить</button>
+    <button id="focusExit" aria-label="Выйти из режима концентрации" title="Выйти из режима концентрации">Завершить</button>
   </div>
   <header class="bar" id="row1" data-drag></header>
   <div class="bar row2" id="row2" data-drag></div>
@@ -57,7 +60,9 @@
            ними. Страницы — нативные webview поверх рамок, места считает Rust. -->
       <div class="svw" id="svw">
         <i class="sv-pane" id="svL"></i><i class="sv-pane" id="svR"></i><i class="sv-pane" hidden></i><i class="sv-pane" hidden></i>
-        <div class="sv-bar" id="svBar" role="separator" aria-orientation="vertical" aria-label="Граница между вкладками" title="Потяните, чтобы изменить ширину. Двойной щелчок — поровну"></div>
+        <div class="sv-bar" id="svBar" role="separator" aria-label="Граница между вкладками" title="Потяните границу или используйте стрелки. Двойной щелчок — поровну"></div>
+        <div class="sv-bar" id="svFirst" role="separator" aria-label="Граница первой пары" title="Потяните границу или используйте стрелки. Двойной щелчок — поровну" hidden></div>
+        <div class="sv-bar" id="svSecond" role="separator" aria-label="Граница второй пары" title="Потяните границу или используйте стрелки. Двойной щелчок — поровну" hidden></div>
       </div>
       <div class="newtab" id="newtab">
         <i class="nt-wall" aria-hidden="true"></i>
@@ -118,7 +123,7 @@
       </section>
       <p role="status" id="deskMessage" hidden></p>
       <footer id="deskFocus">
-        <button id="focusStart" title="Режим концентрации (Ctrl+Shift+F)"><span data-i="moon"></span><span>Концентрация</span></button>
+        <button id="focusStart" aria-label="Режим концентрации" title="Режим концентрации"><span data-i="moon"></span><span>Концентрация</span></button>
         <select id="focusLength" aria-label="Длительность">
           <option value="0">Без таймера</option>
           <option value="15">15 мин</option>
@@ -221,6 +226,7 @@
     <button class="ib ab" id="abBtn" hidden></button>
     <button class="ib pm" id="permBtn" hidden></button>
     <button class="ib zm" id="zoomBtn" title="Масштаб" data-i="zoomIn" hidden></button>
+    <button class="ib tr" id="paneBtn" data-i="split" hidden></button>
     <button class="ib tr" id="trBtn" title="Перевести страницу" data-i="translate" hidden></button>
     <button class="ib awake" id="awakeBtn" title="Не усыплять вкладку" data-i="cup" aria-pressed="false" hidden></button>
     <button class="ib pw" id="pwBtn" title="Пароли для этого сайта" data-i="key" hidden></button>
@@ -324,14 +330,15 @@
         </div>
       </details>
       <details id="syncAdvanced">
-        <summary>Устройства и вкладки · Sync 3.0</summary>
-        <p>Для передачи статей нужен Preview 30 на обоих устройствах. Если у вас свой сервер, обновите его.</p>
+        <summary>Устройства и вкладки · Sync 4.0</summary>
+        <p>Для обмена окнами, материалами и досками нужен Preview 35 на обоих устройствах. Если у вас свой сервер, обновите его.</p>
         <label class="sync-check"><input type="checkbox" data-device="receive"><span>Отправка и приём отдельных вкладок</span></label>
         <label class="sync-check"><input type="checkbox" data-device="tabs"><span>Вкладки вне проектов и в выбранных проектах (до 100)</span></label>
         <label class="sync-check"><input type="checkbox" data-device="settings"><span>Раскладка, быстрые клавиши и экономия ресурсов</span></label>
         <label class="sync-check"><input type="checkbox" data-device="themes"><span>Оформление и сохранённые темы</span></label>
         <label class="sync-check"><input type="checkbox" data-device="projects"><span>Проекты с заметками, закладками и сохранёнными вкладками</span></label>
         <div id="syncProjectOptions" hidden>
+          <label class="sync-check"><input type="checkbox" data-device="boards"><span>Доски, задачи, сроки, напоминания и ссылки выбранных проектов</span></label>
           <label class="sync-check"><input id="syncAllProjects" type="checkbox" checked><span>Отправлять все проекты, кроме архивных</span></label>
           <div id="syncPickProjects" hidden>
             <div id="syncProjectList"></div>
@@ -340,10 +347,15 @@
         </div>
         <label class="sync-check"><input type="checkbox" data-device="articles"><span>Статьи для продолжения чтения</span></label>
         <p>Передаются текст и позиция восьми последних сохранённых статей, которые вы читали. Учитываются выбранные проекты и статьи вне проектов.</p>
+        <label class="sync-check"><input type="checkbox" data-device="quotes"><span>Цитаты с адресами источников</span></label>
+        <label class="sync-check"><input type="checkbox" data-device="comments"><span>Комментарии к цитатам</span></label>
+        <label class="sync-check"><input type="checkbox" data-device="tags"><span>Теги вместе с адресами статей и закладок, номерами заметок и выбранных цитат</span></label>
+        <label class="sync-check"><input type="checkbox" data-device="windows"><span>Отправка и приём рабочих окон по команде</span></label>
+        <p>Перед отправкой окна вы увидите список страниц. В него попадут веб-вкладки вне проектов и в выбранных проектах.</p>
         <label for="syncLabel">Название устройства</label>
         <input id="syncLabel" type="text" autocomplete="off" maxlength="40">
         <p>Адреса могут содержать личные данные. Используйте один ключ только на своих устройствах. Выбор получателя определяет, где покажется ссылка. Общий ключ открывает все файлы группы.</p>
-        <p>Перед применением проектов, тем и настроек вы увидите изменения.</p>
+        <p>Материалы, доски, проекты, темы и настройки применяются после просмотра.</p>
       </details>
     </div>
     <section id="syncLive" hidden>
@@ -503,6 +515,12 @@
 <script src="hub.js"></script>
 <script src="page-tools.js"></script>
 <script src="devices.js"></script>
+<script src="panes.js"></script>
+<script src="photo.js"></script>
+<script src="versions.js"></script>
+<script src="planner.js"></script>
+<script src="workspace.js"></script>
+<script src="tour.js"></script>
 <script src="batch.js"></script>
 <script src="study.js"></script>
 <script src="studio.js"></script>

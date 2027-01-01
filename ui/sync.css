@@ -83,3 +83,10 @@
 #hub .device-rows{max-height:320px;overflow:auto;overscroll-behavior:contain}
 #hub .device-change>div{min-width:0;overflow-wrap:anywhere}
 #hub .device-diff p{white-space:pre-wrap}
+
+#hub .workspace-changes{max-height:min(350px,48vh);padding-inline-end:4px}
+#hub .workspace-changes p{white-space:pre-wrap;margin:4px 0}
+#hub .workspace-changes .hub-toggle{font-weight:600}
+#hub .workspace-changes input,#hub .device-diff input,.tour input{accent-color:var(--acc)}
+#hub .workspace-changes .hub-toggle input,#hub .device-diff .hub-toggle input{width:17px;height:17px;flex:none}
+#hub .device-window-tab{padding:6px;min-width:0;overflow-wrap:anywhere}

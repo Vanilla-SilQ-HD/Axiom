@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT = "https://github.com/Vanilla-SilQ-HD/Silqo"
 WEBSITE = "https://vanilla-silq-hd.github.io/Silqo/"
 SCREENS = ("home", "profiles", "sync", "tasks", "archive", "projects", "reader", "search", "devices",
-           "grid", "themes", "review", "widgets")
+           "grid", "themes", "review", "widgets", "board", "calendar", "compare", "photo")
 FILES = {
     "setup": "Silqo-setup-windows-x64.exe",
     "portable": "Silqo-windows-x64.exe",
@@ -108,7 +108,17 @@ def render(items, out, expected=None):
         # Resolve download URLs from the known repository, tag and asset names.
         common[key] = f"{PROJECT}/releases/download/{tag}/{name}"
         common[key + "_size"] = f'{assets[name]["size"] / 2**20:.1f}'
-    template = Template((HERE / "index.html").read_text(encoding="utf-8"))
+    page = (HERE / "index.html").read_text(encoding="utf-8")
+    template = Template(page)
+    packages = Template((HERE / "packages.html").read_text(encoding="utf-8"))
+    downloads = Template(page[:page.index("  <main")] +
+                         (HERE / "downloads.html").read_text(encoding="utf-8") +
+                         page[page.index("  <footer"):])
+    hashes = []
+    for name in FILES.values():
+        value = assets[name].get("digest") or ""
+        if re.fullmatch("sha256:[a-f0-9]{64}", value):
+            hashes.append(f"<dt>{name}</dt><dd><code>{value[7:]}</code></dd>")
     for lang, words in COPY.items():
         ru = lang == "ru"
         destination = out if ru else out / "en"
@@ -118,8 +128,19 @@ def render(items, out, expected=None):
                          en_current=str(not ru).lower())
         variables.update({k: html.escape(v, quote=True) for k, v in words.items()})
         variables["history"] = changelog(items, number, lang, words["releaseLink"])
-        markup = template.substitute(variables)
-        (destination / "index.html").write_text(markup, encoding="utf-8")
+        variables["section"] = ""
+        variables["packages"] = packages.substitute(variables)
+        (destination / "index.html").write_text(template.substitute(variables), encoding="utf-8")
+        folder = destination / "downloads"
+        folder.mkdir(exist_ok=True)
+        variables.update(title=variables["dlTitle"], description=variables["dlDescription"],
+                         section="downloads/", base="../" if ru else "../../")
+        variables["packages"] = packages.substitute(variables)
+        variables["digests"] = (
+            f'<details class="digests"><summary>{variables["dlSum"]}</summary>'
+            f'<dl>{"".join(hashes)}</dl></details>' if hashes else ""
+        )
+        (folder / "index.html").write_text(downloads.substitute(variables), encoding="utf-8")
         for stem in SCREENS:
             image = HERE / "screens" / f"{lang}-{stem}.png"
             shutil.copyfile(image, out / image.name)

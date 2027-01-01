@@ -1,0 +1,33 @@
+#hub:has(.planner-board){width:min(980px,calc(100% - 24px))}
+.planner-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.planner-lane,.planner-card,.planner-checks{display:flex;flex-direction:column;gap:8px;min-width:0}
+.planner-lane{border-radius:var(--r);background:var(--bg);padding:9px;min-height:145px}
+.planner-lane h3{margin:4px 5px 7px;font-size:1em;font-weight:600;display:flex;align-items:center;gap:7px}
+.planner-lane h3::before{content:'';width:9px;height:9px;border-radius:50%;background:#928ea7}
+.planner-lane[data-lane=doing] h3::before{background:var(--acc)}
+.planner-lane[data-lane=done] h3::before{background:#319c79}
+.planner-lane.drop-here{box-shadow:inset 0 -3px var(--acc)}
+.planner-card.drop-here{box-shadow:0 -3px var(--acc)}
+.planner-card{padding:10px 12px;border:1px solid var(--line);border-radius:var(--hr);background:var(--s1);line-height:1.35}
+.planner-card[draggable]{cursor:grab}
+#hub .planner-card .planner-title{display:block;color:var(--t1);text-align:left;padding:2px;min-height:26px;font-size:1.05em;font-weight:650;overflow-wrap:anywhere}
+.planner-card small,.planner-card time{font-size:.9em;color:var(--t2)}
+.planner-card .late{color:color-mix(in srgb,#e47242 70%,var(--t1));font-weight:600}
+.planner-card p{margin:0;white-space:pre-wrap;overflow:auto;max-height:7em}
+#hub .planner-card .hub-field{padding:5px 6px;font-size:.95em;min-height:31px}
+#hub .planner-card .hub-hit{padding:4px 0;overflow-wrap:anywhere}
+#hub .planner-editor textarea{min-height:90px}
+#hub .planner-checks .hub-row{flex-wrap:nowrap}
+#hub .planner-checks button{flex:none}
+#hub .planner-editor .hub-field{max-width:100%}
+.planner-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.planner-month span{color:var(--t2);font-size:.94em}
+#hub .planner-month button{position:relative;padding:4px;gap:4px;min-height:36px;font-variant-numeric:tabular-nums}
+.planner-month [aria-current=date]{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.planner-month small{padding:2px 5px;background:var(--acc);color:var(--acc-fg);border-radius:var(--hr)}
+@media(max-width:700px){
+  .planner-board{grid-template-columns:minmax(0,1fr)}
+  .planner-lane{min-height:92px}
+  #hub .planner-month button{flex-direction:column;gap:1px;font-size:.9em}
+  .planner-month small{padding:1px 3px}
+}

@@ -43,7 +43,7 @@ class InstallerTest(unittest.TestCase):
             with self.subTest(package=package, digest=digest, duplicate=duplicate):
                 result = subprocess.run(
                     runner, cwd=ROOT, capture_output=True, timeout=30,
-                    env=dict(os.environ, TEST_SUM=expected, TEST_PACKAGE=package,
+                    env=dict(os.environ, TEST_SUM=expected, TEST_PACKAGE=package, TEST_CHANNEL="all",
                              TEST_RELEASES=json.dumps(example(package, digest, duplicate)))
                 )
                 if ok:
@@ -52,12 +52,35 @@ class InstallerTest(unittest.TestCase):
                 else:
                     self.assertNotEqual(result.returncode, 0)
 
+        candidate = dict(example(package, "sha256:" + HASH)[1], tag_name="preview-1.0.0-35-aa55aa5")
+        stable = dict(candidate, tag_name="v1.0.0", prerelease=False)
+        future = dict(candidate, tag_name="preview-1.0.1-36-bb66bb6")
+        partial = dict(future, assets=future["assets"][:1])
+        for releases, mode, choice in [
+            ([candidate, partial], "all", candidate),
+            ([stable, partial, candidate], "all", stable),
+            ([future, stable, candidate], "all", future),
+            ([candidate, future, stable], "stable", stable),
+            ([candidate, future], "stable", None),
+        ]:
+            with self.subTest(package=package, mode=mode, choice=choice):
+                result = subprocess.run(
+                    runner, cwd=ROOT, capture_output=True, timeout=30,
+                    env=dict(os.environ, TEST_SUM=HASH, TEST_PACKAGE=package, TEST_CHANNEL=mode,
+                             TEST_RELEASES=json.dumps(releases))
+                )
+                if choice:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), choice["tag_name"].encode())
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+
     @unittest.skipUnless(sys.platform == "linux", "the Linux installer needs a POSIX host")
     def test_linux(self):
         source, marker, _ = (ROOT / "install.sh").read_text(encoding="utf-8").partition("\nmain() {")
         self.assertTrue(marker)
         cmd = source + """
-selected=$(printf '%s' "$TEST_RELEASES" | select_tag "$TEST_PACKAGE" all)
+selected=$(printf '%s' "$TEST_RELEASES" | select_tag "$TEST_PACKAGE" "${TEST_CHANNEL}")
 tag=${selected%%|*}
 [ -n "$tag" ]
 confirm_checksum "${selected#*|}" "$TEST_SUM"
@@ -74,6 +97,7 @@ printf '%s' "$tag"
         self.assertTrue(marker)
         cmd = source + """
 function Invoke-RestMethod { ConvertFrom-Json -InputObject $env:TEST_RELEASES }
+$Stable = $env:TEST_CHANNEL -eq 'stable'
 $item = Get-SilqoRelease
 Confirm-SilqoChecksum $item.Payload[0].digest $env:TEST_SUM
 Write-Output $item.Tag

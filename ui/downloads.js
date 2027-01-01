@@ -94,8 +94,8 @@ function createDownloads(ax) {
         if (!d.exists) return uiText('Файл удалён или перемещён');
         // Сайт — страница, с которой скачали (её знает Rust), а без неё — адрес файла.
         return [size(d.total ?? d.received), host(d.page) || host(d.url)].filter(Boolean).join(' · ');
-      case 'cancelled': return d.error || uiText('Отменено');
-      default: return d.error || uiText('Не удалось скачать');
+      case 'cancelled': return uiNotice(d.error) || uiText('Отменено');
+      default: return uiNotice(d.error) || uiText('Не удалось скачать');
     }
   }
   const pct = (d) => (d.total ? Math.min(100, (d.received / d.total) * 100) : 0);

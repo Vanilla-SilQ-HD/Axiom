@@ -11,7 +11,7 @@ function createTranslate(ax) {
   const CODE = /^[a-z]{2,3}$/;
 
   let names = null;
-  try { names = new Intl.DisplayNames(['ru'], { type: 'language' }); } catch { names = null; }
+  try { names = new Intl.DisplayNames([uiLocale], { type: 'language' }); } catch { names = null; }
   const known = (code) => typeof code === 'string' && CODE.test(code) && code !== 'und';
   // «английский», «японский»: для «на …» и «всегда переводить …» склонять не нужно.
   function langName(code) {
@@ -43,9 +43,9 @@ function createTranslate(ax) {
     btn.classList.toggle('busy', p === 'busy');
     btn.classList.toggle('on', p === 'done' || isOpen());
     const to = langName(v?.to || P.to);
-    btn.title = p === 'busy' ? `Перевожу на ${to}…`
-      : p === 'done' ? `Страница переведена на ${to}`
-      : `Перевести страницу на ${to}`;
+    btn.title = p === 'busy' ? `${uiText('Перевожу на')} ${to}…`
+      : p === 'done' ? `${uiText('Страница переведена на')} ${to}`
+      : `${uiText('Перевести страницу на')} ${to}`;
     if (appear && ax.speed()) {
       btn.classList.remove('in');
       void btn.offsetWidth;
@@ -71,15 +71,15 @@ function createTranslate(ax) {
     const busy = v.phase === 'busy';
     const always = known(v.lang) && P.always.includes(v.lang);
     panel.innerHTML = `<div class="trp-head"><span class="trp-ic">${icon('translate')}</span>
-        <span class="trp-t"><b>${busy ? 'Перевожу страницу…' : 'Страница переведена'}</b>
+        <span class="trp-t"><b>${busy ? uiText('Перевожу страницу…') : uiText('Страница переведена')}</b>
         <small>${from ? `${ax.esc(cap(from))} → ` : ''}${ax.esc(cap(to))}</small></span></div>
       ${busy ? '<span class="dl-bar ind trp-bar"><i></i></span>' : ''}
       <div class="trp-list">
-        <button class="trp-row" data-t="original">${icon('reload')}<span>Показать оригинал</span></button>
-        ${known(v.lang) ? `<label class="trp-row"><span>Всегда переводить ${ax.esc(from)}</span><input type="checkbox" class="tg" data-t="always"${always ? ' checked' : ''}></label>` : ''}
-        <label class="trp-row"><span>Переводить на</span><select data-t="to">${options(v.to || P.to)}</select></label>
+        <button class="trp-row" data-t="original">${icon('reload')}<span>${uiText('Показать оригинал')}</span></button>
+        ${known(v.lang) ? `<label class="trp-row"><span>${uiText('Всегда переводить')} ${ax.esc(from)}</span><input type="checkbox" class="tg" data-t="always"${always ? ' checked' : ''}></label>` : ''}
+        <label class="trp-row"><span>${uiText('Переводить на')}</span><select data-t="to">${options(v.to || P.to)}</select></label>
       </div>
-      <p class="trp-foot">Переводит Google Переводчик</p>`;
+      <p class="trp-foot">${uiText('Переводит Google Переводчик')}</p>`;
   }
 
   function position() {
@@ -128,7 +128,7 @@ function createTranslate(ax) {
     const v = view();
     if (el.dataset.t === 'always' && known(v?.lang)) {
       setAlways(v.lang, el.checked);
-      ax.toast(el.checked ? `${cap(langName(v.lang))} будет переводиться сам` : 'Автоперевод выключен');
+      ax.toast(el.checked ? (uiLanguage === 'en' ? `Always translate ${langName(v.lang)}` : `${cap(langName(v.lang))} будет переводиться сам`) : uiText('Автоперевод выключен'));
     } else if (el.dataset.t === 'to' && TARGETS.includes(el.value)) {
       setTarget(el.value);
       close();
@@ -166,12 +166,12 @@ function createTranslate(ax) {
     `<div class="srow"><span class="sl"><b>${title}</b>${note ? `<small>${note}</small>` : ''}</span><span class="sc">${control}</span></div>`;
   function sectionHtml() {
     return `<div class="card">
-        ${srow('Предлагать перевод', 'Кнопка 文A появляется в адресной строке на страницах не на языке перевода', '<input type="checkbox" class="tg" data-tr="offer">')}
-        ${srow('Переводить на', '', `<select data-tr="to">${options(P.to)}</select>`)}
+        ${srow(uiText('Предлагать перевод'), uiText('Кнопка 文A появляется в адресной строке на страницах не на языке перевода'), '<input type="checkbox" class="tg" data-tr="offer">')}
+        ${srow(uiText('Переводить на'), '', `<select data-tr="to">${options(P.to)}</select>`)}
       </div>
-      <h4>Всегда переводить</h4>
+      <h4>${uiText('Всегда переводить')}</h4>
       <div class="card" id="trAlways"></div>
-      <div class="note">${icon('lock')}<span>Текст страницы уходит в Google Переводчик, только когда вы нажали 文A или «Перевести страницу» в меню правого щелчка по странице либо включили «Всегда переводить» для её языка. Сам по себе Silqo ничего не отправляет.</span></div>`;
+      <div class="note">${icon('lock')}<span>${uiText('Текст страницы уходит в Google Переводчик, только когда вы нажали 文A или «Перевести страницу» в меню правого щелчка по странице либо включили «Всегда переводить» для её языка. Сам по себе Silqo ничего не отправляет.')}</span></div>`;
   }
   function syncSheet() {
     const offer = $('[data-tr=offer]', sheet);
@@ -180,8 +180,8 @@ function createTranslate(ax) {
     const to = $('[data-tr=to]', sheet);
     if (document.activeElement !== to) to.value = P.to;
     $('#trAlways', sheet).innerHTML = P.always.length
-      ? P.always.map((c) => srow(ax.esc(cap(langName(c))), '', `<button class="ib sm" data-tr-rm="${c}" title="Больше не переводить сам">${icon('x')}</button>`)).join('')
-      : srow('Пока ни одного языка', 'Переведите страницу и включите «Всегда переводить» в окошке перевода', '');
+      ? P.always.map((c) => srow(ax.esc(cap(langName(c))), '', `<button class="ib sm" data-tr-rm="${c}" title="${uiText('Больше не переводить сам')}">${icon('x')}</button>`)).join('')
+      : srow(uiText('Пока ни одного языка'), uiText('Переведите страницу и включите «Всегда переводить» в окошке перевода'), '');
   }
   sheet.addEventListener('change', (e) => {
     const el = e.target;

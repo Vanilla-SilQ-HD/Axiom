@@ -4,7 +4,7 @@
 //! («Просыпается…»), а страница появляется, когда в ней есть что показать
 //! (см. `tabs::waking`).
 
-use std::{thread, time::Instant};
+use std::{sync::Arc, thread, time::Instant};
 
 use super::App;
 use crate::{
@@ -23,7 +23,9 @@ impl App {
         let Some(tab) = self.tabs.get_mut(id) else {
             return;
         };
-        tab.waking = Some(Instant::now());
+        let started = Arc::new(Instant::now());
+        let pending = Arc::downgrade(&started);
+        tab.waking = Some(started);
         if let Some(webview) = &tab.webview {
             tab_webview::set_behind(webview, true);
             // Фокус — как у открытой страницы: адресная строка не остаётся
@@ -39,6 +41,9 @@ impl App {
             let mut waited = STEP;
             while waited <= LIMIT {
                 thread::sleep(STEP);
+                if pending.strong_count() == 0 {
+                    break;
+                }
                 if events
                     .send_event(UserEvent::Waking(id, Event::Check))
                     .is_err()
@@ -73,7 +78,7 @@ impl App {
             return;
         };
         match event {
-            Event::Check if tab.waking.is_some_and(|at| at.elapsed() >= LIMIT) => {
+            Event::Check if tab.waking.as_ref().is_some_and(|at| at.elapsed() >= LIMIT) => {
                 self.end_waking(id);
             }
             Event::Check => {

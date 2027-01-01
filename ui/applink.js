@@ -13,12 +13,16 @@ function createAppLink(ax) {
   const isOpen = () => panel.classList.contains('on');
 
   function render() {
-    const what = req.app ? `«${req.app}»` : `приложение для ссылок ${req.scheme}:`;
-    const title = req.site ? `Сайт ${req.site} хочет открыть ${what}` : `Открыть ${what}?`;
+    const en = uiLanguage === 'en';
+    const what = req.app ? (en ? `“${req.app}”` : `«${req.app}»`)
+      : (en ? `the app for ${req.scheme}: links` : `приложение для ссылок ${req.scheme}:`);
+    const title = req.site
+      ? (en ? `${req.site} wants to open ${what}` : `Сайт ${req.site} хочет открыть ${what}`)
+      : (en ? `Open ${what}?` : `Открыть ${what}?`);
     panel.innerHTML = `<div class="trp-head"><span class="trp-ic">${icon('popout')}</span>
         <span class="trp-t"><b>${ax.esc(title)}</b><small class="xap-link" title="${ax.esc(req.link)}">${ax.esc(req.link)}</small></span></div>
-      ${req.remember ? `<div class="trp-list"><label class="trp-row"><span>Всегда разрешать для этого сайта</span><input type="checkbox" class="tg" data-x="always"></label></div>` : ''}
-      <div class="xap-acts"><button class="btn ghost" data-x="cancel">Отмена</button><button class="btn primary" data-x="open">Открыть</button></div>`;
+      ${req.remember ? `<div class="trp-list"><label class="trp-row"><span>${uiText('Всегда разрешать для этого сайта')}</span><input type="checkbox" class="tg" data-x="always"></label></div>` : ''}
+      <div class="xap-acts"><button class="btn ghost" data-x="cancel">${uiText('Отмена')}</button><button class="btn primary" data-x="open">${uiText('Открыть')}</button></div>`;
   }
 
   function position() {

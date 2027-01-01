@@ -147,8 +147,8 @@ function createDlPage(ax) {
         if (d.ask) return ax.esc(d.disguised ? uiText('Внутри программа, хотя имя у файла обычное') : uiText('Этот тип файла может навредить компьютеру'));
         return ax.esc(ax.dl.progress(d));
       case 'done': return parts(ax.esc(ax.dl.size(d.total ?? d.received)), site && marked(site));
-      case 'cancelled': return parts(d.error && ax.esc(d.error), site && marked(site)) || uiText('Загрузку отменили');
-      default: return parts(ax.esc(d.error || uiText('Не удалось скачать')), site && marked(site));
+      case 'cancelled': return parts(d.error && ax.esc(uiNotice(d.error)), site && marked(site)) || uiText('Загрузку отменили');
+      default: return parts(ax.esc(uiNotice(d.error) || uiText('Не удалось скачать')), site && marked(site));
     }
   }
   function pill(d) {

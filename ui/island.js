@@ -143,12 +143,12 @@ function createIsland(ax) {
   const busy = (m) => !!(m.tab || m.run.length || m.done);
 
   // ---------- форматирование ----------
-  const UNITS = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  const UNITS = uiLanguage === 'en' ? ['B', 'KB', 'MB', 'GB', 'TB'] : [uiText('Б'), uiText('КБ'), uiText('МБ'), uiText('ГБ'), uiText('ТБ')];
   function size(n) {
     if (!Number.isFinite(n) || n < 0) return '';
     let i = 0;
     while (n >= 1024 && i < UNITS.length - 1) { n /= 1024; i++; }
-    return `${n.toLocaleString('ru-RU', { maximumFractionDigits: i && n < 100 ? 1 : 0 })} ${UNITS[i]}`;
+    return `${n.toLocaleString(uiLocale, { maximumFractionDigits: i && n < 100 ? 1 : 0 })} ${UNITS[i]}`;
   }
   const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
   function ext(name) {
@@ -166,12 +166,12 @@ function createIsland(ax) {
     }
     return total ? Math.min(100, (got / total) * 100) : 0;
   }
-  const dlSub = (d) => d.paused ? 'На паузе' : (d.received ? (d.total ? `${size(d.received)} из ${size(d.total)}` : size(d.received)) : 'Начинается…');
+  const dlSub = (d) => d.paused ? uiText('На паузе') : (d.received ? (d.total ? `${size(d.received)} ${uiText('из')} ${size(d.total)}` : size(d.received)) : uiText('Начинается…'));
   const ring = (p) => `<svg class="isl-ring${p == null ? ' ind' : ''}" viewBox="0 0 20 20"><circle class="rt" cx="10" cy="10" r="8"/><circle class="rp" cx="10" cy="10" r="8" pathLength="100" style="stroke-dashoffset:${p == null ? 72 : (100 - p).toFixed(1)}"/></svg>`;
   const eq = '<span class="isl-eq"><i></i><i></i><i></i><i></i></span>';
   const badge = (name) => { const e = ext(name); return `<span class="isl-ext">${e ? ax.esc(e) : icon('file')}</span>`; };
   const btn = (a, ic, title, cls = '') => `<button class="ib sm${cls}" data-a="${a}" title="${title}">${icon(ic)}</button>`;
-  const fold = () => btn('fold', 'fold', 'Свернуть островок', ' isl-fold');
+  const fold = () => btn('fold', 'fold', uiText('Свернуть островок'), ' isl-fold');
   // Название — со страницы (что за видео), иначе заголовок вкладки.
   const titleOf = (t) => media.get(t.id)?.title || t.title || host(t.url);
   const playingOf = (t) => { const i = media.get(t.id); return i ? i.playing : !!t.audible; };
@@ -188,7 +188,7 @@ function createIsland(ax) {
       title = titleOf(m.tab);
     } else if (m.run.length) {
       left = `dl:${m.run[0].name}`;
-      title = m.run.length > 1 ? `Загрузки: ${m.run.length}` : m.run[0].name;
+      title = m.run.length > 1 ? `${uiText('Загрузки')}: ${m.run.length}` : m.run[0].name;
     } else if (m.done) {
       left = `dl:${m.done.name}`;
       title = m.done.name;
@@ -214,10 +214,10 @@ function createIsland(ax) {
       r.innerHTML = buttons ? videoButtons(m)
         : d ? dlButtons(m)
         : (state === 'ring' ? ring(pct(m.run))
-          : state === 'dl-paused' ? `<span class="isl-st" title="Загрузка на паузе">${icon('pause')}</span>`
+          : state === 'dl-paused' ? `<span class="isl-st" title="${uiText('Загрузка на паузе')}">${icon('pause')}</span>`
           : state === 'ok' ? `<span class="isl-ok">${icon('check')}</span>`
-          : state === 'pip' ? `<span class="isl-st" title="Видео в окне">${icon('pip')}</span>`
-          : state === 'paused' ? btn('toggle', 'play', 'Играть')
+          : state === 'pip' ? `<span class="isl-st" title="${uiText('Видео в окне')}">${icon('pip')}</span>`
+          : state === 'paused' ? btn('toggle', 'play', uiText('Играть'))
           : state === 'eq' ? eq : '') + fold();
       // Кнопки видео пришли на смену значку (или ушли), пока чёлка раздаётся или
       // сужается: появляются по одной, а не разом.
@@ -242,11 +242,11 @@ function createIsland(ax) {
     const playing = playingOf(m.tab);
     return [
       m.run.length ? ring(pct(m.run)) : '',
-      i.prev ? btn('prev', 'prev', 'Назад') : '',
-      btn('toggle', playing ? 'pause' : 'play', playing ? 'Пауза' : 'Играть'),
-      i.next ? btn('next', 'next', 'Дальше') : '',
-      showPip ? btn('pip', 'pip', 'Видео в окне — его можно таскать и закрыть') : '',
-      btn('go', 'arrowR', 'Перейти на вкладку'),
+      i.prev ? btn('prev', 'prev', uiText('Назад')) : '',
+      btn('toggle', playing ? 'pause' : 'play', playing ? uiText('Пауза') : uiText('Играть')),
+      i.next ? btn('next', 'next', uiText('Дальше')) : '',
+      showPip ? btn('pip', 'pip', uiText('Видео в окне — его можно таскать и закрыть')) : '',
+      btn('go', 'arrowR', uiText('Перейти на вкладку')),
       fold(),
     ].join('');
   }
@@ -256,8 +256,8 @@ function createIsland(ax) {
     const going = m.run.length > 0;
     return [
       going ? ring(pct(m.run)) : `<span class="isl-ok">${icon('check')}</span>`,
-      going ? '' : btn('open', 'file', 'Открыть'),
-      btn('show', 'folder', 'Показать в папке'),
+      going ? '' : btn('open', 'file', uiText('Открыть')),
+      btn('show', 'folder', uiText('Показать в папке')),
       m.run.length === 1 ? ax.dl.controls(m.run[0]) : '',
       fold(),
     ].join('');
@@ -275,19 +275,19 @@ function createIsland(ax) {
   function videoRow(t) {
     const i = media.get(t.id) || {};
     const playing = playingOf(t);
-    const sub = host(t.url) + (i.pip ? ' · в окне' : playing ? '' : ' · пауза');
+    const sub = host(t.url) + (i.pip ? (uiLanguage === 'en' ? ' · in window' : ' · в окне') : playing ? '' : (uiLanguage === 'en' ? ' · paused' : ' · пауза'));
     const player = [
-      i.prev ? btn('prev', 'prev', 'Назад') : '',
-      i.toggle ? btn('toggle', playing ? 'pause' : 'play', playing ? 'Пауза' : 'Играть', ' big') : '',
-      i.next ? btn('next', 'next', 'Дальше') : '',
+      i.prev ? btn('prev', 'prev', uiText('Назад')) : '',
+      i.toggle ? btn('toggle', playing ? 'pause' : 'play', playing ? uiText('Пауза') : uiText('Играть'), ' big') : '',
+      i.next ? btn('next', 'next', uiText('Дальше')) : '',
     ].join('');
-    const pip = i.pip ? btn('unpip', 'up', 'Вернуть видео из окна')
-      : showPip && i.video ? btn('pip', 'pip', 'Видео в окне — его можно таскать и закрыть') : '';
-    return `<div class="isl-row" data-tab="${t.id}" title="Перейти на вкладку">
+    const pip = i.pip ? btn('unpip', 'up', uiText('Вернуть видео из окна'))
+      : showPip && i.video ? btn('pip', 'pip', uiText('Видео в окне — его можно таскать и закрыть')) : '';
+    return `<div class="isl-row" data-tab="${t.id}" title="${uiText('Перейти на вкладку')}">
       <span class="isl-cv">${ax.favHtml(t.url)}</span>
       <span class="isl-m"><b>${ax.esc(titleOf(t))}</b><span>${ax.esc(sub)}</span></span>
       <span class="isl-a">${player ? `<span class="isl-p">${player}</span>` : ''}${pip}
-        ${btn('go', 'arrowR', 'Перейти на вкладку')}</span>
+        ${btn('go', 'arrowR', uiText('Перейти на вкладку'))}</span>
     </div>`;
   }
   function rowsHtml(m) {
@@ -297,14 +297,14 @@ function createIsland(ax) {
       rows.push(`<div class="isl-row" data-dl="${d.id}">
         <span class="isl-cv">${badge(d.name)}</span>
         <span class="isl-m"><b>${ax.esc(d.name)}</b><span class="isl-sub">${ax.esc(dlSub(d))}</span></span>
-        <span class="isl-a">${d.paused ? '' : ring(pct([d]))}${btn('show', 'folder', 'Показать в папке')}${ax.dl.controls(d)}</span>
+        <span class="isl-a">${d.paused ? '' : ring(pct([d]))}${btn('show', 'folder', uiText('Показать в папке'))}${ax.dl.controls(d)}</span>
       </div>`);
     }
     if (m.done && !m.run.some((d) => d.id === m.done.id)) {
-      rows.push(`<div class="isl-row done" data-dl="${m.done.id}" title="Открыть">
+      rows.push(`<div class="isl-row done" data-dl="${m.done.id}" title="${uiText('Открыть')}">
         <span class="isl-cv">${badge(m.done.name)}</span>
-        <span class="isl-m"><b>${ax.esc(m.done.name)}</b><span>Скачано</span></span>
-        <span class="isl-a"><span class="isl-ok">${icon('check')}</span>${btn('show', 'folder', 'Показать в папке')}</span>
+        <span class="isl-m"><b>${ax.esc(m.done.name)}</b><span>${uiText('Скачано')}</span></span>
+        <span class="isl-a"><span class="isl-ok">${icon('check')}</span>${btn('show', 'folder', uiText('Показать в папке'))}</span>
       </div>`);
     }
     return rows;
@@ -699,7 +699,7 @@ function createIsland(ax) {
     el.classList.toggle('wide', want && m.wide && !m.video);
     el.classList.toggle('panel', !!z && z.mode === 'panel');
     el.classList.toggle('mini', collapsed);
-    el.title = collapsed ? 'Развернуть островок' : '';
+    el.title = collapsed ? uiText('Развернуть островок') : '';
     // Свёрнутый островок видео не показывает. Пока видео выехало, `z` — уже шириной с
     // него, а остров раздаётся из обычной чёлки.
     const base = z && z.mode === 'bar' && (m.video || m.wide) ? zone(false) : z;

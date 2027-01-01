@@ -320,8 +320,33 @@ pub enum CenterAction {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WatchEdit {
+    PauseAll { paused: bool },
+    Pause { url: String, paused: bool },
+    Stop { url: String },
+    Read { url: String },
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ToolAction {
+    Version {
+        tab: TabRef,
+    },
+    Watch {
+        tab: TabRef,
+        minutes: u8,
+    },
+    Watches {},
+    EditWatch {
+        change: WatchEdit,
+    },
+    Compare {
+        url: String,
+        first: u64,
+        second: u64,
+    },
     SelectQuote {
         tab: TabRef,
     },
@@ -358,6 +383,16 @@ pub enum ToolAction {
     Capture {
         tab: TabRef,
     },
+    EditCapture {
+        tab: TabRef,
+        full: bool,
+    },
+    ImageChunk {
+        token: u32,
+        offset: usize,
+        data: String,
+        done: bool,
+    },
     Qr {
         tab: TabRef,
     },
@@ -388,6 +423,10 @@ pub enum BatchAction {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkAction {
+    Markdown {
+        project: Option<String>,
+        revision: u64,
+    },
     Resume {
         id: String,
     },
@@ -418,15 +457,68 @@ pub enum WorkAction {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum DeviceAction {
     Show {},
-    Send { to: String, tab: TabRef },
-    SendTabs { to: String, tabs: Vec<TabRef> },
-    ReadArticle { peer: String, token: String },
-    Undo { token: String },
-    Compare { token: String },
-    Choose { token: String, choice: Decision },
-    Read { id: String },
+    Workspace {
+        request: WorkspaceRequest,
+    },
+    Send {
+        to: String,
+        tab: TabRef,
+    },
+    SendTabs {
+        to: String,
+        tabs: Vec<TabRef>,
+    },
+    ReadArticle {
+        peer: String,
+        token: String,
+    },
+    Undo {
+        token: String,
+    },
+    Compare {
+        token: String,
+    },
+    Choose {
+        token: String,
+        choice: Decision,
+    },
+    MergeRows {
+        token: String,
+        rows: crate::storage::projects::Selection,
+    },
+    Read {
+        id: String,
+    },
     StopStartup {},
     Withdraw {},
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkspacePart {
+    Materials,
+    Boards,
+    Outgoing,
+    Incoming,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceRequest {
+    pub peer: String,
+    pub part: WorkspacePart,
+    pub window: Option<String>,
+    #[serde(default)]
+    pub offset: usize,
+    pub apply: Option<WorkspaceApproval>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct WorkspaceApproval {
+    pub token: String,
+    pub indexes: Vec<usize>,
+    pub open: bool,
 }
 
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -1162,7 +1254,18 @@ pub enum UiCmd {
     },
     /// Разделитель между половинами потянули: доля левой половины пары на экране.
     /// `done` — кнопку отпустили (запомнить в сессии).
+    NextPaneLink {
+        tab: u64,
+    },
+    PaneLayout {
+        tab: u64,
+        action: PaneAction,
+    },
     SplitRatio {
+        #[serde(default)]
+        tab: Option<u64>,
+        #[serde(default)]
+        axis: u8,
         ratio: f64,
         #[serde(default)]
         done: bool,
@@ -1575,7 +1678,17 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             }
         }
         UiCmd::Hotkey { action } => short(action, 32, "hotkey")?,
-        UiCmd::SplitRatio { ratio, .. } => {
+        UiCmd::PaneLayout {
+            action:
+                PaneAction::Save { name } | PaneAction::Use { name } | PaneAction::Forget { name },
+            ..
+        } if !crate::tabs::split::valid_name(name) => {
+            return Err(IpcError::Invalid("pane_preset"));
+        }
+        UiCmd::SplitRatio { ratio, axis, .. } => {
+            if *axis > 2 {
+                return Err(IpcError::Invalid("split_axis"));
+            }
             if !(ratio.is_finite() && (0.0..=1.0).contains(ratio)) {
                 return Err(IpcError::Invalid("split_ratio"));
             }
@@ -1861,8 +1974,15 @@ pub fn parse_hex(s: &str) -> Option<(u8, u8, u8, u8)> {
 
 // ---------- Rust → интерфейс ----------
 
+// Большая сессия чаще всего состоит из спящих вкладок без особых
+// состояний. Нулевые значения восстанавливает tabDefaults в ui/app.js.
+fn tab_default<T: Default + PartialEq>(value: &T) -> bool {
+    value == &T::default()
+}
+
 #[derive(Debug, Serialize)]
 pub struct TabView<'a> {
+    #[serde(skip_serializing_if = "tab_default")]
     pub alias: &'a str,
     pub id: u64,
     pub title: &'a str,
@@ -1870,46 +1990,74 @@ pub struct TabView<'a> {
     #[cfg(windows)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub favicon: Option<u64>,
+    #[serde(skip_serializing_if = "tab_default")]
     pub loading: bool,
+    #[serde(skip_serializing_if = "tab_default")]
     pub sleeping: bool,
     /// Страница просыпается: вместо неё видна заглушка.
+    #[serde(skip_serializing_if = "tab_default")]
     pub waking: bool,
+    #[serde(skip_serializing_if = "tab_default")]
     pub ai: bool,
+    #[serde(skip_serializing_if = "tab_default")]
     pub bookmarked: bool,
     /// «Не усыплять» у самой вкладки (кнопка в адресной строке).
+    #[serde(skip_serializing_if = "tab_default")]
     pub no_sleep: bool,
     /// Сайт вкладки в списке «не усыплять»: она не засыпает, даже без своего флага.
+    #[serde(skip_serializing_if = "tab_default")]
     pub site_no_sleep: bool,
     /// Страница играет звук (значок динамика на вкладке).
+    #[serde(skip_serializing_if = "tab_default")]
     pub audible: bool,
     /// Звук вкладки выключен (перечёркнутый динамик).
+    #[serde(skip_serializing_if = "tab_default")]
     pub muted: bool,
     /// Громкость вкладки, 0–100.
     pub volume: u8,
     /// Масштаб страницы в процентах (100 — без масштаба).
     pub zoom: u16,
     /// Заблокировано рекламы на странице.
+    #[serde(skip_serializing_if = "tab_default")]
     pub blocked: u32,
     /// Реклама на сайте вкладки блокируется (не выключена вовсе и не для этого сайта).
+    #[serde(skip_serializing_if = "tab_default")]
     pub ads_blocked: bool,
     /// Закреплена: узкая, только значок, в начале полосы.
+    #[serde(skip_serializing_if = "tab_default")]
     pub pinned: bool,
     /// Группа вкладки (из `ToUi::State::groups`).
+    #[serde(skip_serializing_if = "tab_default")]
     pub group: Option<u64>,
     /// Вторая вкладка разделённого вида, если вкладка в паре.
+    #[serde(skip_serializing_if = "tab_default")]
     pub split: Option<u64>,
     /// Рабочее пространство вкладки (из `ToUi::State::spaces`).
     pub space: u64,
 }
 
-/// Пара разделённого вида на экране окна (в ней активная вкладка).
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PaneAction {
+    Exchange { first: u64, second: u64 },
+    Rotate,
+    Focus,
+    Reset,
+    Save { name: String },
+    Use { name: String },
+    Forget { name: String },
+}
+
+/// Сетка текущего окна. В фокусе видна только активная страница.
 #[derive(Debug, Serialize)]
 pub struct SplitView {
+    pub layout: crate::tabs::split::Layout,
+    pub focus: bool,
     pub more: Vec<u64>,
     pub left: u64,
     pub right: u64,
     /// Доля левой половины: интерфейс рисует рамки и разделитель по той же формуле,
-    /// что и Rust ставит страницы (`tabs::split::panes`).
+    /// что и Rust ставит страницы (`tabs::split::Split::places`).
     pub ratio: f64,
 }
 
@@ -2096,10 +2244,28 @@ pub enum ToUi<'a> {
     OfflineList {
         items: Vec<crate::storage::offline::Caption>,
     },
+    PageWatches {
+        watches: &'a crate::storage::watches::Watches,
+        safe: bool,
+    },
+    ArticlePair {
+        before: &'a crate::storage::offline::Article,
+        after: &'a crate::storage::offline::Article,
+    },
+    ImageEditor {
+        token: u32,
+        png: String,
+        full: bool,
+    },
+    ImageContinue {
+        token: u32,
+        offset: usize,
+    },
     ToolResult {
         status: &'static str,
     },
     WorkReady {
+        agenda: Vec<crate::storage::projects::tasks::Alarm<'a>>,
         projects: Vec<crate::storage::projects::Card<'a>>,
         autosaved: bool,
         revision: u64,
@@ -2112,6 +2278,7 @@ pub enum ToUi<'a> {
         created: Option<String>,
         changed: bool,
     },
+    MarkdownSaved {},
     WorkError {
         error: crate::storage::tab_library::Error,
     },
@@ -2123,6 +2290,9 @@ pub enum ToUi<'a> {
         results: Vec<WorkMatch>,
     },
     DeviceState {
+        view: serde_json::Value,
+    },
+    WorkspacePreview {
         view: serde_json::Value,
     },
     DeviceDiff {
@@ -2522,6 +2692,57 @@ impl ToUi<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_tab_state_preserves_overrides() -> serde_json::Result<()> {
+        let mut tab = TabView {
+            alias: "",
+            id: 33,
+            title: "Test",
+            url: "https://example.test/",
+            #[cfg(windows)]
+            favicon: None,
+            loading: false,
+            sleeping: true,
+            waking: false,
+            ai: false,
+            bookmarked: false,
+            no_sleep: false,
+            site_no_sleep: false,
+            audible: false,
+            muted: false,
+            volume: 100,
+            zoom: 100,
+            blocked: 0,
+            ads_blocked: true,
+            pinned: false,
+            group: None,
+            split: None,
+            space: 1,
+        };
+        let row = serde_json::to_value(&tab)?;
+        assert_eq!(
+            row,
+            serde_json::json!({
+                "id":33,"title":"Test","url":"https://example.test/","sleeping":true,
+                "volume":100,"zoom":100,"ads_blocked":true,"space":1
+            })
+        );
+        tab.alias = "Тест";
+        tab.volume = 0;
+        tab.group = Some(2);
+        tab.split = Some(4);
+        tab.muted = true;
+        tab.sleeping = false;
+        let row = serde_json::to_value(&tab)?;
+        assert_eq!(row["alias"], "Тест");
+        assert_eq!(row["volume"], 0);
+        assert_eq!(row["group"], 2);
+        assert_eq!(row["split"], 4);
+        assert_eq!(row["muted"], true);
+        assert!(row.get("sleeping").is_none());
+        Ok(())
+    }
 
     #[test]
     fn sync_never_accepts_a_path_and_redacts_secrets() {

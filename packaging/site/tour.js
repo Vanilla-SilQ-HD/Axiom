@@ -1,11 +1,26 @@
 'use strict';
 
 const linux = /linux/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent);
-document.querySelector('[data-os="win"]').hidden = linux;
-document.querySelector('[data-os="linux"]').hidden = !linux;
+const os = linux ? 'linux' : /windows/i.test(navigator.userAgent) ? 'win' : '';
+for (const el of document.querySelectorAll('[data-os]')) el.hidden = el.dataset.os !== os;
+for (const el of document.querySelectorAll('[data-match]')) el.hidden = el.dataset.match !== os;
+
+const switcher = document.querySelector('.switcher');
+if (switcher) {
+  switcher.hidden = false;
+  const screen = document.querySelector('.showcase .screen');
+  const image = screen.querySelector('img');
+  for (const button of switcher.children) {
+    button.addEventListener('click', () => {
+      for (const other of switcher.children) other.setAttribute('aria-pressed', String(other === button));
+      image.alt = button.textContent;
+      image.src = screen.href = button.dataset.screen;
+    });
+  }
+}
 
 const picture = document.getElementById('picture');
-const screenImage = picture.querySelector('img');
+const screenImage = picture?.querySelector('img');
 const topics = document.querySelectorAll('.topics details');
 for (const topic of topics) {
   topic.addEventListener('toggle', () => {

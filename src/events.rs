@@ -62,7 +62,7 @@ pub enum UserEvent {
         ai: bool,
         /// Открыть в фоне. `None` — ещё не знаем: спросить страницу, не средний ли
         /// это клик или Ctrl+клик (`tabs::links`), и прислать событие снова с ответом.
-        background: Option<bool>,
+        placement: Option<crate::tabs::links::Placement>,
     },
     /// Окно сайта закрылось само (`window.close()`): закрыть его вкладку.
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -75,7 +75,7 @@ pub enum UserEvent {
         url: String,
         ai: bool,
         from: Option<TabId>,
-        background: bool,
+        placement: crate::tabs::links::Placement,
     },
     /// Масштаб страницы: WebView2 поменял его сам или Ctrl+колёсико на Linux.
     TabZoom(TabId, crate::tabs::zoom::Event),
@@ -152,6 +152,7 @@ pub enum UserEvent {
     SettingsLeft,
     /// Просыпающаяся вкладка: пора спросить страницу, нарисовалась ли она, или ответ.
     Waking(TabId, crate::tabs::waking::Event),
+    FitFullscreen(crate::tabs::WinId),
     /// Ссылка на приложение (`mailto:`, `tg:`…): запрос страницы или итог запуска.
     AppLink(crate::tabs::external::Event),
     /// Локальный менеджер паролей: ответ фонового хранилища или итог вставки.
@@ -233,6 +234,7 @@ pub enum UserEvent {
         u64,
         Box<Result<crate::storage::sync::Received, crate::storage::sync::Error>>,
     ),
+    WatchTick,
     Tick,
 }
 

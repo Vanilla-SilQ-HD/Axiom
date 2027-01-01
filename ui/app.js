@@ -118,39 +118,20 @@
   const activeTab = () => S.tabs.find((t) => t.id === S.active);
   function splitIds() {
     const p = S.split;
-    return p ? [p.left, p.right, ...(p.more || [])] : [];
+    return p && !p.focus ? [p.left, p.right, ...(p.more || [])] : [];
   }
   const sideTabs = () => splitIds().filter(id => id !== S.active).map(id => S.tabs.find(t => t.id === id));
   const sideNew = () => sideTabs().find(t => t?.url === NEWTAB);
 
   // ---------- разделённый вид (src/tabs/split.rs) ----------
-  // Две вкладки рядом. Места половин — по той же формуле, что у Rust (`split::panes`):
-  // область страницы без промежутка делится по доле левой, каждой — не уже SV.min.
-  const SV = { gap: 8, frame: 2, min: 220 };
-  // Доля, пока тянут разделитель (до того, как Rust пришлёт новое состояние).
-  let svDrag = null;
-  function svLeft(width, ratio) {
-    const room = Math.max(0, width - SV.gap);
-    if (room < 2 * SV.min) return Math.round(room / 2);
-    const r = Number.isFinite(ratio) ? Math.min(0.9, Math.max(0.1, ratio)) : 0.5;
-    return Math.min(room - SV.min, Math.max(SV.min, Math.round(room * r)));
+  const SV = { frame:2 };
+  const dividers = createPaneDividers({ content:$('#content'), state:S, send, redraw:renderSplit });
+  function splitGeometry() {
+    const ids=splitIds();
+    if (!ids.includes(S.active) || ids.some(id => !S.tabs.some(t => t.id===id))) return null;
+    return dividers.geometry(ids);
   }
-  // Совпадает с Split::places, координаты с учётом рамки.
-  function svPanes() {
-    const ids = splitIds();
-    if (!ids.includes(S.active) || ids.some(id => !S.tabs.some(t => t.id === id))) return null;
-    const c = $('#content').getBoundingClientRect();
-    const width = Math.round(c.width), height = Math.round(c.height);
-    const left = svLeft(width, svDrag ?? S.split.ratio);
-    const top = Math.round((height - SV.gap) / 2);
-    return ids.map((id, i) => {
-      const right = i === 1 || i === 3 || (i === 2 && ids.length === 3);
-      const full = ids.length === 2 || (i === 0 && ids.length === 3);
-      const y = i >= 2 ? top + SV.gap : 0;
-      return { id, x: right ? left + SV.gap : 0, y, w: right ? Math.max(0, width - SV.gap - left) : left,
-        h: Math.max(0, full ? height : y ? height - y : top) };
-    });
-  }
+  function svPanes() { return splitGeometry()?.cells; }
   function pageRect() {
     const c = $('#content').getBoundingClientRect();
     const p = svPanes()?.find(pane => pane.id === S.active);
@@ -321,7 +302,12 @@
   function setBookmarksBar(on) {
     setA('bookmarksBar', !!on);
     if (on && !bm.count()) toast(uiText('Закладок пока нет: добавьте страницу звёздочкой (Ctrl+D)'));
-    else toast(on ? uiText('Панель закладок показана') : uiText('Панель закладок скрыта — вернуть: Ctrl+Shift+B').replace('Ctrl+Shift+B', personal.label('B')));
+    else if (on) toast(uiText('Панель закладок показана'));
+    else {
+      const shortcut = personal.label('B');
+      toast(shortcut ? uiText('Панель закладок скрыта — вернуть: Ctrl+Shift+B').replace('Ctrl+Shift+B', shortcut)
+        : uiText('Панель закладок скрыта'));
+    }
   }
   // ---------- узкое окно: кнопки справа, которым не хватило места, — в «»» (ui/barfit.js) ----------
   const profiles = createProfiles({ esc, send, setOverlay, incognito: INCOGNITO });
@@ -339,7 +325,7 @@
     customize:which=>studio.show(which),note:id=>desk.openNote(id), quote:id=>pageTools.study.openQuote(id), sync:()=>syncPanel.open(),
   });
   const batch=createTabBatch({state:S,private:INCOGNITO,send,hub,inSpace,spacesOn,layout:queueLayout,toast,sendTabs:tabs=>devices.sendTabs(tabs)});
-  const pageTools=createPageTools({send,openNote:id=>desk.openNote(id),activeTab,tabTitle,hub,state:S,private:INCOGNITO,setOverlay,copyText,toast,
+  const pageTools=createPageTools({send,linux:()=>SYS.platform==='linux',openNote:id=>desk.openNote(id),activeTab,tabTitle,hub,state:S,private:INCOGNITO,setOverlay,copyText,toast,
     hole:holes.set,covered:()=>overlayReasons.size>0});
   const devices=createDevices({hub,send,sync:syncPanel,activeTab,incognito:INCOGNITO,toast});
   const diagnostic=createDiagnostic({send,hub,setOverlay,toast,incognito:INCOGNITO});
@@ -417,10 +403,12 @@
   }
   function paintTabIcon(slot, t) {
     const origin = parseUrl(t.url)?.origin;
-    const key = `${origin && origin !== 'null' ? origin : t.url}|${t.favicon ?? ''}`;
+    // Не обращаемся к сайту спящей вкладки только ради значка.
+    const favicon = t.favicon ?? (t.sleeping ? 0 : null);
+    const key = `${origin && origin !== 'null' ? origin : t.url}|${favicon ?? ''}`;
     if (slot.dataset.key === key) return;
     slot.dataset.key = key;
-    slot.innerHTML = favHtml(t.url, t.favicon);
+    slot.innerHTML = favHtml(t.url, favicon);
   }
   document.addEventListener('load', (e) => { if (e.target.matches?.('img.fi')) e.target.parentElement.classList.add('ok'); }, true);
   document.addEventListener('error', (e) => { if (e.target.matches?.('img.fi')) e.target.remove(); }, true);
@@ -699,7 +687,6 @@
     app.classList.toggle('no-ai-btn', !A.showAiBtn);
     app.classList.toggle('no-net-btn', A.showNetBtn === false);
     bm.configure(A.bookmarksBar !== false);
-    $('#hubBtn').title=$('#hubBtn').getAttribute('aria-label')+(personal.keyboard('KeyP')?'':' (Ctrl+Shift+P)');
     $('#deskBtn').hidden = INCOGNITO || A.showDesk === false;
     $('#libraryBtn').hidden = INCOGNITO || A.showLibrary === false;
     $('#toolsTasks').hidden = INCOGNITO || !A.showTasks;
@@ -978,6 +965,7 @@
     if ($('.tab.drag', list)) { tabsLater = true; return; }
     tabsLater = false;
     const ids = new Set(S.tabs.map((t) => t.id));
+    const bulk = !tabEls.size && S.tabs.length > 40;
     for (const [id, el] of tabEls) {
       if (ids.has(id)) continue;
       tabEls.delete(id);
@@ -992,7 +980,7 @@
     const kept = new Set(now);
     const changed = was.filter((k) => kept.has(k)).join() !== now.join();
     if (changed) flip(() => placeTabs(list));
-    else placeTabs(list);
+    else placeTabs(list, bulk);
     fitStrip(changed || S.active !== previousActive);
     previousActive = S.active;
   }
@@ -1018,7 +1006,18 @@
     el.setAttribute('aria-label', `${g.name ? `${uiText('Группа «')}${g.name}»` : uiText('Группа без названия')}, ${count} ${tabsWord(count)}`);
     return el;
   }
-  function placeTabs(list) {
+  let baseTab;
+  function tabBase() {
+    const title = uiText('Закрыть (Ctrl+W)');
+    if (baseTab?.querySelector('.tx')?.title === title) return baseTab;
+    const base = document.createElement('div');
+    base.className = 'tab';
+    base.setAttribute('role','tab');
+    base.innerHTML = `<span class="favslot"></span><span class="tt"></span><span class="tmem" aria-hidden="true"></span><button class="ta" hidden></button><button class="tx" title="${uiText('Закрыть (Ctrl+W)')}">${icon('x')}</button>`;
+    baseTab = base;
+    return base;
+  }
+  function placeTabs(list, bulk = false) {
     const groups = new Map(S.groups.map((g) => [g.id, g]));
     const counts = new Map();
     for (const t of S.tabs) if (t.group != null) counts.set(t.group, (counts.get(t.group) || 0) + 1);
@@ -1053,12 +1052,12 @@
       open = g ? g.id : null;
       let el = tabEls.get(t.id);
       if (!el) {
-        el = document.createElement('div');
-        el.className = 'tab in';
+        el = tabBase().cloneNode(true);
         el.dataset.id = t.id;
-        el.setAttribute('role', 'tab');
-        el.innerHTML = `<span class="favslot"></span><span class="tt"></span><span class="tmem" aria-hidden="true"></span><button class="ta" hidden></button><button class="tx" title="${uiText('Закрыть (Ctrl+W)')}">${icon('x')}</button>`;
-        el.addEventListener('animationend', () => el.classList.remove('in'), { once: true });
+        if (!bulk) {
+          el.classList.add('in');
+          el.addEventListener('animationend', () => el.classList.remove('in'), { once: true });
+        }
         tabEls.set(t.id, el);
       }
       const pair = t.split != null ? S.tabs[positions.get(t.split)] : null;
@@ -1623,7 +1622,9 @@
   // (в своей половине, даже если активна страница рядом) и заглушки пробуждения.
   function renderSplit() {
     const c = $('#content');
-    const p = svPanes();
+    const geometry = splitGeometry();
+    const p = geometry?.cells;
+    dividers.draw(geometry);
     c.classList.toggle('sv', !!p);
     if (!p) return;
     document.querySelectorAll('.sv-pane').forEach((el, i) => {
@@ -1631,9 +1632,8 @@
       el.hidden = !q;
       if (!q) return;
       el.classList.toggle('on', q.id === S.active);
-      Object.assign(el.style, { left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' });
+      paneStyle(el,q);
     });
-    Object.assign($('#svBar').style, { left: p[0].w + 'px', width: SV.gap + 'px' });
     const at = (name, id) => {
       const q = p.find(pane => pane.id === id) || p[0];
       for (const key of ['x', 'y', 'w', 'h']) {
@@ -1653,46 +1653,6 @@
   $('#newtab').addEventListener('pointerdown', sideNewtab, true);
   $('#newtab').addEventListener('focusin', sideNewtab);
   // Разделитель: тянут — меняется доля левой половины, двойной щелчок — поровну.
-  $('#svBar').addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || !S.split) return;
-    e.preventDefault();
-    const bar = e.currentTarget;
-    bar.setPointerCapture(e.pointerId);
-    bar.classList.add('drag');
-    let raf = 0;
-    const flush = () => { raf = 0; if (svDrag != null) send({ cmd: 'split_ratio', ratio: svDrag }); };
-    const move = (ev) => {
-      const c = $('#content').getBoundingClientRect();
-      const room = Math.max(1, Math.round(c.width) - SV.gap);
-      svDrag = Math.min(1, Math.max(0, (ev.clientX - c.left - SV.gap / 2) / room));
-      renderSplit();
-      if (!raf) raf = requestAnimationFrame(flush);
-    };
-    const up = () => {
-      bar.classList.remove('drag');
-      bar.removeEventListener('pointermove', move);
-      bar.removeEventListener('pointerup', up);
-      bar.removeEventListener('pointercancel', up);
-      cancelAnimationFrame(raf);
-      raf = 0;
-      if (svDrag != null && S.split) {
-        const ratio = Math.min(0.9, Math.max(0.1, svDrag));
-        S.split.ratio = ratio;
-        send({ cmd: 'split_ratio', ratio, done: true });
-      }
-      svDrag = null;
-      renderSplit();
-    };
-    bar.addEventListener('pointermove', move);
-    bar.addEventListener('pointerup', up);
-    bar.addEventListener('pointercancel', up);
-  });
-  $('#svBar').addEventListener('dblclick', () => {
-    if (!S.split) return;
-    S.split.ratio = 0.5;
-    send({ cmd: 'split_ratio', ratio: 0.5, done: true });
-    renderSplit();
-  });
 
   // ---------- полоска загрузки страницы ----------
   // Страница — нативный webview поверх #content: всё, что интерфейс рисует на её месте,
@@ -2342,12 +2302,10 @@
     if (mod && e.shiftKey && c === 'KeyN') return 'new_incognito_window';
     if (mod && c === 'KeyW') return 'close_tab';
     if (mod && c === 'Tab') return e.shiftKey ? 'prev_tab' : 'next_tab';
-    if (mod && c === 'KeyL') return 'focus_omnibox';
+    if (mod && !e.shiftKey && c === 'KeyL') return 'focus_omnibox';
     if (mod && c === 'KeyK') return 'toggle_ai';
     if (mod && e.shiftKey) {
       const shortcut = personal.keyboard(c);
-      if (shortcut) return shortcut;
-      if (c==='KeyP') return 'palette';
       if (shortcut !== undefined) return shortcut;
     }
     if (mod && c === 'KeyF') return 'find';
@@ -2374,6 +2332,8 @@
     return null;
   }
   document.addEventListener('keydown', (e) => {
+    if(document.getElementById('silqoTour')?.open)return;
+    if(e.key==='Escape'&&e.target.matches?.('.shortcut-search')&&e.target.value)return;
     if (studio.isOpen() || diagnostic.isOpen() || pageTools.isOpen() || hub.isOpen() || extensionPrompt.open || profiles.isOpen() || library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
     const a = keyAction(e);
     if (a) {
@@ -2416,6 +2376,9 @@
       case 'desk': if (!overlayReasons.has('onb') && !extensionPrompt.open && !profiles.isOpen()) desk.toggle(); break;
       case 'focus_mode': if (!covering() || desk.isOpen()) focusMode.toggle(); break;
       case 'palette': if (!overlayReasons.has('onb')) hub.open(); break;
+      case 'projects': if (!overlayReasons.has('onb')) hub.open('projects'); break;
+      case 'materials': if (!overlayReasons.has('onb')) hub.open('study'); break;
+      case 'calendar': if (!overlayReasons.has('onb')) hub.open('projects',{all:true,planner:'calendar'}); break;
       case 'tab_library': if (!overlayReasons.has('onb') && !extensionPrompt.open && !profiles.isOpen()) library.open(); break;
       default: send({ cmd: 'hotkey', action: a });
     }
@@ -2640,6 +2603,12 @@
   }
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
   const sitesIn = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+  // Rust пропускает пустые поля в TabView. У каждой вкладки своя запись.
+  const tabDefaults = {
+    alias: '', loading: false, sleeping: false, waking: false, ai: false, bookmarked: false,
+    no_sleep: false, site_no_sleep: false, audible: false, muted: false, blocked: 0,
+    ads_blocked: false, pinned: false, group: null, split: null,
+  };
   let firstSettings = true;
   const handlers = {
     profile(m) { profiles.current(m.entry, m.look, m.container); },
@@ -2675,6 +2644,7 @@
       }
       B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, memory_saver: !!s.memory_saver, energy_saver: s.energy_saver || 'off', no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_strict: !!s.adblock_strict, exit_history: !!s.exit_history, exit_downloads: !!s.exit_downloads, exit_permissions: !!s.exit_permissions, exit_blocked: !!s.exit_blocked, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: !!s.helper_ai, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       B.home_page = typeof s.home_page === 'string' ? s.home_page : '';
+      batch.panes.update(s.pane_presets || []);
       pw.setEnabled(s.password_manager !== false);
       tr.onSettings(s.translate);
       applyAppearance();
@@ -2702,7 +2672,7 @@
     },
     state(m) {
       Object.assign(S, {
-        tabs: Array.isArray(m.tabs) ? m.tabs : [],
+        tabs: Array.isArray(m.tabs) ? m.tabs.map(tab => ({ ...tabDefaults, ...tab })) : [],
         groups: Array.isArray(m.groups) ? m.groups : [],
         spaces: Array.isArray(m.spaces) ? m.spaces : [],
         space: m.space ?? null,
@@ -2813,6 +2783,7 @@
     bookmarks(m) { bm.onList(m); if (!INCOGNITO) desk.bookmarks(m.items || []); },
     sync_status(m) { syncPanel.status(m);devices.refresh(); },
     device_state(m){devices.update(m.view);},
+    workspace_preview(m){devices.preview(m.view);},
     device_diff(m){devices.diff(m);},
     device_result(m){devices.result(m);},
     center_error(m) { dataCenter.error(m); },
@@ -2827,7 +2798,7 @@
     startup_mode(m){diagnostic.status(m);},
     reminders(m){batch.reminders(m.rows);widgets.draw();},
     batch_result(m){batch.result(m);},
-    work_ready(m) { hub.ready(m);pageTools.ready();widgets.draw(); },
+    work_ready(m) { hub.ready(m);batch.setAgenda(m.agenda);pageTools.ready();widgets.draw(); },
     preview_image(m){pageTools.preview(m);},
     qr_code(m){pageTools.qr(m);},
     study_state(m){pageTools.study.update(m);},
@@ -2836,8 +2807,13 @@
     article_matches(m){pageTools.matches(m);},
     reader_text(m){pageTools.read(m);},
     offline_list(m){pageTools.list(m);},
+    article_pair(m){pageTools.versions.pair(m);},
+    page_watches(m){pageTools.versions.update(m);},
+    image_editor(m){pageTools.photo.start(m);},
+    image_continue(m){pageTools.photo.chunk(m);},
     tool_result(m){pageTools.result(m);},
     work_state(m) { hub.update(m); },
+    markdown_saved() { hub.context.info(uiLanguage==='en'?'Markdown file saved.':'Файл Markdown сохранён.'); },
     work_error(m) { hub.error(m.error); },
     work_arranged(m){ hub.arranged(m); },
     work_matches(m) { hub.found(m); },

@@ -187,7 +187,7 @@ pub struct Tab {
     pub loaded: bool,
     /// Вкладка просыпается: webview уже грузит страницу, но его не видно, пока
     /// в ней не появится что показать. На его месте заглушка «Просыпается…».
-    pub waking: Option<Instant>,
+    pub waking: Option<std::sync::Arc<Instant>>,
     /// Звук вкладки выключен. Переживает усыпление: новый webview получает его снова.
     pub muted: bool,
     /// Страница играет звук: значок динамика на вкладке (с выдержкой на паузы, см. `sound`).
@@ -536,7 +536,54 @@ impl TabStore {
             }
             None => at,
         };
-        let tab = Tab {
+        let tab = self.new_entry(win, id, url, title, ai, group, space);
+        self.place(tab, at);
+        self.settle(win);
+    }
+
+    /// При загрузке всего окна вкладки уже идут в порядке сессии.
+    /// Вызывающий один раз проверяет весь набор через `settle`.
+    pub fn append_saved(
+        &mut self,
+        win: WinId,
+        saved: &crate::storage::session::SavedTab,
+        group: Option<GroupId>,
+        space: Option<SpaceId>,
+    ) -> TabId {
+        self.next_id += 1;
+        let id = self.next_id;
+        let space = space.unwrap_or_else(|| self.ensure_space(win));
+        let mut tab = self.new_entry(
+            win,
+            id,
+            saved.url.clone(),
+            saved.title.clone(),
+            saved.ai,
+            group,
+            space,
+        );
+        tab.alias = saved.alias.clone();
+        tab.no_sleep = saved.no_sleep;
+        tab.volume = volume::clamp(saved.volume);
+        tab.loaded = true;
+        tab.pinned = saved.pinned;
+        self.tabs.push(tab);
+        id
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn new_entry(
+        &self,
+        win: WinId,
+        id: TabId,
+        url: String,
+        title: String,
+        ai: bool,
+        group: Option<GroupId>,
+        space: SpaceId,
+    ) -> Tab {
+        let private = self.is_private_window(win);
+        Tab {
             id,
             win,
             title,
@@ -563,13 +610,11 @@ impl TabStore {
             sound: sound::Sound::default(),
             volume: volume::FULL,
             zoom: 1.0,
-            private: self.is_private_window(win),
+            private,
             pinned: false,
             group,
             space,
-        };
-        self.place(tab, at);
-        self.settle(win);
+        }
     }
 
     /// Места вкладок окна `win` в общем списке, по порядку его полосы.
@@ -1173,6 +1218,7 @@ impl TabStore {
 
     pub fn companions(&self, id: TabId) -> Vec<TabId> {
         self.split_of(id)
+            .filter(|s| !s.focus)
             .into_iter()
             .flat_map(|s| s.ids())
             .filter(|&t| t != id)
@@ -1186,7 +1232,10 @@ impl TabStore {
 
     /// Пара на экране окна `win`: в ней его активная вкладка.
     pub fn shown_split(&self, win: WinId) -> Option<split::Split> {
-        self.active(win).and_then(|a| self.split_of(a)).copied()
+        self.active(win)
+            .and_then(|a| self.split_of(a))
+            .filter(|s| !s.focus)
+            .copied()
     }
 
     /// Вкладка на экране своего окна: активная или вторая половина её пары.
@@ -1194,7 +1243,7 @@ impl TabStore {
         self.is_active(id)
             || self
                 .split_of(id)
-                .is_some_and(|s| s.ids().any(|p| self.is_active(p)))
+                .is_some_and(|s| !s.focus && s.ids().any(|p| self.is_active(p)))
     }
 
     /// Ставит `right` рядом с `left`, справа от неё и в её группу: окно делится между
@@ -1203,6 +1252,27 @@ impl TabStore {
     /// рисует только одну).
     pub fn split(&mut self, left: TabId, right: TabId, ratio: f64) -> bool {
         self.grid(&[left, right], ratio)
+    }
+
+    /// Открыть вместо соседней ячейки, оставив её страницу отдельной вкладкой.
+    pub fn beside(&mut self, from: TabId, new: TabId) -> bool {
+        let Some(old) = self.split_of(from).copied() else {
+            return self.split(from, new, split::DEFAULT_RATIO);
+        };
+        let mut ids: Vec<_> = old.ids().collect();
+        let Some(index) = ids.iter().position(|&id| id == from) else {
+            return false;
+        };
+        let partner = index ^ 1;
+        let slot = if partner < ids.len() { partner } else { 0 };
+        ids[slot] = new;
+        if !self.grid(&ids, old.ratio) {
+            return false;
+        }
+        if let Some(p) = self.split_mut(new) {
+            p.layout = old.layout;
+        }
+        true
     }
 
     pub fn grid(&mut self, ids: &[TabId], ratio: f64) -> bool {
@@ -1233,6 +1303,8 @@ impl TabStore {
             right,
             more: [ids.get(2).copied(), ids.get(3).copied()],
             ratio: split::clamp_ratio(ratio),
+            layout: Default::default(),
+            focus: false,
         });
         self.carry_partner(left);
         self.settle(win);
@@ -1258,6 +1330,38 @@ impl TabStore {
     }
 
     /// «Поменять местами»: левая становится правой (и в полосе тоже), ширины — зеркально.
+    pub fn split_mut(&mut self, id: TabId) -> Option<&mut split::Split> {
+        self.splits.iter_mut().find(|s| s.has(id))
+    }
+
+    /// Перемещение внутри одной сетки сохраняет размеры ячеек и положение группы.
+    pub fn exchange(&mut self, id: TabId, first: TabId, second: TabId) -> bool {
+        let Some(p) = self.split_mut(id) else {
+            return false;
+        };
+        if first == second || !p.has(first) || !p.has(second) {
+            return false;
+        }
+        let swap = |t| {
+            if t == first {
+                second
+            } else if t == second {
+                first
+            } else {
+                t
+            }
+        };
+        p.left = swap(p.left);
+        p.right = swap(p.right);
+        p.more = p.more.map(|cell| cell.map(swap));
+        let left = p.left;
+        self.carry_partner(left);
+        if let Some(win) = self.win_of(left) {
+            self.settle(win);
+        }
+        true
+    }
+
     pub fn swap_split(&mut self, id: TabId) -> bool {
         let Some(s) = self.splits.iter_mut().find(|s| s.has(id)) else {
             return false;
@@ -1265,6 +1369,7 @@ impl TabStore {
         std::mem::swap(&mut s.left, &mut s.right);
         if s.more[1].is_some() {
             s.more.swap(0, 1);
+            s.layout.cross.swap(0, 1);
         }
         s.ratio = split::clamp_ratio(1.0 - s.ratio);
         let left = s.left;
@@ -1589,6 +1694,41 @@ mod tests {
         let closed = s.pop_closed(false);
         assert_eq!(closed.map(|c| c.index), Some(0));
         assert!(!s.can_restore(false));
+    }
+
+    #[test]
+    fn large_session_settles_once_with_groups_pins_and_spaces() -> serde_json::Result<()> {
+        let mut s = store(0);
+        let space = s.ensure_space(W);
+        let other = s.new_space(W);
+        let group = s.new_group(W);
+        let mut ids = Vec::new();
+        for n in 0..500 {
+            let item: crate::storage::session::SavedTab =
+                serde_json::from_value(serde_json::json!({
+                    "url":format!("https://example.test/{n}"),
+                    "title":n.to_string(),"alias":"caption","pinned":n==420,"volume":27,
+                    "no_sleep":n==15
+                }))?;
+            ids.push(s.append_saved(
+                W,
+                &item,
+                [12, 98, 165].contains(&n).then_some(group),
+                Some(if n > 399 { other } else { space }),
+            ));
+        }
+        s.set_active(ids[499]);
+        s.settle(W);
+        assert_eq!(s.count(W), 500);
+        assert_eq!(s.in_window(W).next().map(|t| t.id), Some(ids[420]));
+        assert_eq!(s.group_tabs(group), [ids[12], ids[98], ids[165]]);
+        assert_eq!(s.current_space(W), Some(other));
+        assert!(
+            s.iter()
+                .all(|t| t.is_sleeping() && t.alias == "caption" && t.volume == 27)
+        );
+        assert!(s.get(ids[15]).is_some_and(|t| t.no_sleep));
+        Ok(())
     }
 
     #[test]
@@ -2297,6 +2437,51 @@ mod tests {
         s.forget_private_closed();
         assert!(!s.can_restore(true));
         assert!(!s.is_private_window(2));
+    }
+
+    #[test]
+    fn beside_preserves_grid_and_displaced_tab() {
+        let mut s = store(6);
+        let ids = strip(&s, W);
+        assert!(s.grid(&ids[..4], 0.7));
+        assert!(s.beside(ids[2], ids[5]));
+        let p = s.split_of(ids[2]);
+        assert!(p.is_some_and(|p| p.ratio == 0.7 && p.more == [Some(ids[2]), Some(ids[5])]));
+        assert!(s.split_of(ids[3]).is_none());
+        assert_eq!(strip(&s, W).len(), 6);
+        assert!(s.get(ids[3]).is_some());
+        assert!(s.beside(ids[4], ids[3]));
+        assert_eq!(s.partner(ids[4]), Some(ids[3]));
+    }
+
+    #[test]
+    fn grid_move_focus_and_restore_without_losing_other_tabs() {
+        let mut s = store(6);
+        let ids = strip(&s, W);
+        assert!(s.grid(&ids[1..5], 0.67));
+        s.set_active(ids[2]);
+        assert!(!s.exchange(ids[2], ids[1], ids[5]));
+        assert!(s.exchange(ids[2], ids[1], ids[4]));
+        assert_eq!(
+            strip(&s, W),
+            [ids[0], ids[4], ids[2], ids[3], ids[1], ids[5]]
+        );
+        if let Some(p) = s.split_mut(ids[2]) {
+            p.focus = true;
+            p.layout.cross = [0.35, 0.65];
+        }
+        assert!(s.companions(ids[2]).is_empty());
+        assert!(s.shown_split(W).is_none());
+        assert!(!s.is_shown(ids[4]));
+        assert!(s.is_shown(ids[2]));
+        if let Some(p) = s.split_mut(ids[2]) {
+            p.focus = false;
+        }
+        assert!(
+            s.shown_split(W)
+                .is_some_and(|p| p.layout.cross == [0.35, 0.65] && p.ratio == 0.67)
+        );
+        assert_eq!(s.companions(ids[2]), [ids[4], ids[3], ids[1]]);
     }
 
     #[test]

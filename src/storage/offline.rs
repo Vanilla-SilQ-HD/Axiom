@@ -108,12 +108,19 @@ impl Article {
     }
 
     pub fn save(&self, paths: &Paths) -> Result<()> {
+        self.record(paths).map(|_| ())
+    }
+
+    /// Сравниваем с последней версией. Если сайт вернул старый текст
+    /// после изменения, это отдельное событие в хронологии.
+    pub fn record(&self, paths: &Paths) -> Result<bool> {
         let mut articles = load(paths)?;
         if articles
             .iter()
-            .any(|a| a.caption.url == self.caption.url && a.text == self.text)
+            .find(|a| a.caption.url == self.caption.url)
+            .is_some_and(|a| a.text == self.text)
         {
-            return Ok(());
+            return Ok(false);
         }
         if articles.len() >= 256 {
             return Err(Error::Limit);
@@ -122,7 +129,8 @@ impl Article {
         let latest = articles.first().map_or(0, |a| a.caption.saved);
         copy.caption.saved = now_secs().max(latest + 1);
         articles.insert(0, copy);
-        persist(paths, &articles)
+        persist(paths, &articles)?;
+        Ok(true)
     }
 }
 pub fn load(paths: &Paths) -> Result<Vec<Article>> {
@@ -184,6 +192,18 @@ pub fn open(paths: &Paths, saved: u64) -> Result<Article> {
         .find(|a| a.caption.saved == saved)
         .ok_or(Error::Changed)
 }
+pub fn compare(paths: &Paths, url: &str, first: u64, second: u64) -> Result<(Article, Article)> {
+    if first >= second || !eligible(url) {
+        return Err(Error::Changed);
+    }
+    let mut articles = load(paths)?
+        .into_iter()
+        .filter(|a| a.caption.url == url && [first, second].contains(&a.caption.saved));
+    let after = articles.next().ok_or(Error::Changed)?;
+    let before = articles.next().ok_or(Error::Changed)?;
+    Ok((before, after))
+}
+
 pub fn forget(paths: &Paths, saved: u64, url: &str) -> Result<()> {
     let mut articles = load(paths)?;
     let index = articles
@@ -212,6 +232,30 @@ mod tests {
         assert!(Article::from_page("Title", "file:///local", SAMPLE).is_err());
         assert!(Article::from_page("Title", "https://user:pass@example.com/", SAMPLE).is_err());
     }
+    #[test]
+    fn compare_matching_urls_and_track_reversions() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let p = Paths {
+            root: dir.path().to_owned(),
+        };
+        let a = Article::from_page("First", URL, SAMPLE)?;
+        let b = Article::from_page("Second", URL, &SAMPLE.replace("text", "revised"))?;
+        assert!(a.record(&p)?);
+        assert!(!a.record(&p)?);
+        assert!(b.record(&p)?);
+        assert!(a.record(&p)?);
+        let captions = list(&p)?;
+        assert_eq!(captions.len(), 3);
+        let (start, end) = (captions[1].saved, captions[0].saved);
+        let (before, after) = compare(&p, URL, start, end)?;
+        assert_eq!(before.text, b.text);
+        assert_eq!(after.text, a.text);
+        assert!(compare(&p, URL, end, start).is_err());
+        assert!(compare(&p, URL, start, start).is_err());
+        assert!(compare(&p, "https://other.example/", start, end).is_err());
+        Ok(())
+    }
+
     #[test]
     fn offline_is_versioned_idempotent_and_checks_the_file_before_writing() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;

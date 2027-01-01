@@ -13,6 +13,8 @@ use crate::{
     tabs::{self, SpaceId, TabId, TabStore, WinId},
 };
 
+mod markdown;
+
 fn gestures(tab: &tabs::Tab, enabled: bool) {
     if !tab.private
         && eligible(&tab.url)
@@ -311,6 +313,7 @@ fn arrange(tabs: &mut TabStore, id: TabId, b: &Board, manual: bool) -> bool {
 
 fn ready(board: &Board, autosaved: bool) -> ToUi<'_> {
     ToUi::WorkReady {
+        agenda: board.alarms(),
         projects: board.cards(),
         autosaved,
         revision: board.revision,
@@ -437,6 +440,9 @@ impl App {
             WorkAction::Dismiss {} => {
                 self.win_mut().search_index = None;
                 return Ok(());
+            }
+            WorkAction::Markdown { project, revision } => {
+                return self.export_markdown(project.as_deref(), revision);
             }
             WorkAction::Show {} => {}
             WorkAction::Move { id, tab } => {

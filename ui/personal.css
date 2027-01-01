@@ -48,3 +48,16 @@ button.home-widget:hover,button.home-widget:focus-visible{background:var(--s2);b
   .palette-controls{width:100%}
   .ssec .srow .sc :is(.btn,select){max-width:100%}
 }
+
+#keyEditor .shortcut-search{width:100%;margin-bottom:6px;padding:10px 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--s2);color:var(--t1);font:inherit}
+#keyEditor .shortcut-search:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#keyEditor .shortcut-search::placeholder{color:var(--t2)}
+#keyEditor .shortcut-status{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;color:var(--t2);overflow-wrap:anywhere}
+#keyEditor .srow b{margin-inline-end:auto;min-width:0;overflow-wrap:anywhere}
+#keyEditor .srow[hidden],.card.keys .krow[hidden]{display:none}
+#keyEditor .shortcut-one{font-size:18px;padding:2px 8px;min-width:32px}
+@media(max-width:550px){
+ #keyEditor .srow{flex-wrap:wrap}
+ #keyEditor .srow b{flex-basis:100%}
+ #keyEditor .srow select{flex:1}
+}

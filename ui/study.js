@@ -151,7 +151,11 @@ function createStudy({ax,hub,send,view,tool}) {
       opt.setAttribute('aria-pressed',String(kind===k));
       filters.append(opt);
     }
-    const head=row(heading(label));
+    const exportNotes=button(t('Экспорт в Markdown','Export Markdown'),()=>ax.send({cmd:'work',
+      action:{op:'markdown',project:null,revision:library.revision}}),'download');
+    exportNotes.title=t('Все неархивные заметки и список чтения, все цитаты, комментарии и источники',
+      'All unarchived notes and reading list entries, all quotes, comments and sources');
+    const head=row(heading(label),exportNotes);
     if(hub.context.webLink())head.append(button(t('Из выделения','From selection'),()=>tool('select_quote'),'compose','hub-btn hub-primary'));
     body.append(head,desc(t('Выделите фразу на сайте или в режиме чтения. Сохраните её с цветом и комментарием.',
       'Select text on a website or in reader mode, then choose a colour and add a comment.')),filters,input,list);

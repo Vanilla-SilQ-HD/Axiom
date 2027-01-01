@@ -20,6 +20,70 @@ pub const DEFAULT_RATIO: f64 = 0.5;
 const MIN_RATIO: f64 = 0.1;
 const MAX_RATIO: f64 = 0.9;
 
+/// Вторая ось делится отдельно в каждой колонке. При повороте сетки
+/// колонки становятся строками, а деление по высоте — делением по ширине.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Layout {
+    pub stacked: bool,
+    pub cross: [f64; 2],
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            stacked: false,
+            cross: [DEFAULT_RATIO; 2],
+        }
+    }
+}
+
+impl Layout {
+    pub fn clean(self) -> Self {
+        Self {
+            cross: self.cross.map(clamp_ratio),
+            ..self
+        }
+    }
+}
+
+pub const MAX_PRESETS: usize = 16;
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preset {
+    pub name: String,
+    pub count: u8,
+    pub ratio: f64,
+    pub layout: Layout,
+}
+
+pub fn valid_name(name: &str) -> bool {
+    name.trim() == name
+        && (1..=48).contains(&name.chars().count())
+        && crate::storage::session::valid_alias(name)
+}
+
+pub fn presets<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Preset>, D::Error> {
+    use serde::Deserialize;
+    let input = serde_json::Value::deserialize(d)?;
+    let mut list = Vec::<Preset>::new();
+    if let Some(items) = input.as_array() {
+        for item in items.iter().take(MAX_PRESETS) {
+            if let Ok(mut preset) = serde_json::from_value::<Preset>(item.clone())
+                && (2..=4).contains(&preset.count)
+                && valid_name(&preset.name)
+                && list.iter().all(|other| other.name != preset.name)
+            {
+                preset.ratio = clamp_ratio(preset.ratio);
+                preset.layout = preset.layout.clean();
+                list.push(preset);
+            }
+        }
+    }
+    Ok(list)
+}
+
 /// Связанные вкладки одного окна.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Split {
@@ -28,6 +92,9 @@ pub struct Split {
     pub more: [Option<TabId>; 2],
     /// Доля левой половины в области страницы (без промежутка).
     pub ratio: f64,
+    pub layout: Layout,
+    /// Только до выхода из режима фокуса. В сеанс и шаблоны не попадает.
+    pub focus: bool,
 }
 
 impl Split {
@@ -52,31 +119,25 @@ impl Split {
     }
 
     pub fn places(self, area: Area, framed: bool) -> Vec<(TabId, Area)> {
-        let [left, right] = panes(area, self.ratio, framed);
-        let rows = |column: Area| {
-            let gap = if framed { GAP + FRAME * 2.0 } else { 0.0 };
-            let top = ((column.h - gap) * 0.5).round().max(1.0);
-            [
-                Area { h: top, ..column },
-                Area {
-                    y: column.y + top + gap,
-                    h: (column.h - top - gap).max(1.0),
-                    ..column
-                },
-            ]
-        };
-        match self.more {
-            [Some(a), Some(b)] => {
-                let [tl, bl] = rows(left);
-                let [tr, br] = rows(right);
-                vec![(self.left, tl), (self.right, tr), (a, bl), (b, br)]
+        let stacked = self.layout.stacked;
+        let [left, right] = divide(area, self.ratio, stacked, framed);
+        let [a, b] = self.layout.cross;
+        let slots = match self.more {
+            [Some(x), Some(y)] => {
+                let [tl, bl] = divide(left, a, !stacked, framed);
+                let [tr, br] = divide(right, b, !stacked, framed);
+                vec![(self.left, tl), (self.right, tr), (x, bl), (y, br)]
             }
-            [Some(a), None] => {
-                let [tr, br] = rows(right);
-                vec![(self.left, left), (self.right, tr), (a, br)]
+            [Some(x), None] => {
+                let [tr, br] = divide(right, b, !stacked, framed);
+                vec![(self.left, left), (self.right, tr), (x, br)]
             }
             _ => vec![(self.left, left), (self.right, right)],
-        }
+        };
+        slots
+            .into_iter()
+            .map(|(id, rect)| (id, inset(rect, framed)))
+            .collect()
     }
 }
 
@@ -89,36 +150,58 @@ pub fn clamp_ratio(ratio: f64) -> f64 {
     }
 }
 
-/// Ширина левой половины (с рамкой) в области `width`, где между половинами `gap`.
-/// Каждой половине — не меньше [`MIN_WIDTH`]; узкая область — пополам.
-fn left_width(width: f64, gap: f64, ratio: f64) -> f64 {
-    let room = (width - gap).max(0.0);
-    if room < 2.0 * MIN_WIDTH {
-        return (room / 2.0).round();
-    }
-    (room * clamp_ratio(ratio))
-        .round()
-        .clamp(MIN_WIDTH, room - MIN_WIDTH)
-}
-
-/// Места страниц левой и правой половины в области `area` (логические px).
-/// `framed` — обычный вид: промежуток с разделителем и рамки; без них — во весь
-/// экран (F11), страницы встык.
-pub fn panes(area: Area, ratio: f64, framed: bool) -> [Area; 2] {
-    let (gap, frame) = if framed { (GAP, FRAME) } else { (0.0, 0.0) };
-    let left = left_width(area.w, gap, ratio);
-    let right = (area.w - gap - left).max(0.0);
-    let inset = |x: f64, w: f64| Area {
-        x: x + frame,
-        y: area.y + frame,
-        w: (w - 2.0 * frame).max(1.0),
-        h: (area.h - 2.0 * frame).max(1.0),
+/// Дробные координаты округляем только на общей границе. На узком экране
+/// обе части получают половину доступного места. Геометрию повторяет ui/app.js.
+fn divide(area: Area, ratio: f64, stacked: bool, framed: bool) -> [Area; 2] {
+    let (size, min) = if stacked {
+        (area.h, 112.0)
+    } else {
+        (area.w, MIN_WIDTH)
     };
-    [inset(area.x, left), inset(area.x + left + gap, right)]
+    let gap = if framed { GAP } else { 0.0 };
+    let room = (size - gap).max(0.0);
+    let first = if room < 2. * min {
+        (room / 2.).round()
+    } else {
+        (room * clamp_ratio(ratio)).round().clamp(min, room - min)
+    };
+    let second = (room - first).max(0.0);
+    if stacked {
+        [
+            Area { h: first, ..area },
+            Area {
+                y: area.y + first + gap,
+                h: second,
+                ..area
+            },
+        ]
+    } else {
+        [
+            Area { w: first, ..area },
+            Area {
+                x: area.x + first + gap,
+                w: second,
+                ..area
+            },
+        ]
+    }
 }
 
-/// Щелчок (или клавиатура) в странице: она получила фокус. Если это вторая половина
-/// разделённого вида, она становится активной вкладкой (`App::on_page_focused`).
+fn inset(rect: Area, framed: bool) -> Area {
+    let frame = if framed { FRAME } else { 0.0 };
+    Area {
+        x: rect.x + frame,
+        y: rect.y + frame,
+        w: (rect.w - 2. * frame).max(1.0),
+        h: (rect.h - 2. * frame).max(1.0),
+    }
+}
+
+#[cfg(test)]
+fn panes(area: Area, ratio: f64, framed: bool) -> [Area; 2] {
+    divide(area, ratio, false, framed).map(|p| inset(p, framed))
+}
+
 #[cfg(windows)]
 pub fn watch(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
     use webview2_com::FocusChangedEventHandler;
@@ -161,12 +244,42 @@ mod tests {
     }
 
     #[test]
+    fn independent_dividers_and_transpose() {
+        let mut grid = Split {
+            left: 1,
+            right: 2,
+            more: [Some(3), Some(4)],
+            ratio: 0.6,
+            layout: Layout {
+                stacked: false,
+                cross: [0.3, 0.75],
+            },
+            focus: false,
+        };
+        let rect = area(0., 0., 1008., 808.);
+        let places = grid.places(rect, true);
+        assert_eq!(places[0].1.h, 236.);
+        assert_eq!(places[1].1.h, 596.);
+        assert_eq!(places[2].1.x, 2.);
+        assert_eq!(places[3].1.x, 610.);
+        grid.layout.stacked = true;
+        let places = grid.places(rect, true);
+        assert_eq!(places[0].1.w, 296.);
+        assert_eq!(places[1].1.w, 746.);
+        assert_eq!(places[2].1.y, 2.);
+        assert_eq!(places[3].1.y, 490.);
+        assert_eq!(places[1].1.h, 316.);
+    }
+
+    #[test]
     fn three_and_four_panes_cover_odd_sized_windows() {
         let grid = Split {
             left: 1,
             right: 2,
             more: [Some(3), Some(4)],
             ratio: 0.6,
+            layout: Layout::default(),
+            focus: false,
         };
         let rect = area(5., 30., 997., 581.);
         let places = grid.places(rect, true);
@@ -236,6 +349,8 @@ mod tests {
             left: 3,
             right: 7,
             ratio: 0.5,
+            layout: Layout::default(),
+            focus: false,
         };
         assert!(s.has(3) && s.has(7) && !s.has(5));
         assert_eq!(s.other(3), Some(7));

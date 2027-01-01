@@ -2,9 +2,10 @@
 // Развернуть само окно может только браузер (F11).
 (() => {
   'use strict';
-  let restore = null;
+  let restore = null, current = null;
   const leave = () => { const fn = restore; restore = null; fn?.(); };
   function present(video, hint) {
+    if (video && current === video && video.matches(":popover-open")) return true;
     if (!video?.isConnected || !video.videoWidth || !video.showPopover || video.hasAttribute('popover')) return false;
     leave();
     const controls = video.controls;
@@ -19,7 +20,12 @@
     }
     const previous = [];
     let badge;
+    current=video;
+    const closed=()=>{ if (current===video && !video.matches(':popover-open')) leave(); };
+    video.addEventListener('toggle', closed);
     restore = () => {
+      current=null;
+      video.removeEventListener('toggle',closed);
       badge?.remove();
       if (video.matches(':popover-open')) video.hidePopover();
       if (video.getAttribute('popover') === 'manual') video.removeAttribute('popover');
@@ -80,9 +86,15 @@
     }
     return Promise.reject(new TypeError('Fullscreen unavailable'));
   }
-  Object.defineProperty(Element.prototype,'requestFullscreen',{configurable:true,writable:true,value:requestFullscreen});
-  Object.defineProperty(Document.prototype,'exitFullscreen',{configurable:true,writable:true,value:()=>{
-    leave();
-    return Promise.resolve();
-  }});
+  for (const name of ['requestFullscreen','webkitRequestFullscreen','webkitRequestFullScreen']) {
+    const own=Object.getOwnPropertyDescriptor(Element.prototype,name);
+    if (!own || own.configurable) Object.defineProperty(Element.prototype,name,{configurable:true,writable:true,value:requestFullscreen});
+  }
+  for (const name of ['exitFullscreen','webkitExitFullscreen','webkitCancelFullScreen']) {
+    const own=Object.getOwnPropertyDescriptor(Document.prototype,name);
+    if (!own || own.configurable) Object.defineProperty(Document.prototype,name,{configurable:true,writable:true,value:()=>{
+      leave();
+      return Promise.resolve();
+    }});
+  }
 })();

@@ -123,6 +123,7 @@ pub(crate) struct Win {
     maximized: Option<bool>,
     /// Видео или страница (F11) на весь экран.
     fullscreen: fullscreen::State,
+    fullscreen_check: bool,
     /// Активную вкладку настроек закрыли, и интерфейс ещё плавно убирает их лист:
     /// webview под ним ждут, иначе нативная страница сразу перекрыла бы анимацию.
     settings_leaving: Option<Instant>,
@@ -225,6 +226,7 @@ pub struct App {
     recovery: recovery::Recovery,
     sync: sync::Sync,
     center: center::Center,
+    monitor: tools::watch::Monitor,
     board: Option<crate::storage::projects::Board>,
     power: system::power::Source,
     importing: bool,
@@ -495,6 +497,7 @@ impl App {
             events,
             assistant: crate::agent::Client::load(&paths.root),
             recovery: recovery::Recovery::load(&paths),
+            monitor: tools::watch::Monitor::new(&paths),
             board: crate::storage::projects::Board::load(&paths).ok(),
             sync: sync::Sync::load(&paths),
             center: center::Center::default(),
@@ -588,7 +591,6 @@ impl App {
             #[cfg(windows)]
             UserEvent::TabNavigating(id) => self.on_navigating(id),
             UserEvent::OpenTab { url, ai, from } => {
-                let url = self.untracked(url);
                 self.open_from_page(url, ai, from);
             }
             UserEvent::PopupTab {
@@ -596,18 +598,18 @@ impl App {
                 url,
                 from,
                 ai,
-                background,
-            } => self.adopt_popup(id, url, from, ai, background),
+                placement,
+            } => self.adopt_popup(id, url, from, ai, placement),
             UserEvent::PopupClosed(id) => self.popup_closed(id),
             UserEvent::AiLeft(url) => self.ai_left(url),
             UserEvent::PageTab {
                 url,
                 ai,
                 from,
-                background,
+                placement,
             } => {
                 let url = self.untracked(url);
-                self.add_page_tab(url, ai, from, background);
+                self.place_page_tab(url, ai, from, placement);
             }
             UserEvent::TabAudio { id, playing } => self.on_tab_audio(id, playing),
             UserEvent::TabQuiet(id) => self.on_tab_quiet(id),
@@ -703,6 +705,15 @@ impl App {
                 }
             }
             UserEvent::Waking(id, event) => self.on_waking(id, event),
+            UserEvent::FitFullscreen(win) => {
+                if self.cur == win {
+                    self.win_mut().fullscreen_check = false;
+                    if self.win().fullscreen.is_on() {
+                        self.apply_layout();
+                        self.sync_holes();
+                    }
+                }
+            }
             UserEvent::AppLink(event) => self.on_app_link(event),
             UserEvent::Passwords(event) => self.password_event(*event),
             UserEvent::PasswordSubmit(submission) => self.password_submit(submission),
@@ -764,6 +775,7 @@ impl App {
             UserEvent::SyncRecall(id, result) => self.sync_recalled(id, *result),
             UserEvent::SyncSave(id, result) => self.sync_saved(id, *result),
             UserEvent::Sync(id, result) => self.synced(id, *result),
+            UserEvent::WatchTick => self.tick_watches(),
             UserEvent::Tick => self.on_tick(),
         }
         Ok(Flow::Continue)
@@ -1235,7 +1247,14 @@ impl App {
             UiCmd::SplitNew { id } => self.split_new(id),
             UiCmd::Unsplit { id } => self.unsplit(id),
             UiCmd::SplitSwap { id } => self.split_swap(id),
-            UiCmd::SplitRatio { ratio, done } => self.split_ratio(ratio, done),
+            UiCmd::SplitRatio {
+                tab,
+                axis,
+                ratio,
+                done,
+            } => self.split_ratio(tab, axis, ratio, done),
+            UiCmd::NextPaneLink { tab } => self.next_pane_link(tab),
+            UiCmd::PaneLayout { tab, action } => self.pane_action(tab, action),
             UiCmd::Import { browser, items } => self.start_import(browser, items),
             UiCmd::Install => {
                 let events = self.events.clone();
@@ -1515,7 +1534,15 @@ impl App {
     }
 
     fn on_hotkey(&mut self, hotkey: Hotkey) -> Result<()> {
-        if matches!(hotkey, Hotkey::TabLibrary | Hotkey::Desk) && self.win().private {
+        if matches!(
+            hotkey,
+            Hotkey::TabLibrary
+                | Hotkey::Desk
+                | Hotkey::Projects
+                | Hotkey::Materials
+                | Hotkey::Calendar
+        ) && self.win().private
+        {
             return Ok(());
         }
         if self.win().fullscreen.leaves_on(hotkey) {
@@ -1624,7 +1651,7 @@ impl App {
         let mut groups: Vec<(u64, GroupId)> = Vec::new();
         let mut collapsed = Vec::new();
         // Пары разделённого вида: левая вкладка и доля её половины.
-        let mut ids = Vec::new();
+        let mut ids = Vec::with_capacity(tabs.len());
         for (i, saved_tab) in tabs.iter().enumerate() {
             let group = saved_tab.group.and_then(|key| {
                 if let Some(&(_, g)) = groups.iter().find(|(k, _)| *k == key) {
@@ -1643,21 +1670,6 @@ impl App {
                 }
                 Some(g)
             });
-            let id = self.tabs.add_in_group(
-                win,
-                saved_tab.url.clone(),
-                saved_tab.title.clone(),
-                saved_tab.ai,
-                Some(usize::MAX),
-                group,
-            );
-            if let Some(tab) = self.tabs.get_mut(id) {
-                tab.alias = saved_tab.alias.clone();
-                tab.no_sleep = saved_tab.no_sleep;
-                tab.volume = crate::tabs::volume::clamp(saved_tab.volume);
-                tab.loaded = true;
-                tab.pinned = saved_tab.pinned;
-            }
             // Без номера (или с незнакомым) — в первом пространстве окна, а не в
             // том, что открыто сейчас.
             let space = saved_tab
@@ -1665,9 +1677,7 @@ impl App {
                 .and_then(|key| spaces.iter().find(|(k, _)| *k == key))
                 .or(spaces.first())
                 .map(|&(_, s)| s);
-            if let Some(space) = space {
-                self.tabs.join_space(id, space);
-            }
+            let id = self.tabs.append_saved(win, saved_tab, group, space);
             if i == saved.active || self.tabs.active(win).is_none() {
                 self.tabs.set_active(id);
             }
@@ -1685,10 +1695,16 @@ impl App {
         // Закреплённые — первыми, группы — подряд, даже если файл правили руками.
         self.tabs.settle(win);
         for (i, saved_tab) in tabs.iter().enumerate() {
-            if let Some(ratio) = saved_tab.split
-                && let Some(ids) = ids.get(i..i + usize::from(saved_tab.panes.unwrap_or(2)))
+            let Some(ratio) = saved_tab.split else {
+                continue;
+            };
+            let n = usize::from(saved_tab.panes.filter(|n| (3..=4).contains(n)).unwrap_or(2));
+            if let Some(ids) = ids.get(i..i + n)
+                && self.tabs.grid(ids, ratio)
+                && let Some(layout) = saved_tab.pane_layout
+                && let Some(grid) = self.tabs.split_mut(ids[0])
             {
-                self.tabs.grid(ids, ratio);
+                grid.layout = layout.clean();
             }
         }
         for g in collapsed {
@@ -2362,6 +2378,7 @@ impl App {
         }
         if !started && !source && !blank {
             self.arrange_page(id);
+            self.tick_watches();
         }
         self.push_state();
         if !source {
@@ -3134,7 +3151,12 @@ impl App {
         let on = self.win().fullscreen.is_on();
         let window = &self.win().window;
         let entering = on && window.fullscreen().is_none();
-        window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+        if entering || !on {
+            window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+        }
+        if entering {
+            self.check_fullscreen_bounds();
+        }
         self.apply_layout();
         if entering {
             // Фокус мог остаться в спрятанном интерфейсе — тогда Esc и клавиши
@@ -3196,12 +3218,22 @@ impl App {
         {
             let _ = webview.set_visible(visible && tab.page_visible());
         }
+        let fill = full.is_some() && places.len() == 1;
         let on_screen: Vec<TabId> = places.iter().map(|&(id, _)| id).collect();
         for (id, place) in places {
             if let Some(tab) = self.tabs.get(id)
                 && let Some(webview) = &tab.webview
             {
-                tab_webview::set_bounds(webview, place);
+                // GtkFixed не применяет allocation к скрытому виджету. После
+                // диалога нужно показать его перед восстановлением размера.
+                #[cfg(target_os = "linux")]
+                let _ = webview.set_visible(visible && tab.page_visible());
+                if fill {
+                    tab_webview::fill_window(webview, place);
+                } else {
+                    tab_webview::set_bounds(webview, place);
+                }
+                #[cfg(not(target_os = "linux"))]
                 let _ = webview.set_visible(visible && tab.page_visible());
             }
         }
@@ -3295,6 +3327,21 @@ impl App {
         page.into_iter().chain(side).chain(ai).collect()
     }
 
+    // После перехода между мониторами дочернее окно WebView2 и контейнер GTK
+    // могут применить новый масштаб позже первого события изменения размера.
+    fn check_fullscreen_bounds(&mut self) {
+        if self.win().fullscreen_check || !self.win().fullscreen.is_on() {
+            return;
+        }
+        self.win_mut().fullscreen_check = true;
+        let win = self.cur;
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(180));
+            let _ = events.send_event(UserEvent::FitFullscreen(win));
+        });
+    }
+
     fn on_resize(&mut self) {
         #[cfg(windows)]
         if self.extension_popup_win == self.cur {
@@ -3319,6 +3366,7 @@ impl App {
     /// Окно переехало: остров с видео — дочернее окно и едет сам, но мышь мы
     /// отслеживаем в координатах экрана.
     fn on_moved(&mut self) {
+        self.check_fullscreen_bounds();
         self.redock_mini();
     }
 
@@ -3409,6 +3457,7 @@ impl App {
 
     fn on_tick(&mut self) {
         self.tick_sync();
+        self.tick_watches();
         if self.power.refresh(self.settings.energy_saver) {
             self.push_power();
         }
@@ -3504,7 +3553,7 @@ impl App {
             .tabs
             .iter()
             .filter(|t| {
-                !self.tabs.is_shown(t.id) && t.webview.is_some() && t.sleep_requested.is_none()
+                t.webview.is_some() && t.sleep_requested.is_none() && !self.tabs.is_shown(t.id)
             })
             .count();
         let keep = sleep::room(keep, live, candidates.len());
@@ -3521,7 +3570,7 @@ impl App {
         self.tabs
             .iter()
             // На экране — активные вкладки окон и вторые половины их пар.
-            .filter(|t| !self.tabs.is_shown(t.id) && t.may_sleep(sites))
+            .filter(|t| t.webview.is_some() && !self.tabs.is_shown(t.id) && t.may_sleep(sites))
             .filter(|t| !self.downloads.is_busy(t.id))
             .filter(|t| {
                 t.webview
@@ -3706,6 +3755,11 @@ impl App {
                     url: t.url.clone(),
                     title: t.title.clone(),
                     alias: t.alias.clone(),
+                    pane_layout: self
+                        .tabs
+                        .split_of(t.id)
+                        .filter(|p| p.left == t.id && p.layout != Default::default())
+                        .map(|p| p.layout),
                     panes: self
                         .tabs
                         .split_of(t.id)
@@ -3938,12 +3992,16 @@ impl App {
                     can_restore: self.tabs.can_restore(win.private),
                     top_sites,
                     groups,
-                    split: split.map(|p| ipc::SplitView {
-                        left: p.left,
-                        right: p.right,
-                        more: p.more.into_iter().flatten().collect(),
-                        ratio: p.ratio,
-                    }),
+                    split: active
+                        .and_then(|id| self.tabs.split_of(id))
+                        .map(|p| ipc::SplitView {
+                            layout: p.layout,
+                            focus: p.focus,
+                            left: p.left,
+                            right: p.right,
+                            more: p.more.into_iter().flatten().collect(),
+                            ratio: p.ratio,
+                        }),
                     spaces,
                     space: self.tabs.current_space(win.id),
                 },

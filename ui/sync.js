@@ -61,12 +61,17 @@ function createSync({ send, setOverlay, copyText, incognito, review, projects })
     message();
   }
   const projectSync=advanced.find(v=>v.dataset.device==='projects');
+  const opt=name=>advanced.find(v=>v.dataset.device===name);
   const allProjects=$('syncAllProjects'),projectList=$('syncProjectList');
   function projectMode(){
+    const comments=opt('comments');
+    comments.disabled=!opt('quotes').checked;
+    if(comments.disabled)comments.checked=false;
+    if(!projectSync.checked)opt('boards').checked=false;
     $('syncProjectOptions').hidden=!projectSync.checked;
     $('syncPickProjects').hidden=allProjects.checked;
   }
-  projectSync.onchange=allProjects.onchange=projectMode;
+  opt('quotes').onchange=projectSync.onchange=allProjects.onchange=projectMode;
   function clearOptions() {
     $('syncAuto').checked = false;
     $('syncBoot').checked=false;

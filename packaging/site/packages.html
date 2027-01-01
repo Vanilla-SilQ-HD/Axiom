@@ -1,0 +1,21 @@
+        <div class="platforms">
+          <section id="windows"><small class="for-os" data-match="win" hidden>$recommended</small>
+            <h3>Windows</h3><p>$osWin</p>
+            <a href="$setup">$setupText<span>EXE · $setup_size MB</span></a>
+            <a href="$portable">$exeText<span>EXE · $portable_size MB</span></a>
+            <a href="$zip">$zipText<span>ZIP · $zip_size MB</span></a>
+            <small>$unsigned</small>
+          </section>
+          <section id="linux"><small class="for-os" data-match="linux" hidden>$recommended</small>
+            <h3>Linux</h3><p>$osLin</p>
+            <a href="$deb">Debian / Ubuntu<span>DEB · $deb_size MB</span></a>
+            <a href="$arch">Arch Linux<span>PKG · $arch_size MB</span></a>
+            <a href="$linux">$tar<span>TAR.GZ · $linux_size MB</span></a>
+          </section>
+        </div>
+        <div class="checks"><a href="$sums">SHA‑256 · $checksums</a><a href="$repo">$source</a><a href="${base}${own_path}#changes">$news</a></div>
+        <div class="server">
+          <div><h3>$serverTitle</h3><p>$serverDesc</p></div>
+          <a href="$repo/server/silqo-sync">$guide</a>
+          <a href="$server" class="outline">Silqo Sync · ZIP</a>
+        </div>

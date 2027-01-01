@@ -14,7 +14,7 @@ function createAnswers(ax) {
 
   const unseen = () => items.filter((m) => m.answer && !m.seen);
   const isOpen = () => panel.classList.contains('on');
-  const date = (sec) => new Date(sec * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  const date = (sec) => new Date(sec * 1000).toLocaleDateString(uiLocale, { day: 'numeric', month: 'long' });
 
   // ---------- кнопка ----------
   function renderBtn() {
@@ -22,7 +22,7 @@ function createAnswers(ax) {
     const show = n > 0 || isOpen();
     const appear = show && btn.hidden;
     setShown(btn, show);
-    btn.title = n > 1 ? `Разработчик ответил на ваши сообщения: ${n}` : 'Разработчик ответил на ваше сообщение';
+    btn.title = n > 1 ? `${uiText('Разработчик ответил на ваши сообщения')}: ${n}` : uiText('Разработчик ответил на ваше сообщение');
     if (appear && ax.speed()) {
       btn.classList.remove('in');
       void btn.offsetWidth;
@@ -35,20 +35,20 @@ function createAnswers(ax) {
   // Статус ответа: «Исправлено» и где исправление, или просто «Ответ».
   function status(m) {
     const a = m.answer;
-    if (a.status !== 'fixed') return { chip: `${icon('chat')}Ответ`, cls: '', note: '' };
+    if (a.status !== 'fixed') return { chip: `${icon('chat')}${uiText('Ответ')}`, cls: '', note: '' };
     let note = '';
     if (a.version) {
-      note = m.has_fix ? `Исправление уже в вашей версии (${ax.esc(a.version)})`
-        : `Исправление придёт с обновлением до ${ax.esc(a.version)}`;
+      note = m.has_fix ? `${uiText('Исправление уже в вашей версии')} (${ax.esc(a.version)})`
+        : `${uiText('Исправление придёт с обновлением до')} ${ax.esc(a.version)}`;
     }
-    return { chip: `${icon('check')}Исправлено`, cls: ' ok', note };
+    return { chip: `${icon('check')}${uiText('Исправлено')}`, cls: ' ok', note };
   }
 
   // Ответ одним блоком: что человек писал, статус и текст разработчика.
   // Им же пользуются Настройки → Система («Ваши сообщения»).
   function card(m) {
     const s = status(m);
-    return `<div class="ans-quote"><small>Вы писали ${date(m.at)}</small><p>${ax.esc(m.text)}</p></div>
+    return `<div class="ans-quote"><small>${uiText('Вы писали')} ${date(m.at)}</small><p>${ax.esc(m.text)}</p></div>
       <div class="ans-st"><span class="ans-chip${s.cls}">${s.chip}</span>${s.note ? `<small>${s.note}</small>` : ''}</div>
       ${m.answer.text ? `<p class="ans-text">${ax.esc(m.answer.text)}</p>` : ''}`;
   }
@@ -60,11 +60,11 @@ function createAnswers(ax) {
     const list = shown.map((id) => items.find((m) => m.id === id)).filter((m) => m?.answer);
     const many = list.length > 1;
     const head = `<div class="upp-head"><span class="upp-logo">${logoSvg(36)}</span>
-      <span class="upp-t"><b>Ответ разработчика</b><small>${many ? `На ваши сообщения: ${list.length}` : 'На ваше сообщение из «Сообщить о проблеме»'}</small></span></div>`;
+      <span class="upp-t"><b>${uiText('Ответ разработчика')}</b><small>${many ? `${uiText('На ваши сообщения')}: ${list.length}` : uiText('На ваше сообщение из «Сообщить о проблеме»')}</small></span></div>`;
     const cards = list.map((m) => `<div class="ans-card">${card(m)}</div>`).join('');
-    const update = needsUpdate(list) ? `<button class="btn ghost" data-a="update">${icon('up')}Обновить</button>` : '';
+    const update = needsUpdate(list) ? `<button class="btn ghost" data-a="update">${icon('up')}${uiText('Обновить')}</button>` : '';
     return `${head}<div class="ans-list">${cards}</div>
-      <div class="upp-acts"><button class="btn ghost" data-a="write">Написать ещё</button>${update}<button class="btn primary" data-a="ok">Понятно</button></div>`;
+      <div class="upp-acts"><button class="btn ghost" data-a="write">${uiText('Написать ещё')}</button>${update}<button class="btn primary" data-a="ok">${uiText('Понятно')}</button></div>`;
   }
 
   function position() {
@@ -123,7 +123,7 @@ function createAnswers(ax) {
     items = Array.isArray(m.items) ? m.items : [];
     const news = unseen().filter((x) => !before.has(`${x.id}|${x.answer.at}`));
     renderBtn();
-    if (m.fresh && news.length) ax.toast('Разработчик ответил на ваше сообщение');
+    if (m.fresh && news.length) ax.toast(uiText('Разработчик ответил на ваше сообщение'));
     ax.onChange();
   }
 

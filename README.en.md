@@ -5,7 +5,7 @@
 <h1 align="center">Silqo</h1>
 <p align="center">A Rust browser for Windows and Linux with English and Russian controls</p>
 <p align="center">
-  <a href="https://github.com/Vanilla-SilQ-HD/Silqo/releases"><strong>Download Silqo</strong></a> ·
+  <a href="https://vanilla-silq-hd.github.io/Silqo/en/downloads/"><strong>Download Silqo</strong></a> ·
   <a href="https://vanilla-silq-hd.github.io/Silqo/en/">Website</a> ·
   <a href="README.md">Русский</a> ·
   <a href="#bring-your-data">Import data</a> ·
@@ -21,7 +21,7 @@
 
 ## Get started
 
-Choose the newest [Silqo preview](https://github.com/Vanilla-SilQ-HD/Silqo/releases) for your system. Checksums are in `SHA256SUMS.txt` on the same release page.
+Choose the newest [Silqo preview](https://vanilla-silq-hd.github.io/Silqo/en/downloads/) for your system. Checksums are in `SHA256SUMS.txt` on the same release page.
 
 | Platform | Download |
 | --- | --- |
@@ -32,7 +32,9 @@ Choose the newest [Silqo preview](https://github.com/Vanilla-SilQ-HD/Silqo/relea
 
 On Windows, close Silqo and run `Silqo-setup-windows-x64.exe`. Choose English or Russian and select whether to create a desktop shortcut. The wizard installs Silqo for your account under `%LOCALAPPDATA%\Programs\Silqo` and adds a Start menu entry. Profiles stay in a separate folder. You can also launch the standalone EXE or open `silqo.exe` from the extracted ZIP. Both Windows executables are currently unsigned. On Linux, launch `silqo-browser`.
 
-Choose **English** on the welcome screen or open **Настройки → Внешний вид → Язык интерфейса**. Some secondary dialogs may still display Russian text.
+Choose **English** on the welcome screen or open **Настройки → Внешний вид → Язык интерфейса**. Try opening a link beside a page, saving a quote and checking off a task in the welcome tour. Replay it in **Settings → System → Try Silqo**. System dialogs, extensions and responses from websites and web engines can use other languages.
+
+Search **Settings → Shortcuts** by key or action. You can reassign or disable nine commands, swap conflicting shortcuts and undo a change. The examples below use the default keys.
 
 ## Bring your data
 
@@ -91,7 +93,7 @@ In **Tab library** (`Ctrl+Shift+A`), use the following controls.
 Open **Settings → Data** in a regular window.
 
 - **Trash** lets you recover bookmarks, collections, individual links, sessions, notes and reading list entries. Archive a note or article first to move it to Trash. Trash holds up to 500 items or 24 MiB per profile.
-- **Encrypted backup** lets you choose bookmarks, collections, sessions, notes, reading list entries, pinned sites, basic settings and optional history. Preview 30 adds separate options for projects with versions and rules, offline articles and annotations with tags and reading positions. Select the last two to move both text and highlights. Settings include saved themes, toolbar order, shortcuts and saver modes. Your wallpaper file and custom CSS stay on this device. Use a separate passphrase of at least 12 characters. Keep it safe. Silqo cannot recover it for you. Review counts and choose what to restore. The archive excludes passwords, cookies, access keys and private windows.
+- **Encrypted backup** lets you choose bookmarks, collections, sessions, notes, reading list entries, pinned sites, basic settings and optional history. Preview 30 adds separate options for projects with versions and rules, offline articles and annotations with tags and reading positions. Preview 35 includes tasks and checklists with projects. Select the last two to move both text and highlights. Settings include saved themes, toolbar order, shortcuts and saver modes. Your wallpaper file and custom CSS stay on this device. Use a separate passphrase of at least 12 characters. Keep it safe. Silqo cannot recover it for you. Review counts and choose what to restore. The archive excludes passwords, cookies, access keys and private windows.
 - **Backup** still exports bookmarks, collections, sessions and supported preferences as unencrypted JSON. Keep the file private. It contains full page addresses.
 - **Diagnostics** shows the version, update channel, memory and crash status. Review the report before sharing a copy.
 
@@ -110,7 +112,8 @@ Open **Settings → Data** in a regular window.
 Click the pencil on a new tab. Turn on widgets and drag them into place under **Home**. Use **Toolbar** to rearrange buttons or choose compact mode. **Themes** offers eight colour schemes. Click **Apply**. Use **Reset section** to go back to the defaults for one section.
 
 - Ctrl-click individual tabs or Shift-click to select a range. Click the selection count to move tabs to another space, group them, send them to another device or put background tabs to sleep. Visible, busy and protected tabs stay awake. Esc clears the selection.
-- Select two to four pages, then click **Tile**. Drag the vertical divider to adjust the column widths. Select the whole layout to move it to another space.
+- Select two to four pages, then click **Tile**. Drag the dividers to resize panes. In **Panes**, drag a card onto another or select any two cards to switch them. Rotate the layout or expand one page and return to the grid. **My layouts** stores up to 16 presets with pane counts and sizes, without page addresses.
+- Alt-click a link to open it in a neighboring pane. If your desktop intercepts the shortcut, choose **Next link beside this page** in the command palette and follow a regular web link within 30 seconds. The previous page stays in a separate tab.
 - Open **Ctrl+Shift+P → Tabs** to rename a tab, restore the page title or snooze a link. Choose a local time. You can also close the tab after saving the link. Look for reminders in a regular Silqo window or on the next launch. Links do not preserve unsaved form data.
 
 [See a four-page layout and other screens](https://vanilla-silq-hd.github.io/Silqo/en/#tour)
@@ -126,17 +129,27 @@ Press `Ctrl+Shift+P` or select **Search and commands**. Look up a tab, bookmark,
 
 In **Version history**, choose a snapshot and confirm the restore. Silqo keeps the current version in history and pauses autosave. Your open tabs stay in place. Choose **Open saved tabs** to see the restored set. Silqo keeps up to 12 versions per project and 120 per profile, subject to a combined size limit. Archive a project in **Startup and saving** to suspend autosave, routing rules and sharing for it. You can bring it back from the archive.
 
+Open **Projects** with `Ctrl+Shift+G`. Start with a blank project or a **Work**, **Study** or **Personal** template. On the **Board**, drag a card to another column or change its status in the editor. Each task can have a description, link, checklist, due date and reminder.
+
+The **Calendar** (`Ctrl+Shift+O`) shows due dates in local time for all active projects or a single project. Reminders appear while the regular profile is open. Snooze one for 15 minutes if you need more time.
+
+Choose **Export Markdown** in a project to save its notes, tasks, sources and quotes that match its page addresses. For a broader export, open **Materials** (`Ctrl+Shift+M`). Choose a new `.md` filename. Check the addresses and comments before sharing the document.
+
 You can also turn on grouping by site, tab previews and mouse gestures in Rules. Drag on an empty part of a page with the middle button, or with Alt and the left button. Go left or right to navigate back or forward, up or down for the top or bottom of the page.
 
 ## Page tools
 
 On a web page, open **Ctrl+Shift+P → Tools**. **Reader mode** offers font sizes and paper colors. **Save offline** keeps a local text copy. Long articles may be shortened. Open a copy from Tools without contacting the site.
 
+In **Versions and changes**, save a page again after it changes. Select two versions of the same URL to compare paragraphs. Saving identical text twice in a row keeps a single version. Versions and offline articles share a limit of 256 copies and 12 MiB.
+
+Choose **Watch this page** to check for text changes at intervals of 1, 5, 15 or 60 minutes. Silqo compares text already loaded in an open, awake tab at that exact URL. Refresh manually if the site does not update itself. Monitor up to 64 addresses and pause them individually or all at once.
+
 Select text outside a form and choose **Ctrl+Shift+P → Materials → From selection**. In the reader, click **Quote**. Pick a colour and add a comment and up to 16 tags. You can also tag notes, bookmarks and articles in **Materials**. Highlights appear in the text view when the passage matches. Silqo leaves the original website unchanged.
 
 Use the command palette to search tags, quotes and the full text of offline articles. You can search articles in **Tools** too. After you scroll, Silqo remembers the paragraph and your position within it. Enable **Resume reading** on the home page to return to a saved copy.
 
-**Screenshot** saves the visible page as a PNG. **Page QR code** encodes the full URL locally. Check the link for personal information before showing it to others. Pin up to 12 websites to the floating sidebar, drag it along the edge of the window or collapse it.
+**Screenshot** saves the visible page as a PNG. **Full page screenshot** and **Capture and edit** open the editor. Add arrows, blur areas, crop and undo edits. Use the opaque **Cover** tool for private details. The editor supports up to 24 megapixels, 16,384 pixels per side and a PNG up to 24 MiB. Full page capture includes the loaded document. **Page QR code** encodes the full URL locally. Check the link for personal information before showing it to others. Pin up to 12 websites to the floating sidebar, drag it along the edge of the window or collapse it.
 
 ## Silqo Sync
 
@@ -147,14 +160,17 @@ Open **Settings → Data → Silqo Sync**. Sync is off by default.
 3. Select **Connect and sync**. Review the devices listed in the panel. Sync the device you edited first, then the other device. You can repeat the exchange automatically every five minutes.
 4. On your personal computer, choose **Save connection using system encryption**. Linux requires Secret Service and `secret-tool`. If you also select **Connect when Silqo starts**, Silqo will sync when your regular profile opens. Five-minute sync is a separate choice.
 
-**Sync 3.0.** Sharing articles requires Preview 30 or later on both devices. If you host your own server, [upgrade it with the existing data directory and token](server/silqo-sync/README.en.md#upgrading-to-sync-30). The library still uses `/v1`, and devices and projects use `/v2`. Leave articles off until the server supports `/v3`.
+**Sync 4.0** works with shared folders and a [self-hosted server](server/silqo-sync/README.en.md#upgrading-to-sync-40). For the new options, use Preview 35 on both computers and a server with `/v4` support. Keep the existing data directory and token when updating the server. Leave the new options off until it is ready. Library sync continues over `/v1`, devices and projects over `/v2` and articles over `/v3` from Preview 30.
 
 - Under **Devices and tabs**, name this computer, enable projects and uncheck sharing all projects to choose individual ones. An empty selection makes this device receive projects only. Archived projects are excluded. Projects include tabs, groups, layout, notes and bookmarks. Routing rules, version history, autosave and the home page stay local.
 - Turn on **Continue reading across devices** to share text and position for up to eight recent saved articles with reading progress in selected projects or outside projects. After syncing, choose **Ctrl+Shift+P → Devices → Review → Continue project**. A new project with saved tabs opens in a new window with its layout and most recent available article. When the projects already match, Silqo can open the same tabs at your newer reading position without importing a second copy of the project. Find individual articles under **Sharing**.
-- For existing projects, choose **Compare contents**. Merging keeps your layout, appends new links, keeps both versions of edited notes and pauses autosave. Replacing a project keeps a local copy. Review themes and settings before applying them. **History** shows the last 50 events. **Undo latest change** restores affected sections to their state before the last change from sync if you have not edited those sections since. Automatic sync stops. Open tabs and other computers stay as they are.
+- For an existing project, choose **Compare contents** and select individual tabs, links and notes to merge. Silqo keeps your layout, retains both versions of edited notes and pauses autosave. Replacing a project keeps a local copy.
+- Opt in separately to quotes, their comments, tags or boards. To share boards, enable projects and choose which ones to send. Accept the project on the other computer first. In **Devices → Sharing**, compare changes, then apply the rows you choose. This includes task positions. Incoming tags are added to existing tags.
+- Allow window sharing on both computers. In **Devices**, choose **Send this window** on the recipient’s card, review the list and confirm. Sync on the other computer to open the window. Groups, pins and pane layouts travel with the tabs. Project bindings stay on the original device. Up to eight pending windows are available for seven days.
+- **Devices → History** shows 50 events and up to five local restore points. Silqo checks for newer edits to affected sections before restoring and stops automatic sync. Open pages and data on other computers stay in place.
 - Enable sending and receiving on both devices. Select a recipient in **Devices** for a single link, or select up to 32 tabs and choose **Send to device**. They appear on the next sync and expire after seven days. Sharing the list of up to 100 open tabs is optional and covers regular tabs outside projects and in selected projects.
-- Pair only trusted devices. All devices with the key and storage access can read the snapshots. The selected recipient controls where a link appears. **Withdraw shared device data** replaces the enabled device and reading snapshots with empty ones and disconnects. The library and previous copies on other devices or in backups stay available.
-- **Disconnect** ends the session and stops automatic reconnection. **Forget connection** clears the saved details. Library deletions do not propagate. Passwords, cookies, API keys, private tabs, quotes, comments, tags and browsing history are excluded. See [privacy details](PRIVACY.md#silqo-privacy-policy-english).
+- Pair only trusted devices. All devices with the key and storage access can read the snapshots. The selected recipient controls where a link or window appears. **Withdraw shared device data** replaces the enabled device, reading and Sync 4.0 snapshots with empty ones and disconnects. The library and previous copies on other devices or in backups stay available.
+- **Disconnect** ends the session and stops automatic reconnection. **Forget connection** clears the saved details. Library deletions do not propagate. Passwords, cookies, API keys, private tabs and browsing history are excluded. See [privacy details](PRIVACY.md#silqo-privacy-policy-english).
 
 ## Safe mode and recovery
 
@@ -179,7 +195,7 @@ The optional `install.ps1` and `install.sh` scripts verify the download against 
 
 In **Settings → System**, choose **Stable** for stable releases only or **Preview** to include previews. Until a stable release is available, Silqo shows that the Stable channel is empty. Switching channels keeps your installed version until a newer one is available. **What’s new** shows changes since your installed version. On Windows, **Update and restart** checks the download against the release checksum. On Linux, follow the link to download the matching package.
 
-Silqo’s version series starts at `1.0.0-beta.8`. Preview 15 combines stages 12–15, Preview 20 covers stages 16–20, Preview 25 covers 21–25 and Preview 30 combines 26–30. See the [release history](https://vanilla-silq-hd.github.io/Silqo/en/#changes) or [report a Silqo issue](https://github.com/Vanilla-SilQ-HD/Silqo/issues/new/choose). Numbering follows published Preview tags. Failed builds before publication and test builds consume no version numbers. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`.
+Silqo’s version series starts at `1.0.0-beta.8`. Preview 15 combines stages 12–15, Preview 20 covers stages 16–20, Preview 25 covers 21–25, Preview 30 covers 26–30 and Preview 35 covers 31–35. See the [release history](https://vanilla-silq-hd.github.io/Silqo/en/#changes) or [report a Silqo issue](https://github.com/Vanilla-SilQ-HD/Silqo/issues/new/choose). Numbering follows published Preview tags. Failed builds before publication and test builds consume no version numbers. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`. See the [1.0 release checklist](packaging/STABLE.md).
 
 ## Build
 

@@ -52,6 +52,7 @@ files+=(silqo-sync-server.zip)
 python3 ../packaging/preview_notes.py "$version" "$SILQO_BETA_BUILD" "$GITHUB_SHA"
 sha256sum "${files[@]}" LICENSE.txt NOTES.txt > SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
+python3 -B ../packaging/check_candidate.py . "$version-beta.$SILQO_BETA_BUILD"
 
 signature="Браузер и установщик подписаны · Signed browser and installer"
 if [[ ${SETUP_SIGNED:-false} != true ]]; then
@@ -64,7 +65,7 @@ fi
 cat > ../notes.md <<EOF
 **Silqo $version-beta.$SILQO_BETA_BUILD · RU/EN · Windows & Linux x64**
 
-[Сайт](https://vanilla-silq-hd.github.io/Silqo/) · [Website](https://vanilla-silq-hd.github.io/Silqo/en/) · [Сообщить об ошибке / Report an issue]($repo/issues/new/choose)
+[Скачать](https://vanilla-silq-hd.github.io/Silqo/downloads/) · [Downloads](https://vanilla-silq-hd.github.io/Silqo/en/downloads/) · [Сообщить об ошибке / Report an issue]($repo/issues/new/choose)
 
 | Система / Platform | Скачать / Download |
 | --- | --- |
@@ -79,9 +80,9 @@ $signature
 
 $(cat ../changes.md)
 
-**Ctrl+Shift+P** открывает команды, проекты, правила, инструменты страницы и устройства. Для Sync 2.0 на своём сервере обновите скрипт из этого выпуска. Группу синхронизации создавайте только для своих устройств.
+**Ctrl+Shift+P** открывает команды, проекты, правила, инструменты страницы и устройства. Для Sync 4.0 на своём сервере обновите скрипт из этого выпуска. Группу синхронизации создавайте только для своих устройств.
 
-**Ctrl+Shift+P** opens commands, projects, rules, page tools and devices. For self-hosted Sync 2.0, update the server script from this release. Only pair your own trusted devices.
+**Ctrl+Shift+P** opens commands, projects, rules, page tools and devices. For self-hosted Sync 4.0, update the server script from this release. Only pair your own trusted devices.
 
 Переключение языка — **Настройки → Внешний вид → Язык интерфейса → English**.
 

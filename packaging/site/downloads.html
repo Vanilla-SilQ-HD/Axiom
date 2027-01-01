@@ -1,0 +1,28 @@
+  <main id="main">
+    <section class="download download-page" id="download">
+      <div class="wrap section">
+        <a class="preview" href="$release">Silqo Preview $preview <span></span> $version ↗</a>
+        <h1>$dlTitle</h1>
+        <p>$dlLead</p>
+        $packages
+        <section class="instructions">
+          <h2>$dlHelp</h2>
+          <div class="two">
+            <div><h3>Windows</h3><p>$dlWin</p></div>
+            <div><h3>Linux</h3><p>$dlLin</p></div>
+          </div>
+        </section>
+        <section class="instructions" id="verify">
+          <div class="heading"><h2>$dlCheck</h2><a href="$sums">SHA256SUMS.txt ↓</a></div>
+          <p>$dlCheckText</p>
+          <div class="two" aria-label="$dlExample">
+            <div><h3>Windows · PowerShell</h3><code>Get-FileHash .\Silqo-setup-windows-x64.exe -Algorithm SHA256</code></div>
+            <div><h3>Linux · Terminal</h3><code>sha256sum silqo-linux-x86_64.tar.gz</code></div>
+          </div>
+          $digests
+          <div class="checks"><a href="$notes">$notesLink</a><a href="$licence">$licenseLink</a><a href="$release">GitHub Releases ↗</a></div>
+        </section>
+        <a class="back" href="${base}$own_path">← $dlBack</a>
+      </div>
+    </section>
+  </main>

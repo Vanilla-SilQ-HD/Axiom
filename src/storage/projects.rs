@@ -11,6 +11,9 @@ use crate::tabs::{group_color, space_icon};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+pub mod tasks;
+use tasks::{Lane, Task, Template};
+
 const FILE: &str = "projects.json";
 const CURRENT_BYTES: u64 = 8 << 20;
 pub(super) const MAX_BYTES: u64 = 24 << 20;
@@ -23,6 +26,8 @@ type Result<T> = std::result::Result<T, Error>;
 pub struct Board {
     pub revision: u64,
     pub projects: Vec<Project>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tasks: BTreeMap<String, Vec<Task>>,
     pub rules: Vec<Rule>,
     pub by_site: bool,
     pub gestures: bool,
@@ -78,6 +83,23 @@ pub struct Rule {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
+    Task {
+        id: String,
+        task: Task,
+    },
+    MoveTask {
+        id: String,
+        task: String,
+        lane: Lane,
+        before: Option<String>,
+    },
+    Template {
+        name: String,
+        icon: String,
+        color: String,
+        template: Template,
+        english: bool,
+    },
     Preferences {
         id: String,
         home: String,
@@ -233,6 +255,79 @@ impl Project {
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Selection {
+    pub tabs: Vec<usize>,
+    pub links: Vec<usize>,
+    pub notes: Vec<usize>,
+}
+
+impl Selection {
+    pub fn filter(self, local: &Project, incoming: &Project) -> Result<Project> {
+        fn checked(rows: Vec<usize>, len: usize) -> Result<HashSet<usize>> {
+            let count = rows.len();
+            let set: HashSet<_> = rows.into_iter().collect();
+            if set.len() != count || set.iter().any(|&i| i >= len) {
+                return Err(Error::Changed);
+            }
+            Ok(set)
+        }
+        if local.id != incoming.id
+            || self.tabs.is_empty() && self.links.is_empty() && self.notes.is_empty()
+        {
+            return Err(Error::Changed);
+        }
+        let notes = checked(self.notes, incoming.notes.len())?;
+        let links = checked(self.links, incoming.links.len())?;
+        let tabs = checked(
+            self.tabs,
+            incoming.saved.as_ref().map_or(0, |s| s.tabs.len()),
+        )?;
+        let mut out = incoming.clone();
+        out.notes = incoming
+            .notes
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| notes.contains(i))
+            .map(|(_, n)| n.clone())
+            .collect();
+        out.links = incoming
+            .links
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| links.contains(i))
+            .map(|(_, n)| n.clone())
+            .collect();
+        if out.notes.iter().any(|n| local.notes.contains(n))
+            || out
+                .links
+                .iter()
+                .any(|l| local.links.iter().any(|old| old.url == l.url))
+        {
+            return Err(Error::Changed);
+        }
+        out.saved = if tabs.is_empty() {
+            None
+        } else {
+            let mut s = out.saved.ok_or(Error::Changed)?;
+            for (i, t) in s.tabs.iter_mut().enumerate() {
+                if !tabs.contains(&i) {
+                    t.url.clear();
+                } else if local
+                    .saved
+                    .as_ref()
+                    .is_some_and(|v| v.tabs.iter().any(|old| old.url == t.url))
+                {
+                    return Err(Error::Changed);
+                }
+            }
+            Some(tab_library::snapshot(s)?)
+        };
+        Ok(out)
+    }
+}
+
 fn merge_tabs(current: &mut Session, incoming: &Session) -> Result<()> {
     let mut extra = incoming.clone();
     let mut urls: HashSet<_> = current.tabs.iter().map(|t| t.url.clone()).collect();
@@ -341,6 +436,7 @@ pub struct Version<'a> {
 pub struct View<'a> {
     revision: u64,
     projects: &'a [Project],
+    tasks: &'a BTreeMap<String, Vec<Task>>,
     rules: &'a [Rule],
     by_site: bool,
     previews: bool,
@@ -365,6 +461,7 @@ impl Board {
         View {
             revision: self.revision,
             projects: &self.projects,
+            tasks: &self.tasks,
             rules: &self.rules,
             by_site: self.by_site,
             gestures: self.gestures,
@@ -409,6 +506,11 @@ impl Board {
                 .homes
                 .iter()
                 .all(|(id, url)| ids.contains(id.as_str()) && eligible(url))
+            && self.tasks.values().map(Vec::len).sum::<usize>() <= 2048
+            && self
+                .tasks
+                .iter()
+                .all(|(id, items)| ids.contains(id.as_str()) && tasks::valid_board(items))
             && self.timeline.len() <= HISTORY
             && self
                 .timeline
@@ -580,6 +682,26 @@ impl Board {
                 *dest = copy;
                 self.auto.remove(&id);
             }
+            Edit::Task { id, task } => self.put_task(&id, task)?,
+            Edit::MoveTask {
+                id,
+                task,
+                lane,
+                before,
+            } => self.move_task(&id, &task, lane, before)?,
+            Edit::Template {
+                name,
+                icon,
+                color,
+                template,
+                english,
+            } => {
+                let id = self
+                    .edit(Edit::Create { name, icon, color }, None)?
+                    .ok_or(Error::Storage)?;
+                self.fill_template(&id, template, english)?;
+                return Ok(Some(id));
+            }
             Edit::Create { name, icon, color } => {
                 self.unique("", &name)?;
                 let id = key()?;
@@ -689,6 +811,7 @@ impl Board {
     pub(super) fn for_archive(&self) -> Self {
         Self {
             projects: self.projects.clone(),
+            tasks: self.tasks.clone(),
             rules: self.rules.clone(),
             by_site: self.by_site,
             homes: self.homes.clone(),
@@ -732,6 +855,15 @@ impl Board {
             }
             self.projects.push(p);
             added += 1;
+        }
+        for (id, incoming) in other.tasks {
+            let list = self.tasks.entry(id).or_default();
+            for task in incoming {
+                if !list.iter().any(|t| t.id == task.id) {
+                    list.push(task);
+                    added += 1;
+                }
+            }
         }
         for r in other.rules {
             if !self.rules.iter().any(|old| old.host == r.host) {
@@ -938,6 +1070,25 @@ mod tests {
             title: "Doc".into(),
             url: "https://docs.test/".into(),
         });
+        let pick = |tabs| {
+            Selection {
+                notes: vec![0],
+                links: vec![],
+                tabs,
+            }
+            .filter(&before, &other)
+        };
+        assert!(pick(vec![0]).is_err());
+        assert!(pick(vec![1, 1]).is_err());
+        assert!(pick(vec![2]).is_err());
+        let filtered = pick(vec![1])?;
+        assert!(filtered.links.is_empty());
+        assert_eq!(filtered.notes, other.notes);
+        let selected = filtered.saved.as_ref().ok_or(Error::Changed)?;
+        assert_eq!(selected.tabs.len(), 1);
+        assert_eq!(selected.tabs[0].url, "https://other.test");
+        assert!(selected.tabs[0].split.is_none());
+        assert!(filtered.valid());
         b.merge_project(&paths, &other)?;
         assert_eq!(b.timeline[0], before);
         assert!(!b.auto.contains(&id));
@@ -1083,6 +1234,7 @@ mod tests {
                 split: None,
                 alias: String::new(),
                 panes: None,
+                pane_layout: None,
             });
         }
         s.tabs[1].split = Some(0.42);

@@ -839,7 +839,7 @@ impl App {
             .and_then(|id| self.tabs.get(id))
             .and_then(|t| t.webview.as_ref());
         let Some(webview) = source else {
-            self.add_page_tab(url, ai, from, false);
+            self.add_page_tab(self.untracked(url), ai, from, false);
             return;
         };
         let events = self.events.clone();
@@ -851,11 +851,11 @@ impl App {
                 url: target.clone(),
                 ai,
                 from,
-                background: links::answer(&raw),
+                placement: links::Placement::from_page(&raw),
             });
         });
         if !asked {
-            self.add_page_tab(url, ai, from, false);
+            self.add_page_tab(self.untracked(url), ai, from, false);
         }
     }
 
@@ -869,12 +869,12 @@ impl App {
         url: String,
         from: TabId,
         ai: bool,
-        background: Option<bool>,
+        placement: Option<links::Placement>,
     ) {
         #[cfg(windows)]
         {
-            let background = match background {
-                Some(background) => background,
+            let placement = match placement {
+                Some(place) => place,
                 None => {
                     let source = self.tabs.get(from).and_then(|t| t.webview.as_ref());
                     let events = self.events.clone();
@@ -886,14 +886,14 @@ impl App {
                                 url: target.clone(),
                                 from,
                                 ai,
-                                background: Some(links::answer(&raw)),
+                                placement: Some(links::Placement::from_page(&raw)),
                             });
                         })
                     });
                     if asked {
                         return;
                     }
-                    false
+                    links::Placement::Front
                 }
             };
             let Some((webview, private)) = crate::tabs::popups::take_linked(id) else {
@@ -912,7 +912,7 @@ impl App {
             {
                 eprintln!("окно сайта не переехало в окно вкладки: {err:#}");
             }
-            let background = background && self.active().is_some();
+            let background = placement == links::Placement::Background && self.active().is_some();
             if background && let Some(rect) = self.win().content {
                 tab_webview::set_bounds(&webview, rect);
             }
@@ -932,6 +932,9 @@ impl App {
             tab.webview = Some(webview);
             tab.loading = true;
             tab.loaded = true;
+            if placement == links::Placement::Beside {
+                self.place_beside(from, id);
+            }
             if background {
                 self.limit_live_tabs();
                 self.session_dirty = true;
@@ -971,6 +974,38 @@ impl App {
         from: Option<TabId>,
         background: bool,
     ) {
+        self.place_page_tab(
+            url,
+            ai,
+            from,
+            if background {
+                links::Placement::Background
+            } else {
+                links::Placement::Front
+            },
+        );
+    }
+
+    pub(super) fn next_pane_link(&self, tab: TabId) {
+        if let Some(page) = self
+            .active_tab()
+            .filter(|t| t.id == tab && t.splittable() && !t.ai)
+            && let Some(view) = page.webview.as_ref()
+        {
+            script::run(view, "window.__silqoNextPane?.()");
+            self.send(&crate::ipc::ToUi::Toast {
+                text: "Щёлкните по ссылке в течение 30 секунд. Esc отменяет выбор",
+            });
+        }
+    }
+
+    pub(super) fn place_page_tab(
+        &mut self,
+        url: String,
+        ai: bool,
+        from: Option<TabId>,
+        placement: links::Placement,
+    ) {
         if !omnibox::is_navigable(&url) {
             return;
         }
@@ -990,7 +1025,12 @@ impl App {
             tab.opener = from;
             tab.from_page = from.is_some();
         }
-        self.show_new_tab(id, background);
+        if placement == links::Placement::Beside
+            && let Some(source) = from
+        {
+            self.place_beside(source, id);
+        }
+        self.show_new_tab(id, placement == links::Placement::Background);
     }
 
     pub(super) fn show_new_tab(&mut self, id: TabId, background: bool) {

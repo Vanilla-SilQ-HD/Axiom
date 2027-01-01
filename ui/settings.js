@@ -133,7 +133,7 @@ function createPanels(ax) {
     { id: 'extensions', icon: 'puzzle', title: uiText('Расширения'), desc: uiText('Установка и управление расширениями Chrome и Firefox.') },
     { id: 'security', icon: 'shield', title: uiText('Безопасность'), desc: uiText('Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.') },
     { id: 'system', icon: 'monitor', title: uiText('Система'), desc: uiText('Установка, обновления и браузер по умолчанию.') },
-    { id: 'keys', icon: 'keyboard', title: uiText('Клавиши'), desc: uiText('Привычные сочетания плюс пара своих.') },
+    { id: 'keys', icon: 'keyboard', title: uiText('Клавиши'), desc: uiText('Найдите сочетание по команде или клавишам. Девять команд можно переназначить.') },
   ];
   const LAYOUTS = [
     { v: 'one', name: uiText('Одна строка'), note: uiText('Вкладки и адрес рядом. Максимум места.') },
@@ -498,6 +498,7 @@ function createPanels(ax) {
         <div class="note">${icon('lock')}<span>${uiText('Этот импорт не копирует пароли, cookies и ключи API. Для переноса паролей откройте раздел «Пароли».')}</span></div>`,
       system: `
         <h4>${uiText('Запуск')}</h4><div class="card">
+          ${row(uiText('Знакомство с Silqo'),uiText('Попробуйте панели, цитаты и задачи на учебном примере.'), `<button class="btn" data-act="tour">${uiText('Попробовать')}</button>`)}
           ${row(uiText('Восстанавливать вкладки'), uiText('Открывать вкладки, которые были при закрытии. Выключите — Silqo начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Silqo и аварийного закрытия вкладки вернутся всегда'), toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
           ${row(uiText('Открывать развёрнутым'), uiText('Окно Silqo при запуске — на весь экран, как бы его ни закрыли'), toggle('data-bkey', 'start_maximized'), 'data-kw="развёрнутым развернуть на весь экран полноэкранный максимизировать окно при запуске размер окна"')}
         </div>
@@ -1316,6 +1317,7 @@ function createPanels(ax) {
       case 'downloads': ax.openDownloads(); break;
       case 'dl-dir': ax.send({ cmd: 'downloads_folder_pick' }); break;
       case 'dl-dir-reset': ax.send({ cmd: 'downloads_folder_reset' }); break;
+      case 'tour': repeatTour(ax.setOverlay); break;
       case 'privacy': ax.send({ cmd: 'new_tab', input: PRIVACY_URL }); close(); break;
       case 'bug-open': toggleBug(); break;
       case 'bug-cancel': toggleBug(false); break;
@@ -1738,7 +1740,7 @@ function createPanels(ax) {
   const isOpen = () => sheet.classList.contains('on') && !leaving;
 
   // ---------- первый запуск ----------
-  const STEPS = ['hello', 'look', 'data', 'ai', 'system', 'privacy', 'done'];
+  const STEPS = ['hello', 'look', 'tour', 'data', 'ai', 'system', 'privacy', 'done'];
   let step = 0;
   let onbBuilt = false;
 
@@ -1760,6 +1762,7 @@ function createPanels(ax) {
           <div class="presets onb-presets">${presetCards(true)}</div>
           <div class="lcards compact">${layoutCards()}</div>
         </section>
+        <section class="step" data-step="tour"></section>
         <section class="step" data-step="data">
           <div class="step-ic">${icon('download')}</div>
           <h2 id="onbImpTitle">${uiText('Перенести из другого браузера?')}</h2>
@@ -1809,6 +1812,7 @@ function createPanels(ax) {
         <span class="dots">${STEPS.map((_, i) => `<i data-dot="${i}"></i>`).join('')}</span>
         <button class="btn" data-onb="next">${uiText('Далее')} ${icon('arrowR')}</button>
       </div>`;
+    silqoTour($('[data-step="tour"]',onb));
     onbBuilt = true;
     onb.addEventListener('input', onInput);
     onb.addEventListener('click', (e) => {
@@ -1827,6 +1831,7 @@ function createPanels(ax) {
     step = Math.max(0, Math.min(STEPS.length - 1, i));
     $$('.step', onb).forEach((s) => s.classList.toggle('on', s.dataset.step === STEPS[step]));
     $$('[data-dot]', onb).forEach((d) => d.classList.toggle('on', +d.dataset.dot === step));
+    $('.onb-card',onb).scrollTop=0;
     const nav = $('.onb-nav', onb);
     nav.classList.toggle('hide', step === 0 || step === STEPS.length - 1);
     $('[data-onb=back]', nav).style.visibility = step > 1 ? 'visible' : 'hidden';

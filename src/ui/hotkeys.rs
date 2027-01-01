@@ -13,23 +13,36 @@ use crate::events::UserEvent;
 
 /// Одно окружение клавиатуры на процесс профиля. Назначения меняются
 /// атомарно во всех окнах, в том числе в уже открытых WebView.
-const DEFAULT_KEYS: [u8; 5] = *b"AYEFB";
-static KEYS: std::sync::RwLock<[u8; 5]> = std::sync::RwLock::new(DEFAULT_KEYS);
+const DEFAULT_KEYS: [u8; 9] = *b"AYEFBPGMO";
+const AVAILABLE: &[u8] = b"AYEFBPGMOHLUS";
+static KEYS: std::sync::RwLock<[u8; 9]> = std::sync::RwLock::new(DEFAULT_KEYS);
 
-fn mapping(value: &str) -> [u8; 5] {
-    if let Ok(keys) = <[u8; 5]>::try_from(value.as_bytes())
-        && keys
-            .iter()
-            .enumerate()
-            .all(|(i, k)| b"AYEFBGHLMOPUS".contains(k) && !keys[..i].contains(k))
-    {
-        keys
-    } else {
-        DEFAULT_KEYS
-    }
-}
 pub(crate) fn valid_mapping(value: &str) -> bool {
-    value.as_bytes() == mapping(value)
+    let keys = value.as_bytes();
+    matches!(keys.len(), 5 | 9)
+        && keys.iter().enumerate().all(|(i, k)| {
+            (*k == b'-' && keys.len() == 9) || (AVAILABLE.contains(k) && !keys[..i].contains(k))
+        })
+}
+fn mapping(value: &str) -> [u8; 9] {
+    if !valid_mapping(value) {
+        return DEFAULT_KEYS;
+    }
+    let mut keys = DEFAULT_KEYS;
+    let n = value.len();
+    keys[..n].copy_from_slice(value.as_bytes());
+    // В ранних версиях P, G, M и O можно было назначить любой из пяти
+    // команд. Сохраняем их, для новых действий выбираем свободные буквы.
+    for i in n..keys.len() {
+        if keys[..i].contains(&keys[i]) {
+            keys[i] = b"HLUSAYEFB"
+                .iter()
+                .find(|k| !keys[..i].contains(k))
+                .copied()
+                .unwrap_or(b'-');
+        }
+    }
+    keys
 }
 
 pub fn configure(settings: &crate::settings::Settings) {
@@ -43,8 +56,8 @@ pub fn configure(settings: &crate::settings::Settings) {
     }
 }
 
-fn remapped(k: u32, keys: [u8; 5]) -> Option<Hotkey> {
-    let index = keys.iter().position(|v| u32::from(*v) == k)?;
+fn remapped(k: u32, keys: [u8; 9]) -> Option<Hotkey> {
+    let index = keys.iter().position(|v| *v != b'-' && u32::from(*v) == k)?;
     Some(
         [
             Hotkey::TabLibrary,
@@ -52,6 +65,10 @@ fn remapped(k: u32, keys: [u8; 5]) -> Option<Hotkey> {
             Hotkey::Desk,
             Hotkey::FocusMode,
             Hotkey::BookmarksBar,
+            Hotkey::Palette,
+            Hotkey::Projects,
+            Hotkey::Materials,
+            Hotkey::Calendar,
         ][index],
     )
 }
@@ -79,6 +96,9 @@ pub enum Hotkey {
     Find,
     TabLibrary,
     Palette,
+    Projects,
+    Materials,
+    Calendar,
     VerticalTabs,
     Desk,
     FocusMode,
@@ -131,6 +151,9 @@ impl Hotkey {
             "find" => Self::Find,
             "tab_library" => Self::TabLibrary,
             "palette" => Self::Palette,
+            "projects" => Self::Projects,
+            "materials" => Self::Materials,
+            "calendar" => Self::Calendar,
             "vertical_tabs" => Self::VerticalTabs,
             "desk" => Self::Desk,
             "focus_mode" => Self::FocusMode,
@@ -181,6 +204,9 @@ impl Hotkey {
             Self::Find => "find".into(),
             Self::TabLibrary => "tab_library".into(),
             Self::Palette => "palette".into(),
+            Self::Projects => "projects".into(),
+            Self::Materials => "materials".into(),
+            Self::Calendar => "calendar".into(),
             Self::VerticalTabs => "vertical_tabs".into(),
             Self::Desk => "desk".into(),
             Self::FocusMode => "focus_mode".into(),
@@ -212,6 +238,9 @@ impl Hotkey {
                 | Self::Find
                 | Self::TabLibrary
                 | Self::Palette
+                | Self::Projects
+                | Self::Materials
+                | Self::Calendar
                 | Self::VerticalTabs
                 | Self::Desk
                 | Self::FocusMode
@@ -290,7 +319,6 @@ impl Hotkey {
             (VK_F12, false, false, false) => Self::DevTools,
             (v, true, true, false) if v == key(b'I') => Self::DevTools,
             (v, true, false, false) if v == key(b'U') => Self::ViewSource,
-            (v, true, true, false) if v == key(b'P') => Self::Palette,
             (v, true, false, false) if v == key(b'P') => Self::Print,
             (v, true, false, false) if v == key(b'M') => Self::Mute,
             // Ctrl++ набирают и с Shift: на многих раскладках «+» — это Shift+«=».
@@ -595,6 +623,17 @@ mod tests {
         assert_eq!(remapped(u32::from(b'G'), map), Some(Hotkey::TabLibrary));
         assert_eq!(remapped(u32::from(b'A'), map), Some(Hotkey::BookmarksBar));
         assert_eq!(remapped(u32::from(b'E'), map), None);
+        assert_eq!(&map[..5], b"GPBFA");
+        assert_eq!(remapped(u32::from(b'H'), map), Some(Hotkey::Palette));
+        assert_eq!(remapped(u32::from(b'L'), map), Some(Hotkey::Projects));
+        assert!(valid_mapping("AYEFBP---"));
+        assert!(!valid_mapping("AYEFBPPMO"));
+        assert!(!valid_mapping("AYEFBPTMO"));
+        assert_eq!(remapped(45, mapping("AYEFBP---")), None);
+        for key in [Hotkey::Projects, Hotkey::Materials, Hotkey::Calendar] {
+            assert!(key.is_ui());
+            assert_eq!(Hotkey::parse(&key.name()), Some(key));
+        }
         for bad in ["AYEFA", "AYEFT", "AYEFV", "AYE", "аBCD", "AYEFW"] {
             assert_eq!(mapping(bad), DEFAULT_KEYS);
         }

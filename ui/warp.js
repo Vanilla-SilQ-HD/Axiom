@@ -32,22 +32,22 @@ function createWarp(ax) {
     btn.classList.toggle('wait', s === 'installing' || s === 'restarting' || s === 'restart' || (on && s === 'connecting'));
     btn.setAttribute('aria-pressed', String(on));
     btn.title = ({
-      absent: 'Прокси WARP: сайты увидят адрес Cloudflare, а не ваш. Нажмите, чтобы включить',
-      unset: 'Свой прокси не задан — нажмите, чтобы открыть настройки',
-      failed: 'WARP не поставился — нажмите, чтобы попробовать ещё раз',
-      installing: 'Готовлю WARP…',
-      restarting: 'Перезапускаю Silqo…',
-      restart: 'Прокси заработает после перезапуска Silqo',
-      off: 'Прокси выключен: вкладки идут напрямую. Нажмите, чтобы включить',
-      connecting: `Прокси включается: ${via()}`,
-      up: `Прокси включён: вкладки идут через ${via()}. Нажмите, чтобы выключить`,
-      down: `Прокси не подключается — страницы не откроются. Нажмите, чтобы выключить`,
-    }[s] || 'Прокси') + '\nПравый клик — подробнее';
+      absent: uiText('Прокси WARP: сайты увидят адрес Cloudflare, а не ваш. Нажмите, чтобы включить'),
+      unset: uiText('Свой прокси не задан — нажмите, чтобы открыть настройки'),
+      failed: uiText('WARP не поставился — нажмите, чтобы попробовать ещё раз'),
+      installing: uiText('Готовлю WARP…'),
+      restarting: uiText('Перезапускаю Silqo…'),
+      restart: uiText('Прокси заработает после перезапуска Silqo'),
+      off: uiText('Прокси выключен: вкладки идут напрямую. Нажмите, чтобы включить'),
+      connecting: `${uiText('Прокси включается')}: ${via()}`,
+      up: uiLanguage === 'en' ? `Proxy on. Tabs use ${via()}. Click to turn off.` : `Прокси включён: вкладки идут через ${via()}. Нажмите, чтобы выключить`,
+      down: uiText('Прокси не подключается — страницы не откроются. Нажмите, чтобы выключить'),
+    }[s] || uiText('Прокси')) + '\n' + uiText('Правый клик — подробнее');
     // Панель ИИ ходит так же, как вкладки.
     const dot = $('#pdot');
     dot.classList.toggle('on', on && s !== 'down');
     dot.classList.toggle('down', on && s === 'down');
-    dot.title = !on ? 'Без прокси' : s === 'down' ? 'Прокси не подключается' : `Через ${via()}`;
+    dot.title = !on ? uiText('Без прокси') : s === 'down' ? uiText('Прокси не подключается') : `${uiText('Через')} ${via()}`;
   }
 
   function flip() {
@@ -93,25 +93,25 @@ function createWarp(ax) {
   };
 
   const HEAD = {
-    absent: ['WARP от Cloudflare', 'Бесплатный прокси одной кнопкой'],
-    unset: ['Свой прокси не задан', 'Впишите его адрес в настройках — или выберите там WARP'],
-    failed: ['WARP не поставился', 'Ничего не сломалось — можно попробовать ещё раз'],
-    installing: ['Готовлю WARP', ''],
-    restarting: ['WARP готов', ''],
-    restart: ['Нужен перезапуск', 'Прокси заработает, когда Silqo запустится снова'],
-    off: ['Прокси выключен', 'Вкладки идут напрямую'],
-    connecting: ['Прокси включается…', 'Соединяюсь и проверяю, что данные идут'],
-    up: ['Прокси включён', ''],
-    down: ['Прокси не подключается', 'Страницы не откроются, пока он не подключится — или выключите его'],
+    absent: [uiText('WARP от Cloudflare'), uiText('Бесплатный прокси одной кнопкой')],
+    unset: [uiText('Свой прокси не задан'), uiText('Впишите его адрес в настройках — или выберите там WARP')],
+    failed: [uiText('WARP не поставился'), uiText('Ничего не сломалось — можно попробовать ещё раз')],
+    installing: [uiText('Готовлю WARP'), ''],
+    restarting: [uiText('WARP готов'), ''],
+    restart: [uiText('Нужен перезапуск'), uiText('Прокси заработает, когда Silqo запустится снова')],
+    off: [uiText('Прокси выключен'), uiText('Вкладки идут напрямую')],
+    connecting: [uiText('Прокси включается…'), uiText('Соединяюсь и проверяю, что данные идут')],
+    up: [uiText('Прокси включён'), ''],
+    down: [uiText('Прокси не подключается'), uiText('Страницы не откроются, пока он не подключится — или выключите его')],
     // У WARP: Cloudflare молчит. Чаще всего его режет провайдер или другая VPN-программа.
-    downWarp: ['WARP не подключается', 'Cloudflare не отвечает: WARP может блокировать провайдер или другая VPN-программа (Clash и т. п.). Пока он не подключится, страницы не откроются — или выключите его'],
+    downWarp: [uiText('WARP не подключается'), uiText('Cloudflare не отвечает: WARP может блокировать провайдер или другая VPN-программа (Clash и т. п.). Пока он не подключится, страницы не откроются — или выключите его')],
     // Первая попытка не вышла: Axiom сам перебирает имена и обходы DPI, на это уходит
     // до минуты-двух. По отчётам тестеров WARP выключали через несколько секунд, не дождавшись.
-    searchWarp: ['Ищу путь к WARP', 'Прямой путь к Cloudflare не сработал — пробую другие имена и обходы блокировки по очереди, обычно хватает минуты-двух. Пока ищу, страницы не откроются'],
+    searchWarp: [uiText('Ищу путь к WARP'), uiText('Прямой путь к Cloudflare не сработал — пробую другие имена и обходы блокировки по очереди, обычно хватает минуты-двух. Пока ищу, страницы не откроются')],
   };
   // Столько ищет путь — пора сказать, что делать.
   const STUCK = 150000;
-  const stuckWarp = (min) => ['WARP не подключается', `Пробую уже ${min} мин. Мешать может и другая VPN-программа (Clash и т. п.). Чтобы страницы открывались, выключите WARP`];
+  const stuckWarp = (min) => [uiText('WARP не подключается'), uiLanguage === 'en' ? `Still connecting after ${min} min. Check for other VPN apps or turn off WARP to load pages.` : `Пробую уже ${min} мин. Мешать может и другая VPN-программа (Clash и т. п.). Чтобы страницы открывались, выключите WARP`];
   // С какого момента включённый WARP не подключается и была ли уже неудача.
   let tryingSince = 0;
   let failedOnce = false;
@@ -131,10 +131,10 @@ function createWarp(ax) {
   }
   // Шаги установки: что видно в списке и что сейчас происходит (подзаголовок).
   const STEPS = [
-    ['download', 'Скачать клиент WARP', 'Скачиваю клиент WARP с GitHub — 5 МБ'],
-    ['search', 'Найти путь к Cloudflare', 'Многие провайдеры блокируют Cloudflare — пробую разом прямой путь и обходы блокировки'],
-    ['register', 'Зарегистрировать бесплатный аккаунт', 'Регистрирую бесплатный аккаунт WARP'],
-    ['restart', 'Перезапустить Silqo', 'Перезапускаю Silqo — вкладки останутся'],
+    ['download', uiText('Скачать клиент WARP'), uiText('Скачиваю клиент WARP с GitHub — 5 МБ')],
+    ['search', uiText('Найти путь к Cloudflare'), uiText('Многие провайдеры блокируют Cloudflare — пробую разом прямой путь и обходы блокировки')],
+    ['register', uiText('Зарегистрировать бесплатный аккаунт'), uiText('Регистрирую бесплатный аккаунт WARP')],
+    ['restart', uiText('Перезапустить Silqo'), uiText('Перезапускаю Silqo — вкладки останутся')],
   ];
   // Когда начался текущий шаг: по таймеру у шага видно, что работа идёт, а не зависла.
   let stepKey = '';
@@ -143,7 +143,7 @@ function createWarp(ax) {
   const curStep = () => (V.state === 'restarting' ? 'restart' : V.state === 'installing' ? (V.step || 'download') : '');
   const clock = (ms) => {
     const sec = Math.max(0, Math.floor(ms / 1000));
-    return sec < 60 ? `${sec} с` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    return sec < 60 ? `${sec}${uiLanguage === 'en' ? 's' : ' с'}` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   };
 
   function stepsHtml(now) {
@@ -154,7 +154,7 @@ function createWarp(ax) {
       const cls = i < at ? 'done' : i === at ? 'now' : '';
       const mark = i < at ? icon('check') : '';
       const extra = i === at && now !== 'cancel' ? `<em data-t>${clock(performance.now() - stepAt)}</em>`
-        : k === 'download' && i > at ? '<em>5 МБ</em>' : '';
+        : k === 'download' && i > at ? `<em>${uiText('5 МБ')}</em>` : '';
       return `<li class="${cls}"><i>${mark}</i><span>${ax.esc(label)}</span>${extra}</li>`;
     }).join('')}</ol>`;
   }
@@ -178,10 +178,10 @@ function createWarp(ax) {
     if (!now) stepKey = '';
     const [title, sub] = warpHead(s) || HEAD[s] || HEAD.off;
     const busy = s === 'installing' || s === 'restarting';
-    const subText = now === 'cancel' ? 'Останавливаю установку…'
+    const subText = now === 'cancel' ? uiText('Останавливаю установку…')
       : busy ? (STEPS.find(([k]) => k === now) || STEPS[0])[2]
-      : s === 'up' ? `Вкладки и панель ИИ идут через ${via()}`
-      : s === 'connecting' && custom() ? `Через ${via()}`
+      : s === 'up' ? `${uiText('Вкладки и панель ИИ идут через')} ${via()}`
+      : s === 'connecting' && custom() ? `${uiText('Через')} ${via()}`
       : sub;
     const setup = !V.ready && (s === 'absent' || s === 'failed');
     card.classList.toggle('bad', s === 'failed' || (V.on && s === 'down'));
@@ -189,24 +189,24 @@ function createWarp(ax) {
     card.innerHTML = `<div class="trp-head"><span class="trp-ic">${icon('net')}</span>
         <span class="trp-t"><b>${ax.esc(title)}</b><small>${ax.esc(subText)}</small></span></div>
       ${busy ? stepsHtml(now) : ''}
-      ${s === 'failed' && V.error ? `<p class="netc-err">${ax.esc(V.error)}</p>` : ''}
+      ${s === 'failed' && V.error ? `<p class="netc-err">${ax.esc(uiNotice(V.error))}</p>` : ''}
       ${setup ? (V.supported ? `
         ${s === 'absent' ? `<div class="netc-list">
-          <span>${icon('globe')}Сайты видят адрес Cloudflare, а не ваш</span>
-          <span>${icon('download')}Один раз скачается клиент WARP — 5 МБ</span>
-          <span>${icon('reload')}Silqo перезапустится, вкладки останутся</span>
+          <span>${icon('globe')}${uiText('Сайты видят адрес Cloudflare, а не ваш')}</span>
+          <span>${icon('download')}${uiText('Один раз скачается клиент WARP — 5 МБ')}</span>
+          <span>${icon('reload')}${uiText('Silqo перезапустится, вкладки останутся')}</span>
         </div>` : ''}
-        <button class="btn primary netc-go" data-net="setup">${s === 'failed' ? 'Попробовать ещё раз' : 'Включить WARP'}</button>
-        <p class="netc-fine">Нажимая, вы принимаете <button class="netc-a" data-url="${TERMS}">условия</button> и <button class="netc-a" data-url="${PRIVACY}">политику конфиденциальности</button> Cloudflare</p>`
-        : '<p class="netc-text">WARP пока есть только для Windows и Linux на x64 и ARM64.</p>') : ''}
-      ${s === 'unset' ? '<button class="btn primary netc-go" data-net="settings">Открыть настройки прокси</button>' : ''}
+        <button class="btn primary netc-go" data-net="setup">${s === 'failed' ? uiText('Попробовать ещё раз') : uiText('Включить WARP')}</button>
+        <p class="netc-fine">${uiLanguage === 'en' ? "By continuing you accept Cloudflare’s" : 'Нажимая, вы принимаете'} <button class="netc-a" data-url="${TERMS}">${uiText('условия')}</button> ${uiLanguage === 'en' ? 'and' : uiText('и')} <button class="netc-a" data-url="${PRIVACY}">${uiLanguage === 'en' ? 'privacy policy' : uiText('политику конфиденциальности')}</button>${uiLanguage === 'en' ? '' : ' Cloudflare'}</p>`
+        : `<p class="netc-text">${uiText('WARP пока есть только для Windows и Linux на x64 и ARM64.')}</p>`) : ''}
+      ${s === 'unset' ? `<button class="btn primary netc-go" data-net="settings">${uiText('Открыть настройки прокси')}</button>` : ''}
       ${busy ? `
-        <div class="pm-foot">${s === 'installing' ? `<button class="lnk" data-net="cancel" ${now === 'cancel' ? 'disabled' : ''}>${icon('x')}Отменить</button>` : '<span></span>'}<button class="lnk" data-net="log">${icon('copy')}Скопировать журнал</button></div>` : ''}
+        <div class="pm-foot">${s === 'installing' ? `<button class="lnk" data-net="cancel" ${now === 'cancel' ? 'disabled' : ''}>${icon('x')}${uiText('Отменить')}</button>` : '<span></span>'}<button class="lnk" data-net="log">${icon('copy')}${uiText('Скопировать журнал')}</button></div>` : ''}
       ${V.ready ? `
-        <label class="trp-row netc-row"><span class="pm-name">Прокси для всех вкладок</span><input type="checkbox" class="tg" data-net="toggle" ${V.on ? 'checked' : ''} ${s === 'restart' ? 'disabled' : ''}></label>
-        <div class="pm-foot"><span class="netc-note">Локальная сеть — напрямую</span><button class="lnk" data-net="settings">Настройки прокси</button></div>` : ''}
+        <label class="trp-row netc-row"><span class="pm-name">${uiText('Прокси для всех вкладок')}</span><input type="checkbox" class="tg" data-net="toggle" ${V.on ? 'checked' : ''} ${s === 'restart' ? 'disabled' : ''}></label>
+        <div class="pm-foot"><span class="netc-note">${uiText('Локальная сеть — напрямую')}</span><button class="lnk" data-net="settings">${uiText('Настройки прокси')}</button></div>` : ''}
       ${!busy && !custom() && s !== 'absent' && s !== 'unset' ? `
-        <div class="netc-logs${V.ready ? '' : ' pm-foot'}"><button class="lnk" data-net="log">${icon('copy')}Скопировать журнал</button><button class="lnk" data-net="report">${icon('chat')}${uiText('Описание проблемы')}</button></div>` : ''}`;
+        <div class="netc-logs${V.ready ? '' : ' pm-foot'}"><button class="lnk" data-net="log">${icon('copy')}${uiText('Скопировать журнал')}</button><button class="lnk" data-net="report">${icon('chat')}${uiText('Описание проблемы')}</button></div>` : ''}`;
   }
 
   // Содержимое поменялось — окошко другой высоты: место и дыра в странице — заново.

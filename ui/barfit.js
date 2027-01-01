@@ -162,7 +162,7 @@ function createBarFit(ax) {
     toolsTasks: { t: uiText('Диспетчер задач'), k: 'Shift+Esc' },
     toolsSync: { t: uiText('Синхронизация Silqo') },
     toolsHistory: { t: uiText('История'), k: 'Ctrl+H' },
-    hubBtn: { t: uiLanguage==='en'?'Search and commands':'Поиск и команды', get k(){ return personal.keyboard('KeyP')?'':'Ctrl+Shift+P'; } },
+    hubBtn: { t: uiLanguage==='en'?'Search and commands':'Поиск и команды', get k(){ return personal.label('P'); } },
     deskBtn: { t: uiText('Боковая панель'), get k() { return personal.label('E'); } },
     libraryBtn: { t: uiText('Библиотека вкладок'), get k() { return personal.label('A'); } },
     setBtn: { t: uiText('Настройки'), k: 'Ctrl+,' },

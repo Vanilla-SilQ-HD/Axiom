@@ -8,6 +8,7 @@ mod folder;
 pub mod journal;
 pub mod reading;
 pub mod undo;
+pub mod workspace;
 pub use connection::{Connection, Filter, Remember};
 mod server;
 
@@ -154,6 +155,7 @@ pub struct Seen(
     BTreeMap<String, String>,
     pub devices::Peers,
     pub devices::Peers<reading::Reading>,
+    pub devices::Peers<workspace::Workspace>,
 );
 
 pub struct Received {
@@ -674,6 +676,144 @@ mod tests {
         Ok(())
     }
 
+    fn workspace_roundtrip(
+        a: &Paths,
+        b: &Paths,
+        first: &Client,
+        second: &Client,
+    ) -> anyhow::Result<()> {
+        use crate::storage::{
+            projects::{Board, Edit, tasks::Template},
+            study::{Color, Kind, Labels, Study},
+        };
+        use devices::{Options, Peers};
+        use workspace::{Window, Workspace, changes};
+        let opts = Options {
+            name: "Studio".into(),
+            quotes: true,
+            comments: true,
+            tags: true,
+            projects: true,
+            boards: true,
+            windows: true,
+            ..Default::default()
+        };
+        let mut board = Board::load(a)?;
+        let pid = board
+            .change(
+                a,
+                board.revision,
+                Edit::Template {
+                    name: "Board V4".into(),
+                    icon: "Q".into(),
+                    color: "blue".into(),
+                    template: Template::Study,
+                    english: true,
+                },
+                None,
+            )?
+            .ok_or(Error::Changed)?;
+        let mut study = Study::load(a)?;
+        let id = study.add(
+            "https://a.test/",
+            "Source",
+            "Only in v4",
+            Color::Gold,
+            "Comment V4",
+        )?;
+        study.label(Labels {
+            kind: Kind::Quote,
+            key: id.clone(),
+            tags: vec!["Clips".into()],
+        })?;
+        study.label(Labels {
+            kind: Kind::Article,
+            key: "https://a.test/".into(),
+            tags: vec!["Study".into()],
+        })?;
+        study.save(a)?;
+        let hide = Options {
+            comments: false,
+            project_ids: Some(vec![]),
+            ..opts.clone()
+        };
+        let filtered = Workspace::current(a, &hide, Some(&board))?;
+        assert!(filtered.quotes.iter().all(|q| q.comment.is_empty()));
+        assert!(filtered.boards.is_empty());
+        let mut off = opts.clone();
+        off.quotes = false;
+        assert!(!off.valid());
+        off.comments = false;
+        let only_tags = Workspace::current(a, &off, Some(&board))?;
+        assert!(
+            only_tags.quotes.is_empty() && only_tags.tags.iter().all(|t| t.kind != Kind::Quote)
+        );
+        let session = serde_json::from_value(json!({
+            "windows":[{"tabs":5,"active":1,"spaces":[{"id":2,"name":"Research"},{"id":3,"project":pid,"name":"Excluded"}]}],
+            "active":1,"tabs":[
+                {"url":"https://page.test/one","title":"One","split":0.55,"group":1},
+                {"url":"https://page.test/two","title":"Two","group":1},
+                {"url":"https://skip.test/","title":"Project","space":3},
+                {"url":"https://private.test/","title":"Assistant","ai":true},
+                {"url":"silqo://history","title":"History"}],
+            "groups":[{"id":1,"name":"Study","color":"blue"}]
+        }))?;
+        let message = Window::new(second.id.clone(), session, &hide, Some(&board))?;
+        assert_eq!(message.session.tabs.len(), 2);
+        assert_eq!(message.session.windows[0].spaces.len(), 1);
+        assert_eq!(message.session.tabs[0].split, Some(0.55));
+        assert_eq!(message.session.active, 1);
+        let empty = || Workspace {
+            windows: true,
+            ..Default::default()
+        };
+        second.workspace(empty(), opts.clone(), Peers::new(), None)?;
+        let shared = Workspace::current(a, &opts, Some(&board))?;
+        first.workspace(shared, opts.clone(), Peers::new(), Some(message.clone()))?;
+        let remote = second.workspace(empty(), opts.clone(), Peers::new(), None)?;
+        let from = &remote[first.id()].shared;
+        assert_eq!(from.deliveries[0].session, message.session);
+        assert_eq!(from.boards[&pid].len(), 3);
+        let rows = from.materials(&Study::load(b)?);
+        assert!(!rows.is_empty());
+        assert!(changes::select(from.materials(&Study::default()), &[0, 0]).is_err());
+        changes::save_materials(Study::load(b)?, rows, b)?;
+        let mut local = Study::load(b)?;
+        assert!(from.materials(&local).is_empty());
+        assert!(
+            local
+                .quotes
+                .iter()
+                .any(|q| q.id == id && q.comment == "Comment V4")
+        );
+        local.edit(&id, Color::Rose, "Private local")?;
+        local.save(b)?;
+        let restricted = second.workspace(empty(), hide, Peers::new(), None)?;
+        let rows = restricted[first.id()].shared.materials(&local);
+        changes::save_materials(local, rows, b)?;
+        assert!(
+            Study::load(b)?
+                .quotes
+                .iter()
+                .any(|q| q.id == id && q.comment == "Private local")
+        );
+        let mut other = Board::load(b)?;
+        assert!(from.tasks(&other).1 > 0);
+        other.accept(b, board.get(&pid).ok_or(Error::Changed)?, false)?;
+        let (rows, _) = from.tasks(&other);
+        changes::save_tasks(&mut other, changes::select(rows, &[1])?, b)?;
+        assert_eq!(other.tasks[&pid], vec![board.tasks[&pid][1].clone()]);
+        let (rows, _) = from.tasks(&other);
+        changes::save_tasks(&mut other, rows, b)?;
+        assert_eq!(other.tasks[&pid], board.tasks[&pid]);
+        let cached = second.workspace(empty(), opts.clone(), remote, None)?;
+        assert_eq!(cached[first.id()].shared.deliveries.len(), 1);
+        first.workspace(Workspace::default(), Options::default(), Peers::new(), None)?;
+        let withdrawn = second.workspace(empty(), opts, cached, None)?;
+        assert!(!withdrawn[first.id()].shared.visible());
+        Ok(())
+    }
+
     fn two_profiles(
         paths: &Paths,
         other: &Paths,
@@ -845,6 +985,7 @@ mod tests {
         let second = Client::folder(&b, direct.clone(), KEY.into())?;
         two_profiles(&a, &b, &first, &second)?;
         devices_roundtrip(&a, &b, &first, &second)?;
+        workspace_roundtrip(&a, &b, &first, &second)?;
         assert!(!direct.join("Silqo Sync").exists());
         assert_eq!(folder::list(&direct.canonicalize()?)?.len(), 2);
         let reopened = Client::folder(&a, shared.clone(), KEY.into())?;
@@ -924,6 +1065,7 @@ mod tests {
         let second = Client::server(&b, base.clone(), token.as_str().into(), KEY.into())?;
         two_profiles(&a, &b, &first, &second)?;
         devices_roundtrip(&a, &b, &first, &second)?;
+        workspace_roundtrip(&a, &b, &first, &second)?;
         let local = || Snapshot::current(&a, &Bookmarks::default(), &Settings::default());
         let denied = Client::server(&a, base.clone(), OTHER.into(), KEY.into())?;
         assert!(matches!(

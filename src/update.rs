@@ -1343,6 +1343,29 @@ mod tests {
     }
 
     #[test]
+    fn preview_35_accepts_stable_and_then_a_newer_base_version() -> Result<()> {
+        let preview = "preview-1.0.0-35-abc1234";
+        let next = "preview-1.0.1-36-abc5678";
+        let mut feed = vec![published(preview, true), published("v1.0.0", false)];
+        feed[1]["assets"][2]["state"] = "new".into();
+        assert_eq!(
+            select_release(&serde_json::to_string(&feed)?)?,
+            Release::preview(preview)
+        );
+        feed[1]["assets"][2]["state"] = "uploaded".into();
+        assert_eq!(
+            select_release(&serde_json::to_string(&feed)?)?,
+            Release::stable("v1.0.0")
+        );
+        feed.push(published(next, true));
+        assert_eq!(
+            select_release(&serde_json::to_string(&feed)?)?,
+            Release::preview(next)
+        );
+        Ok(())
+    }
+
+    #[test]
     fn invalid_or_noncanonical_tags_are_not_download_paths() {
         for tag in [
             "beta",

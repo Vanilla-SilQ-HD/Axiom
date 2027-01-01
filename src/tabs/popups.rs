@@ -341,7 +341,7 @@ mod linked {
             url: url.to_string(),
             from,
             ai,
-            background,
+            placement: background.map(|_| crate::tabs::links::Placement::Front),
         });
         Some(core)
     }

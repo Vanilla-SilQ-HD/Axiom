@@ -119,6 +119,11 @@ pub struct Settings {
     /// Лишние, самые давние, засыпают сразу.
     pub live_tabs: u32,
     pub memory_saver: bool,
+    #[serde(
+        deserialize_with = "crate::tabs::split::presets",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub pane_presets: Vec<crate::tabs::split::Preset>,
     #[serde(deserialize_with = "identity::lenient")]
     pub energy_saver: crate::system::power::Energy,
     /// Сайты, вкладки которых не засыпают, как с «не усыплять»: `youtube.com` —
@@ -207,6 +212,7 @@ impl Default for Settings {
             sleep_minutes: 5,
             live_tabs: 3,
             memory_saver: false,
+            pane_presets: Vec::new(),
             energy_saver: Default::default(),
             no_sleep_sites: Vec::new(),
             colors: ThemeColors::default(),

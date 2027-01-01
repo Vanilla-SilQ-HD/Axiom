@@ -7,6 +7,7 @@ import unittest
 from zipfile import ZipFile
 
 from verify_preview import FILES, verify
+from check_candidate import inspect_notes, check_zip
 
 
 class PublishedFiles(unittest.TestCase):
@@ -73,6 +74,18 @@ class PublishedFiles(unittest.TestCase):
         self.windows_zip(b"different")
         with self.assertRaisesRegex(ValueError, "different portable and archived EXEs"):
             self.check(self.metadata())
+
+    def test_candidate_language_pairs_and_version_boundaries(self):
+        bilingual = ["1.0.0-beta.35", "35\tТекст", "en\tText"]
+        inspect_notes(bilingual, bilingual[0])
+        inspect_notes(["1.0.0", "Changes"], "1.0.0")
+        for wrong in ("1.0.0-beta.30", "1.0.0", "1.0.0-beta.0", "1.0.0-beta.65536", "1.0.0-rc"):
+            with self.assertRaises(ValueError):
+                inspect_notes(bilingual, wrong)
+        with self.assertRaisesRegex(ValueError, "missing RU or EN"):
+            inspect_notes(bilingual[:-1], bilingual[0])
+        with self.assertRaisesRegex(ValueError, "unexpected ZIP"):
+            check_zip(self.path("zip"), {"silqo.exe", "LICENSE"})
 
     def test_stale_notes(self):
         self.path("notes").write_bytes(b"1.0.0-beta.15\n15\tOld\n")

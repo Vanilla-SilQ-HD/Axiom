@@ -56,3 +56,22 @@
   #pageView article h1{font-size:1.55em}
   #pageView .hub-row .hub-row{gap:4px}
 }
+
+#hub .pv-monitor{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
+#hub .pv-monitor summary{cursor:pointer;color:var(--t1);font-weight:600}
+#hub .pv-monitor[open] summary{margin-bottom:10px}
+#hub .pv-monitor .hub-field{flex:1 1 152px;min-width:0;max-width:100%}
+#hub .pv-watch{padding-block:9px;border-top:1px solid var(--line)}
+#hub .pv-watch .hub-hit{width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal}
+#hub .pv-watch .hub-row{justify-content:flex-start}
+#hub .pv-watch .pv-unread{color:var(--acc);font-weight:600}
+#hub .pv-monitor .hub-dim{overflow-wrap:anywhere}
+#pageView.pv-versions{height:calc(100% - 28px);overflow:auto}
+#pageView.pv-versions>.hub-row{flex-wrap:wrap}
+#pageView.pv-versions .pv-diff-summary p{margin:4px 0;color:var(--t2)}
+#pageView .pv-diff{min-height:120px;overflow:auto;overscroll-behavior:contain;padding:0 12px 16px;flex:1}
+#pageView .pv-diff p{margin:3px 0;padding:10px;display:grid;grid-template-columns:24px 1fr;border-radius:7px;line-height:1.55;white-space:pre-wrap}
+#pageView .pv-diff b{font-size:16px}
+#pageView .diff-added{background:#1caf7926;border-left:3px solid #229b70}
+#pageView .diff-removed{background:#e9556322;border-left:3px solid #d65b69}
+#pageView .pv-diff:not(.all) .diff-same{display:none}

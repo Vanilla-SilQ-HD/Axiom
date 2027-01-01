@@ -12,3 +12,17 @@
 #hub .batch-item{display:grid;gap:6px;min-width:0;background:var(--s2);padding:14px;border-radius:var(--r)}
 #hub .batch-primary{background:var(--hl)}
 @media(max-width:450px){#batchBar .batch-extra{display:none}}
+
+.sv-bar[aria-orientation=horizontal]{cursor:row-resize}
+.sv-bar[aria-orientation=horizontal]::after{transform:rotate(90deg)}
+.sv-bar:focus-visible::after{background:var(--acc)}
+#hub .pane-map{position:relative;width:100%;height:clamp(170px,32vh,260px);border-radius:var(--r);background:var(--bg)}
+#hub .pane-cell{position:absolute;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;min-width:0;min-height:0;padding:4px;overflow:hidden;border-radius:calc(var(--r)*.7);border:1px solid var(--line);background:var(--s2);color:var(--t1);cursor:grab}
+#hub .pane-cell b{color:var(--acc);font-size:15px}
+#hub .pane-cell span{max-width:96%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+#hub .pane-cell.active{border-color:var(--acc)}
+#hub .pane-cell:hover,#hub .pane-cell:focus-visible{background:color-mix(in srgb,var(--acc) 15%,var(--s2))}
+#hub .pane-cell[aria-pressed=true],#hub .pane-cell.target{background:color-mix(in srgb,var(--acc) 28%,var(--s2));box-shadow:inset 0 0 0 2px var(--acc)}
+#hub .pane-cell>*{pointer-events:none}
+#hub .pane-cell.moving{opacity:.55}
+#hub .pane-map+.hub-dim{line-height:1.55}

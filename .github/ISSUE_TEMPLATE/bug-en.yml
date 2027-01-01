@@ -11,7 +11,7 @@ body:
     attributes:
       label: Silqo version
       description: See Settings → System.
-      placeholder: Preview 30
+      placeholder: Preview 35
     validations:
       required: true
   - type: dropdown

@@ -1,4 +1,4 @@
-//! Последнее локальное изменение от обмена. Пишем отдельно от журнала,
+//! До пяти локальных точек восстановления. Пишем отдельно от журнала,
 //! только затронутые разделы. Настройки подключения и секреты сюда не попадают.
 use super::{Bookmarks, Error, Library, Notebook, Paths, Result, Settings, digest, read_checked};
 use crate::{
@@ -8,7 +8,7 @@ use crate::{
         now_secs,
         offline::{self, Article},
         projects::Board,
-        study::{Place, Study},
+        study::{Labels, Place, Quote, Study},
         write_limited,
     },
     system::power::Energy,
@@ -18,6 +18,7 @@ use serde_json::{Map, Value};
 
 const FILE: &str = "sync-restore.json";
 const MAX: u64 = 48 << 20;
+const POINTS: usize = 5;
 
 #[derive(Default, Debug, Serialize, PartialEq, Eq)]
 pub struct Scope {
@@ -26,6 +27,7 @@ pub struct Scope {
     pub notes: bool,
     pub projects: bool,
     pub reading: bool,
+    pub materials: bool,
     pub appearance: bool,
 }
 
@@ -73,6 +75,9 @@ pub struct State {
     book: Option<Notebook>,
     board: Option<Board>,
     reading: Option<Reading>,
+    // Не меняем представление старых точек, от него зависит проверка версии.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    materials: Option<(Vec<Quote>, Vec<Labels>)>,
     look: Option<Look>,
 }
 
@@ -83,6 +88,15 @@ struct Record {
     expected: String,
     original: String,
     before: State,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    List(Vec<Record>),
+    Legacy(Box<Record>),
 }
 
 #[derive(Serialize)]
@@ -126,7 +140,7 @@ impl Reading {
     fn plan(self, paths: &Paths, current: &Self) -> Result<ReadingPlan> {
         let articles = if self.catalog != current.catalog {
             let mut list = offline::load(paths).map_err(|_| Error::Storage)?;
-            if self.ids.len() + 1 != list.len() || version(&list)? != current.catalog {
+            if self.ids.len() >= list.len() || version(&list)? != current.catalog {
                 return Err(Error::Changed);
             }
             list.retain(|a| self.ids.contains(&a.caption.saved));
@@ -188,6 +202,12 @@ impl State {
             } else {
                 None
             },
+            materials: if scope.materials {
+                let study = Study::load(paths).map_err(|_| Error::Storage)?;
+                Some((study.quotes, study.tags))
+            } else {
+                None
+            },
             look: scope.appearance.then(|| Look::collect(settings)),
         })
     }
@@ -199,6 +219,7 @@ impl State {
             notes: self.book.is_some(),
             projects: self.board.is_some(),
             reading: self.reading.is_some(),
+            materials: self.materials.is_some(),
             appearance: self.look.is_some(),
         }
     }
@@ -213,14 +234,24 @@ impl State {
         if expected == original {
             return Ok(());
         }
+        let mut points = Record::load(paths)?;
+        // Несколько последовательных обменов одного раздела можно откатить
+        // за один раз. Через локальную правку такую цепочку не продолжаем.
+        for point in &mut points {
+            if point.expected == original && point.before.scope() == self.scope() {
+                point.expected.clone_from(&expected);
+            }
+        }
         let data = Record {
+            id: Some(super::random_id().map_err(|_| Error::Storage)?),
             time: now_secs(),
             expected,
             original,
             before: self,
         };
-        let bytes = serde_json::to_vec(&data).map_err(|_| Error::Storage)?;
-        write_limited(&paths.root.join(FILE), &bytes, MAX).map_err(|_| Error::Storage)
+        points.insert(0, data);
+        points.truncate(POINTS);
+        Record::save(paths, points)
     }
 
     fn restore(
@@ -262,6 +293,20 @@ impl State {
             .reading
             .map(|old| old.plan(paths, current.reading.as_ref().ok_or(Error::Changed)?))
             .transpose()?;
+        let materials = if let Some((quotes, tags)) = self.materials {
+            if reading.is_some() {
+                return Err(Error::Format);
+            }
+            let mut study = Study::load(paths).map_err(|_| Error::Storage)?;
+            study.quotes = quotes;
+            study.tags = tags;
+            study.revision += 1;
+            study.encode().map_err(|_| Error::Format)?;
+            study.revision -= 1;
+            Some(study)
+        } else {
+            None
+        };
         let next = self.look.map(|look| look.restore(settings)).transpose()?;
         if let Some(lib) = self.library {
             lib.save(paths).map_err(|_| Error::Storage)?;
@@ -284,6 +329,9 @@ impl State {
                 study.save(paths).map_err(|_| Error::Storage)?;
             }
         }
+        if let Some(mut study) = materials {
+            study.save(paths).map_err(|_| Error::Storage)?;
+        }
         if let Some(next) = next {
             next.save(paths).map_err(|_| Error::Storage)?;
             *settings = next;
@@ -293,17 +341,37 @@ impl State {
 }
 
 impl Record {
-    fn load(paths: &Paths) -> Result<Option<Self>> {
-        read_checked::<Option<Self>>(&paths.root.join(FILE), MAX)
-            .map(Option::flatten)
-            .map_err(|_| Error::Storage)
+    fn load(paths: &Paths) -> Result<Vec<Self>> {
+        match read_checked::<Option<Stored>>(&paths.root.join(FILE), MAX)
+            .map_err(|_| Error::Storage)?
+            .flatten()
+        {
+            Some(Stored::List(points)) if points.len() <= POINTS => Ok(points),
+            Some(Stored::List(_)) => Err(Error::Format),
+            Some(Stored::Legacy(record)) => Ok(vec![*record]),
+            None => Ok(vec![]),
+        }
+    }
+    fn save(paths: &Paths, mut points: Vec<Record>) -> Result<()> {
+        loop {
+            let bytes = serde_json::to_vec(&points).map_err(|_| Error::Storage)?;
+            if bytes.len() <= MAX as usize {
+                return write_limited(&paths.root.join(FILE), &bytes, MAX)
+                    .map_err(|_| Error::Storage);
+            }
+            if points.len() <= 1 {
+                return Err(Error::Limit);
+            }
+            points.pop();
+        }
     }
     fn token(&self) -> Result<String> {
-        version(&(self.time, &self.original, &self.expected))
+        version(&(self.time, &self.original, &self.expected, &self.id))
     }
 }
-pub fn summary(paths: &Paths) -> Result<Option<Summary>> {
+pub fn summaries(paths: &Paths) -> Result<Vec<Summary>> {
     Record::load(paths)?
+        .into_iter()
         .map(|r| {
             Ok(Summary {
                 time: r.time,
@@ -311,7 +379,7 @@ pub fn summary(paths: &Paths) -> Result<Option<Summary>> {
                 token: r.token()?,
             })
         })
-        .transpose()
+        .collect()
 }
 pub fn restore(
     paths: &Paths,
@@ -319,8 +387,13 @@ pub fn restore(
     settings: &mut Settings,
     token: &str,
 ) -> Result<Scope> {
-    let record = Record::load(paths)?.ok_or(Error::Changed)?;
-    if record.token()? != token || version(&record.before)? != record.original {
+    let mut points = Record::load(paths)?;
+    let index = points
+        .iter()
+        .position(|p| p.token().is_ok_and(|t| t == token))
+        .ok_or(Error::Changed)?;
+    let record = points.remove(index);
+    if version(&record.before)? != record.original {
         return Err(Error::Changed);
     }
     let scope = record.before.scope();
@@ -329,8 +402,30 @@ pub fn restore(
         return Err(Error::Changed);
     }
     record.before.restore(paths, marks, settings, &current)?;
-    // После успеха оставляем пустую отметку, чтобы старое действие не повторилось.
-    write_limited(&paths.root.join(FILE), b"null", MAX).map_err(|_| Error::Storage)?;
+    // Новые ревизии восстановленных разделов сохраняют связь с более
+    // ранними точками. Другие разделы и их проверки остаются независимыми.
+    let mut restored = None;
+    let mut keep = Vec::new();
+    for (i, mut point) in points.into_iter().enumerate() {
+        if point.expected == record.expected && point.before.scope() == scope {
+            if i < index {
+                continue;
+            }
+            if restored.is_none() {
+                restored = Some(version(&State::capture(
+                    paths,
+                    marks,
+                    settings,
+                    point.before.scope(),
+                )?)?);
+            }
+            if let Some(hash) = &restored {
+                point.expected.clone_from(hash);
+            }
+        }
+        keep.push(point);
+    }
+    Record::save(paths, keep)?;
     Ok(scope)
 }
 
@@ -338,6 +433,117 @@ pub fn restore(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn summary(paths: &Paths) -> Result<Option<Summary>> {
+        Ok(summaries(paths)?.into_iter().next())
+    }
+
+    #[test]
+    fn preview_30_single_checkpoint_can_be_extended_and_restored() -> anyhow::Result<()> {
+        let d = tempfile::tempdir()?;
+        let paths = Paths {
+            root: d.path().into(),
+        };
+        let mut settings = Settings::default();
+        let mut marks = Bookmarks::default();
+        // Preserve the serialized field order used by Preview 30, including its empty Board.
+        let old_json = |revision, by_site| {
+            format!(
+                r#"{{"marks":null,"library":null,"book":null,"board":{{"revision":{revision},"projects":[],"rules":[],"by_site":{by_site},"gestures":false,"previews":false,"pins":[]}},"reading":null,"look":null}}"#
+            )
+        };
+        let before = old_json(0, false);
+        let old_point = json!({
+            "time": 42,
+            "original": digest(before.as_bytes()),
+            "expected": digest(old_json(1, true).as_bytes()),
+            "before": serde_json::from_str::<Value>(&before)?,
+        });
+        std::fs::write(paths.root.join(FILE), serde_json::to_vec(&old_point)?)?;
+        let mut board = Board {
+            revision: 1,
+            by_site: true,
+            ..Default::default()
+        };
+        board.save_import(&paths)?;
+        assert_eq!(summaries(&paths)?.len(), 1);
+        let p = State::capture(
+            &paths,
+            &marks,
+            &settings,
+            Scope {
+                projects: true,
+                ..Default::default()
+            },
+        )?;
+        board.revision = 2;
+        board.gestures = true;
+        board.save_import(&paths)?;
+        p.commit(&paths, &marks, &settings)?;
+        let points = summaries(&paths)?;
+        assert_eq!(points.len(), 2);
+        assert_eq!(points[1].time, 42);
+        restore(&paths, &mut marks, &mut settings, &points[1].token)?;
+        let restored = Board::load(&paths)?;
+        assert!(!restored.by_site && !restored.gestures);
+        assert_eq!(restored.revision, 3);
+        assert!(summaries(&paths)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn points_can_jump_back_or_step_back_but_never_replace_local_changes() -> anyhow::Result<()> {
+        let d = tempfile::tempdir()?;
+        let paths = Paths {
+            root: d.path().into(),
+        };
+        let mut marks = Bookmarks::default();
+        let mut settings = Settings::default();
+        let mut study = Study::default();
+        for n in 1..=7 {
+            let point = State::capture(
+                &paths,
+                &marks,
+                &settings,
+                Scope {
+                    materials: true,
+                    ..Default::default()
+                },
+            )?;
+            study.add(
+                "https://test.invalid/",
+                "Page",
+                &format!("Quote {n}"),
+                crate::storage::study::Color::Gold,
+                "",
+            )?;
+            study.save(&paths)?;
+            point.commit(&paths, &marks, &settings)?;
+        }
+        let all = summaries(&paths)?;
+        assert_eq!(all.len(), POINTS);
+        let token = &all[2].token;
+        restore(&paths, &mut marks, &mut settings, token)?;
+        assert_eq!(Study::load(&paths)?.quotes.len(), 4);
+        let left = summaries(&paths)?;
+        assert_eq!(left.len(), 2);
+        restore(&paths, &mut marks, &mut settings, &left[0].token)?;
+        let mut study = Study::load(&paths)?;
+        assert_eq!(study.quotes.len(), 3);
+        study.quotes[0].comment = "Local comment".into();
+        study.save(&paths)?;
+        assert_eq!(
+            restore(
+                &paths,
+                &mut marks,
+                &mut settings,
+                &summaries(&paths)?[0].token
+            ),
+            Err(Error::Changed)
+        );
+        Ok(())
+    }
+
     #[test]
     fn undo_matches_only_the_affected_sections_and_is_single_use() -> anyhow::Result<()> {
         let d = tempfile::tempdir()?;

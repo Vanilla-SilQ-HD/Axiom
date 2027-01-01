@@ -16,11 +16,15 @@ pub enum Pick {
     /// Куда сохранить файл CSV.
     SaveCsv(crate::ui::Language),
     Image(crate::ui::Language),
+    Markdown(crate::ui::Language),
     OpenBackup(crate::ui::Language),
     SaveBackup(crate::ui::Language),
 }
 
 impl Pick {
+    fn md(self) -> bool {
+        matches!(self, Self::Markdown(_))
+    }
     fn png(self) -> bool {
         matches!(self, Self::Image(_))
     }
@@ -31,6 +35,7 @@ impl Pick {
         matches!(
             self,
             Self::Folder(crate::ui::Language::En)
+                | Self::Markdown(crate::ui::Language::En)
                 | Self::Image(crate::ui::Language::En)
                 | Self::OpenCsv(crate::ui::Language::En)
                 | Self::SaveCsv(crate::ui::Language::En)
@@ -69,7 +74,7 @@ pub fn pick(
     // строки живут до конца вызовов, PWSTR результата освобождаем CoTaskMemFree.
     unsafe {
         let dialog: IFileDialog = match what {
-            Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
+            Pick::Markdown(_) | Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
                 CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?
             }
             _ => CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?,
@@ -77,7 +82,7 @@ pub fn pick(
         let mut options = dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST;
         match what {
             Pick::Folder(_) => options |= FOS_PICKFOLDERS,
-            Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
+            Pick::Markdown(_) | Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
                 options |= FOS_OVERWRITEPROMPT
             }
             Pick::OpenCsv(_) | Pick::OpenBackup(_) => {}
@@ -87,14 +92,18 @@ pub fn pick(
         if !matches!(what, Pick::Folder(_)) {
             let filters = [
                 COMDLG_FILTERSPEC {
-                    pszName: if what.png() {
+                    pszName: if what.md() {
+                        w!("Markdown (*.md)")
+                    } else if what.png() {
                         w!("Silqo (*.png)")
                     } else if what.backup() {
                         w!("Silqo (*.json)")
                     } else {
                         w!("CSV (*.csv)")
                     },
-                    pszSpec: if what.png() {
+                    pszSpec: if what.md() {
+                        w!("*.md")
+                    } else if what.png() {
                         w!("*.png")
                     } else if what.backup() {
                         w!("*.json")
@@ -112,7 +121,9 @@ pub fn pick(
                 },
             ];
             let _ = dialog.SetFileTypes(&filters);
-            let _ = dialog.SetDefaultExtension(if what.png() {
+            let _ = dialog.SetDefaultExtension(if what.md() {
+                w!("md")
+            } else if what.png() {
                 w!("png")
             } else if what.backup() {
                 w!("json")
@@ -156,7 +167,9 @@ pub fn pick(
     let action = match what {
         Pick::Folder(_) => gtk::FileChooserAction::SelectFolder,
         Pick::OpenCsv(_) | Pick::OpenBackup(_) => gtk::FileChooserAction::Open,
-        Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => gtk::FileChooserAction::Save,
+        Pick::Markdown(_) | Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
+            gtk::FileChooserAction::Save
+        }
     };
     let accept = match what {
         Pick::Folder(_) => {
@@ -173,7 +186,7 @@ pub fn pick(
                 "Открыть"
             }
         }
-        Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
+        Pick::Markdown(_) | Pick::Image(_) | Pick::SaveCsv(_) | Pick::SaveBackup(_) => {
             if what.english() {
                 "Save"
             } else {
@@ -202,21 +215,27 @@ pub fn pick(
     dialog.set_do_overwrite_confirmation(true);
     if !matches!(what, Pick::Folder(_)) {
         let files = gtk::FileFilter::new();
-        files.set_name(Some(if what.png() {
+        files.set_name(Some(if what.md() {
+            "Markdown (*.md)"
+        } else if what.png() {
             "Silqo (*.png)"
         } else if what.backup() {
             "Silqo (*.json)"
         } else {
             "CSV (*.csv)"
         }));
-        files.add_pattern(if what.png() {
+        files.add_pattern(if what.md() {
+            "*.md"
+        } else if what.png() {
             "*.png"
         } else if what.backup() {
             "*.json"
         } else {
             "*.csv"
         });
-        files.add_pattern(if what.png() {
+        files.add_pattern(if what.md() {
+            "*.MD"
+        } else if what.png() {
             "*.PNG"
         } else if what.backup() {
             "*.JSON"

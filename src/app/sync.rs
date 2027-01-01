@@ -1,9 +1,11 @@
 //! Подключение по команде обычного окна либо явно включённый автозапуск. Фоновый поток
 //! не имеет доступа к профилю или окнам браузера.
 mod review;
+mod workspace;
 use crate::storage::sync::{
     devices::{Delivery, Options, Shared, Transfer},
     journal::{Journal, Outcome},
+    workspace::{Window, Workspace},
 };
 use std::{
     path::PathBuf,
@@ -49,6 +51,7 @@ pub(super) struct Sync {
     saving_auto: bool,
     journal: Journal,
     sending: Vec<Delivery>,
+    window: Option<Window>,
     withdrawing: bool,
 }
 
@@ -98,6 +101,7 @@ impl Sync {
         self.pending = None;
         self.devices = Options::default();
         self.sending.clear();
+        self.window = None;
         self.recalling_auto = false;
         self.saving_auto = false;
         self.withdrawing = false;
@@ -367,6 +371,24 @@ impl App {
         } else {
             None
         };
+        let work = if options.workspace() {
+            let (current, access) = if self.sync.withdrawing {
+                (Workspace::default(), Options::default())
+            } else {
+                let data = match Workspace::current(&self.paths, &options, self.board.as_ref()) {
+                    Ok(data) => data,
+                    Err(e) => {
+                        self.sync.error = Some(e);
+                        self.sync.disconnect();
+                        return;
+                    }
+                };
+                (data, options.clone())
+            };
+            Some((current, access, seen.3.clone(), self.sync.window.clone()))
+        } else {
+            None
+        };
         let extra = if options.enabled() {
             let data = if self.sync.withdrawing {
                 Shared::default()
@@ -418,6 +440,9 @@ impl App {
                     if let Some(extra) = extra {
                         data.seen.1 = client.devices(extra)?;
                     }
+                    if let Some((current, access, old, window)) = work {
+                        data.seen.3 = client.workspace(current, access, old, window)?;
+                    }
                     Ok(data)
                 });
                 let _ = events.send_event(UserEvent::Sync(id, Box::new(result)));
@@ -466,7 +491,9 @@ impl App {
                 }
                 let action = if self.sync.withdrawing {
                     Outcome::Withdrawn
-                } else if !std::mem::take(&mut self.sync.sending).is_empty() {
+                } else if self.sync.window.take().is_some()
+                    || !std::mem::take(&mut self.sync.sending).is_empty()
+                {
                     Outcome::Sent
                 } else {
                     Outcome::Exchanged
@@ -488,6 +515,7 @@ impl App {
             Err(error) => {
                 let _ = self.sync.journal.append(&self.paths, Outcome::Failed, None);
                 self.sync.sending.clear();
+                self.sync.window = None;
                 self.sync.withdrawing = false;
                 self.sync.error = Some(error);
                 if self.sync.last == 0 || !matches!(error, Error::Network | Error::Changed) {

@@ -67,42 +67,42 @@ function createPasswords(ax) {
     render(ax.activeTab());
     syncSheet();
   }
-  const containerName = id => containers.find(c => c.id === id)?.name || 'Контейнер';
+  const containerName = id => containers.find(c => c.id === id)?.name || uiText('Контейнер');
   const host = origin => { try { return new URL(origin).host; } catch { return origin; } };
 
   function sectionHtml() {
     return `
       <div class="card">
-        <div class="srow" data-kw="отключить включить пароль менеджер паролей автозаполнение сохранение">
-          <label class="sl" for="pwEnabled"><b>Менеджер паролей</b><small>Предлагать сохранять и подставлять логины на сайтах. Отключение сохранит записи и уберёт подсказки во всех окнах.</small></label>
+        <div class="srow" data-kw="${uiText('отключить включить пароль менеджер паролей автозаполнение сохранение')}">
+          <label class="sl" for="pwEnabled"><b>${uiText('Менеджер паролей')}</b><small>${uiText('Предлагать сохранять и подставлять логины на сайтах. Отключение сохранит записи и уберёт подсказки во всех окнах.')}</small></label>
           <span class="sc"><input id="pwEnabled" class="tg" type="checkbox" ${enabled ? 'checked' : ''}></span>
         </div>
-        <div class="srow col" data-kw="генератор генерация случайный сложный пароль">
-          <span class="sl"><b>Генератор паролей</b><small>Работает на устройстве даже при выключенном менеджере. Результат исчезнет через 30 секунд.</small></span>
+        <div class="srow col" data-kw="${uiText('генератор генерация случайный сложный пароль')}">
+          <span class="sl"><b>${uiText('Генератор паролей')}</b><small>${uiText('Работает на устройстве даже при выключенном менеджере. Результат исчезнет через 30 секунд.')}</small></span>
           <div class="pw-generator">
-            <label>Длина <input id="pwQuickLength" type="number" min="8" max="128" required value="20"></label>
+            <label>${uiText('Длина')} <input id="pwQuickLength" type="number" min="8" max="128" required value="20"></label>
             <label><input id="pwQuickUpper" type="checkbox" checked>A–Z</label>
-            <label><input id="pwQuickNumbers" type="checkbox" checked>Цифры</label>
-            <label><input id="pwQuickSymbols" type="checkbox" checked>Символы</label>
-            <button class="btn" data-pw="quick">Сгенерировать</button>
+            <label><input id="pwQuickNumbers" type="checkbox" checked>${uiText('Цифры')}</label>
+            <label><input id="pwQuickSymbols" type="checkbox" checked>${uiText('Символы')}</label>
+            <button class="btn" data-pw="quick">${uiText('Сгенерировать')}</button>
           </div>
           <div class="pw-actions" id="pwQuickResult" hidden>
-            <label class="pw-field"><input id="pwQuick" type="password" readonly autocomplete="off" aria-label="Сгенерированный пароль"></label>
-            <button class="ib sm" data-pw="quick-show" title="Показать или скрыть пароль">${icon('eye')}</button>
-            <button class="btn" data-pw="quick-copy">${icon('copy')}Копировать</button>
+            <label class="pw-field"><input id="pwQuick" type="password" readonly autocomplete="off" aria-label="${uiText('Сгенерированный пароль')}"></label>
+            <button class="ib sm" data-pw="quick-show" title="${uiText('Показать или скрыть пароль')}">${icon('eye')}</button>
+            <button class="btn" data-pw="quick-copy">${icon('copy')}${uiText('Копировать')}</button>
           </div>
         </div>
       </div>
       <div class="card pw-gate" id="pwGate"></div>
       <div id="pwManager" hidden>
         <div class="card pw-tools">
-          <div class="srow" data-kw="сохранённые пароли"><span class="sl"><b>Сохранённые пароли</b><small>Ключ шифрования защищён вашей системой. Пароли доступны в этом сеансе компьютера.</small></span>
-            <span class="sc"><button class="btn primary" data-pw="new">${icon('plus')}Добавить</button></span></div>
-          <div class="srow col" data-kw="контейнеры изолированные личные работа группы"><label class="sl" for="pwContainer"><b>Изолированный контейнер</b><small>У каждого контейнера свой ключ. Это группы паролей, а не контейнеры вкладок Firefox.</small></label>
-            <span class="inline"><select id="pwContainer"></select><input type="text" id="pwContainerName" maxlength="80" placeholder="Название нового контейнера"><button class="btn" data-pw="container-add">Создать</button></span>
-            <span class="inline"><button class="btn" data-pw="container-rename">Переименовать</button><button class="btn ghost danger" data-pw="container-delete">Удалить контейнер</button></span>
-            <small class="pw-confirm" id="pwContainerConfirm" hidden>Нажмите удаление ещё раз: записи этого контейнера будут удалены безвозвратно.</small></div>
-          <div class="srow" data-kw="поиск паролей сайты логины"><label class="sfind pw-find">${icon('search')}<input id="pwSearch" type="text" placeholder="Сайт или логин" spellcheck="false"></label></div>
+          <div class="srow" data-kw="${uiText('сохранённые пароли')}"><span class="sl"><b>${uiText('Сохранённые пароли')}</b><small>${uiText('Ключ шифрования защищён вашей системой. Пароли доступны в этом сеансе компьютера.')}</small></span>
+            <span class="sc"><button class="btn primary" data-pw="new">${icon('plus')}${uiText('Добавить')}</button></span></div>
+          <div class="srow col" data-kw="${uiText('контейнеры изолированные личные работа группы')}"><label class="sl" for="pwContainer"><b>${uiText('Изолированный контейнер')}</b><small>${uiText('У каждого контейнера свой ключ. Это группы паролей, а не контейнеры вкладок Firefox.')}</small></label>
+            <span class="inline"><select id="pwContainer"></select><input type="text" id="pwContainerName" maxlength="80" placeholder="${uiText('Название нового контейнера')}"><button class="btn" data-pw="container-add">${uiText('Создать')}</button></span>
+            <span class="inline"><button class="btn" data-pw="container-rename">${uiText('Переименовать')}</button><button class="btn ghost danger" data-pw="container-delete">${uiText('Удалить контейнер')}</button></span>
+            <small class="pw-confirm" id="pwContainerConfirm" hidden>${uiText('Нажмите удаление ещё раз: записи этого контейнера будут удалены безвозвратно.')}</small></div>
+          <div class="srow" data-kw="${uiText('поиск паролей сайты логины')}"><label class="sfind pw-find">${icon('search')}<input id="pwSearch" type="text" placeholder="${uiText('Сайт или логин')}" spellcheck="false"></label></div>
         </div>
         <div class="pw-error" id="pwError" role="alert" hidden></div>
         <div class="pw-damaged" id="pwDamaged" role="status" hidden></div>
@@ -110,21 +110,21 @@ function createPasswords(ax) {
         <div class="card pw-list" id="pwList"></div>
         <div class="pw-engine" id="pwEngine" hidden></div>
         <div class="card" id="pwLegacy" hidden>
-          <div class="srow col" data-kw="забыл сброс мастер пароль старые записи восстановить">
-            <span class="sl"><b>Пароли из предыдущей версии Axiom</b><small>Новый менеджер уже работает. Если помните прежний мастер-пароль, введите его один раз для переноса. Забыли его? Оставьте поле пустым. Старые файлы останутся отдельно, их можно перенести позже.</small></span>
-            <span class="inline"><input id="pwOld" type="password" maxlength="1024" autocomplete="off" aria-label="Прежний мастер-пароль" placeholder="Прежний мастер-пароль"><button class="btn" data-pw="legacy">Перенести</button></span>
+          <div class="srow col" data-kw="${uiText('забыл сброс мастер пароль старые записи восстановить')}">
+            <span class="sl"><b>${uiText('Пароли из предыдущей версии Axiom')}</b><small>${uiText('Новый менеджер уже работает. Если помните прежний мастер-пароль, введите его один раз для переноса. Забыли его? Оставьте поле пустым. Старые файлы останутся отдельно, их можно перенести позже.')}</small></span>
+            <span class="inline"><input id="pwOld" type="password" maxlength="1024" autocomplete="off" aria-label="${uiText('Прежний мастер-пароль')}" placeholder="${uiText('Прежний мастер-пароль')}"><button class="btn" data-pw="legacy">${uiText('Перенести')}</button></span>
           </div>
         </div>
         <div class="card pw-move" id="pwMove">
-          <div class="srow col" data-kw="перенос перенести импорт из браузера csv google chrome edge яндекс opera brave vivaldi firefox bitwarden файл"><span class="sl"><b>Перенести пароли из другого браузера</b><small>В выбранный контейнер (если выбраны все — в первый). Уже сохранённые пароли не меняются.</small></span>
+          <div class="srow col" data-kw="${uiText('перенос перенести импорт из браузера csv google chrome edge яндекс opera brave vivaldi firefox bitwarden файл')}"><span class="sl"><b>${uiText('Перенести пароли из другого браузера')}</b><small>${uiText('В выбранный контейнер (если выбраны все — в первый). Уже сохранённые пароли не меняются.')}</small></span>
             <div class="pw-sources" id="pwSources"></div>
             <div class="pw-howto" id="pwHowto" hidden></div>
             <small class="pw-result" id="pwCsvResult" role="status" hidden></small></div>
-          <div class="srow col" data-kw="экспорт выгрузить сохранить файл csv"><span class="sl"><b>Выгрузить пароли в файл</b><small>Выбранный контейнер или все — в CSV для другого менеджера.</small></span>
-            <button class="btn" data-pw="export">Выгрузить</button>
-            <small class="pw-warn">${icon('shield')}<span>В этом файле пароли не зашифрованы — удалите его после переноса. Не открывайте его в Excel и других таблицах: они могут выполнить формулы из полей.</span></small></div>
+          <div class="srow col" data-kw="${uiText('экспорт выгрузить сохранить файл csv')}"><span class="sl"><b>${uiText('Выгрузить пароли в файл')}</b><small>${uiText('Выбранный контейнер или все — в CSV для другого менеджера.')}</small></span>
+            <button class="btn" data-pw="export">${uiText('Выгрузить')}</button>
+            <small class="pw-warn">${icon('shield')}<span>${uiText('В этом файле пароли не зашифрованы — удалите его после переноса. Не открывайте его в Excel и других таблицах: они могут выполнить формулы из полей.')}</span></small></div>
         </div>
-        <div class="note">${icon('shield')}<span>Сайты, логины, пароли и заметки зашифрованы локально. При потере системного ключа восстановить их нельзя.</span></div>
+        <div class="note">${icon('shield')}<span>${uiText('Сайты, логины, пароли и заметки зашифрованы локально. При потере системного ключа восстановить их нельзя.')}</span></div>
       </div>`;
   }
 
@@ -137,8 +137,8 @@ function createPasswords(ax) {
     $('#pwLegacy', sheet).hidden = !status.legacy;
     const busy = pendingAction === 'refresh';
     gate.innerHTML = gate.hidden ? '' : `<div class="srow">
-      <span class="sl"><b>${busy ? 'Открываем пароли…' : 'Локальное хранилище'}</b><small role="status">${esc(error || 'Шифрование с помощью системного ключа')}</small></span>
-      ${busy ? '' : '<button class="btn" data-pw="retry">Открыть пароли</button>'}</div>`;
+      <span class="sl"><b>${busy ? uiText('Открываем пароли…') : uiText('Локальное хранилище')}</b><small role="status">${esc(error || uiText('Шифрование с помощью системного ключа'))}</small></span>
+      ${busy ? '' : `<button class="btn" data-pw="retry">${uiText('Открыть пароли')}</button>`}</div>`;
   }
 
   function renderContainers() {
@@ -146,11 +146,11 @@ function createPasswords(ax) {
     if (!pick) return;
     if (selected && !containers.some(c => c.id === selected)) selected = '';
     if (!selected && containers.length) selected = containers[0].id;
-    pick.innerHTML = `${containers.map(c => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)} · ${c.entries}</option>`).join('')}<option value="" ${selected ? '' : 'selected'}>Все контейнеры</option>`;
+    pick.innerHTML = `${containers.map(c => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)} · ${c.entries}</option>`).join('')}<option value="" ${selected ? '' : 'selected'}>${uiText('Все контейнеры')}</option>`;
     pick.disabled = !containers.length;
     $('#pwContainerConfirm', sheet).hidden = confirmAction !== 'container';
     const del = $('[data-pw="container-delete"]', sheet);
-    if (del) del.textContent = confirmAction === 'container' ? 'Подтвердить удаление' : 'Удалить контейнер';
+    if (del) del.textContent = confirmAction === 'container' ? uiText('Подтвердить удаление') : uiText('Удалить контейнер');
   }
 
   // Тысячи записей (после переноса из браузера) рисуются долго: сначала LIST_LIMIT
@@ -166,48 +166,45 @@ function createPasswords(ax) {
     const shown = listAll ? found : found.slice(0, LIST_LIMIT);
     const more = found.length - shown.length;
     box.innerHTML = !entries.length
-      ? '<div class="srow pw-empty"><span class="sl"><b>Паролей пока нет</b><small>Добавьте запись здесь или войдите на сайт — Silqo предложит сохранить пароль.</small></span></div>'
-      : !shown.length ? '<div class="srow pw-empty"><span class="sl"><small>В этом контейнере ничего не найдено.</small></span></div>'
+      ? `<div class="srow pw-empty"><span class="sl"><b>${uiText('Паролей пока нет')}</b><small>${uiText('Добавьте запись здесь или войдите на сайт — Silqo предложит сохранить пароль.')}</small></span></div>`
+      : !shown.length ? `<div class="srow pw-empty"><span class="sl"><small>${uiText('В этом контейнере ничего не найдено.')}</small></span></div>`
       : shown.map(e => `<div class="srow pw-row">
-          <span class="pw-site">${icon('key')}<span class="sl"><b>${esc(host(e.origin))}</b><small>${esc(e.username || 'Без логина')} · ${esc(containerName(e.container))}</small></span></span>
-          <span class="sc"><button class="btn" data-pw-edit="${esc(e.id)}" data-container="${esc(e.container)}">Изменить</button>
-          <button class="ib sm danger" data-pw-delete="${esc(e.id)}" data-container="${esc(e.container)}" title="${confirmAction === `entry:${e.id}` ? 'Нажмите ещё раз для удаления' : 'Удалить запись'}">${icon(confirmAction === `entry:${e.id}` ? 'check' : 'trash')}</button></span></div>`).join('') +
-        (more > 0 ? `<div class="srow pw-more"><span class="sl"><small>Показаны первые ${shown.length} из ${found.length}. Нужную запись быстрее найти поиском.</small></span><span class="sc"><button class="btn" data-pw="list-all">Показать все</button></span></div>` : '');
+          <span class="pw-site">${icon('key')}<span class="sl"><b>${esc(host(e.origin))}</b><small>${esc(e.username || uiText('Без логина'))} · ${esc(containerName(e.container))}</small></span></span>
+          <span class="sc"><button class="btn" data-pw-edit="${esc(e.id)}" data-container="${esc(e.container)}">${uiText('Изменить')}</button>
+          <button class="ib sm danger" data-pw-delete="${esc(e.id)}" data-container="${esc(e.container)}" title="${confirmAction === `entry:${e.id}` ? uiText('Нажмите ещё раз для удаления') : uiText('Удалить запись')}">${icon(confirmAction === `entry:${e.id}` ? 'check' : 'trash')}</button></span></div>`).join('') +
+        (more > 0 ? `<div class="srow pw-more"><span class="sl"><small>${uiText('Показаны первые')} ${shown.length} ${uiText('из')} ${found.length}. ${uiText('Нужную запись быстрее найти поиском.')}</small></span><span class="sc"><button class="btn" data-pw="list-all">${uiText('Показать все')}</button></span></div>` : '');
   }
 
   // ---------- перенос из других браузеров ----------
-  // Как выгрузить пароли файлом из каждого браузера: адрес страницы (если его можно
+  // Как выгрузить пароли ${uiText('файлом')} из каждого браузера: адрес страницы (если его можно
   // открыть прямо) и шаги. Chrome и Edge часть паролей шифруют ключом, который отдают
   // только себе, — такие переезжают только так. Firefox и Яндекс — всегда так.
   const HOWTO = {
-    chrome: { addr: 'chrome://password-manager/settings', steps: ['Откройте этот адрес в Chrome', 'Нажмите «Экспортировать» у пункта «Экспорт паролей» и сохраните файл'] },
-    chromium: { addr: 'chrome://password-manager/settings', steps: ['Откройте этот адрес в Chromium', 'Нажмите «Экспортировать» у пункта «Экспорт паролей» и сохраните файл'] },
-    brave: { addr: 'brave://password-manager/settings', steps: ['Откройте этот адрес в Brave', 'Нажмите «Экспортировать» у пункта «Экспорт паролей» и сохраните файл'] },
-    edge: { steps: ['В Edge нажмите Alt+F и выберите «Пароли»', 'Нажмите «⋯» справа вверху → «Экспорт паролей» → «Экспорт» и сохраните файл'] },
-    opera: { addr: 'opera://settings/passwords', steps: ['Откройте этот адрес в Opera', 'Нажмите «⋮» напротив «Сохранённые пароли» → «Экспорт паролей» и сохраните файл'] },
-    opera_gx: { addr: 'opera://settings/passwords', steps: ['Откройте этот адрес в Opera GX', 'Нажмите «⋮» напротив «Сохранённые пароли» → «Экспорт паролей» и сохраните файл'] },
-    vivaldi: { addr: 'vivaldi://password-manager/settings', steps: ['Откройте этот адрес в Vivaldi', 'Нажмите «Экспортировать» у пункта «Экспорт паролей» и сохраните файл'] },
-    yandex: { steps: ['В Яндекс Браузере нажмите ☰ → «Пароли и данные»', 'Нажмите «⋯» справа вверху → «Экспортировать пароли» → «В файл CSV» и сохраните файл'] },
-    firefox: { addr: 'about:logins', steps: ['Откройте этот адрес в Firefox', 'Нажмите «⋯» справа вверху → «Экспорт паролей…» и сохраните файл'] },
-    zen: { addr: 'about:logins', steps: ['Откройте этот адрес в Zen', 'Нажмите «⋯» справа вверху → «Экспорт паролей…» и сохраните файл'] },
+    chrome: { addr: 'chrome://password-manager/settings', steps: [uiText('Откройте этот адрес в Chrome'), uiText('Нажмите «Экспортировать» у пункта «Экспорт паролей» и сохраните файл')] },
+    chromium: { addr: 'chrome://password-manager/settings', steps: [uiText('Откройте этот адрес в Chromium'), uiText('Нажмите «Экспортировать» у пункта «Экспорт паролей» и сохраните файл')] },
+    brave: { addr: 'brave://password-manager/settings', steps: [uiText('Откройте этот адрес в Brave'), uiText('Нажмите «Экспортировать» у пункта «Экспорт паролей» и сохраните файл')] },
+    edge: { steps: [uiText('В Edge нажмите Alt+F и выберите «Пароли»'), uiText('Нажмите «⋯» справа вверху → «Экспорт паролей» → «Экспорт» и сохраните файл')] },
+    opera: { addr: 'opera://settings/passwords', steps: [uiText('Откройте этот адрес в Opera'), uiText('Нажмите «⋮» напротив «Сохранённые пароли» → «Экспорт паролей» и сохраните файл')] },
+    opera_gx: { addr: 'opera://settings/passwords', steps: [uiText('Откройте этот адрес в Opera GX'), uiText('Нажмите «⋮» напротив «Сохранённые пароли» → «Экспорт паролей» и сохраните файл')] },
+    vivaldi: { addr: 'vivaldi://password-manager/settings', steps: [uiText('Откройте этот адрес в Vivaldi'), uiText('Нажмите «Экспортировать» у пункта «Экспорт паролей» и сохраните файл')] },
+    yandex: { steps: [uiText('В Яндекс Браузере нажмите ☰ → «Пароли и данные»'), uiText('Нажмите «⋯» справа вверху → «Экспортировать пароли» → «В файл CSV» и сохраните файл')] },
+    firefox: { addr: 'about:logins', steps: [uiText('Откройте этот адрес в Firefox'), uiText('Нажмите «⋯» справа вверху → «Экспорт паролей…» и сохраните файл')] },
+    zen: { addr: 'about:logins', steps: [uiText('Откройте этот адрес в Zen'), uiText('Нажмите «⋯» справа вверху → «Экспорт паролей…» и сохраните файл')] },
   };
   const target = () => selected || containers[0]?.id || '';
-  const count = (n, one, few, many) => {
-    const m10 = n % 10, m100 = n % 100;
-    return `${n} ${m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many}`;
-  };
+  const count = (n) => `${n} ${uiPlural(n, 'пароль', 'пароля', 'паролей')}`;
   const browserList = () => (sources || []).filter(src => src.id !== 'axiom');
 
   function renderSources() {
     const box = $('#pwSources', sheet);
     if (!box) return;
     const busy = pendingAction === 'import';
-    const discover = sources === null ? `<button class="pick pw-src" data-pw="discover" ${sourcesAsked ? 'disabled' : ''}><span>${sourcesAsked ? 'Ищем…' : 'Найти браузеры'}</span><small>На этом компьютере</small></button>` : '';
+    const discover = sources === null ? `<button class="pick pw-src" data-pw="discover" ${sourcesAsked ? 'disabled' : ''}><span>${sourcesAsked ? uiText('Ищем…') : uiText('Найти браузеры')}</span><small>${uiText('На этом компьютере')}</small></button>` : '';
     box.innerHTML = discover + browserList().map(src => {
-      const sub = src.direct ? count(src.direct, 'пароль', 'пароля', 'паролей')
-        : src.locked ? `${count(src.locked, 'пароль', 'пароля', 'паролей')} · файлом` : 'файлом';
+      const sub = src.direct ? count(src.direct, uiText('пароль'), uiText('пароля'), uiText('паролей'))
+        : src.locked ? `${count(src.locked)} · ${uiText('файлом')}` : uiText('файлом');
       return `<button class="pick pw-src${howto === src.id ? ' on' : ''}" data-pw-src="${esc(src.id)}" ${busy ? 'disabled' : ''}><span>${esc(src.name)}</span><small>${esc(sub)}</small></button>`;
-    }).join('') + `<button class="pick pw-src" data-pw="csv-pick" ${busy ? 'disabled' : ''}><span>${icon('download')}Файл CSV…</span><small>Bitwarden, Safari и другие</small></button>`;
+    }).join('') + `<button class="pick pw-src" data-pw="csv-pick" ${busy ? 'disabled' : ''}><span>${icon('download')}${uiText('Файл CSV…')}</span><small>${uiText('Bitwarden, Safari и другие')}</small></button>`;
     box.classList.toggle('busy', busy);
 
     const how = $('#pwHowto', sheet);
@@ -215,14 +212,18 @@ function createPasswords(ax) {
     const text = HOWTO[howto];
     how.hidden = !src || !text;
     if (!how.hidden) {
-      const lead = src.direct && src.locked
-        ? `Остальные ${count(src.locked, 'пароль', 'пароля', 'паролей')} ${esc(src.from)} зашифровал ключом, который отдаёт только сам себе. Их переносят файлом:`
-        : `Пароли ${esc(src.from)} переносятся файлом:`;
-      const steps = [...text.steps, 'Выберите сохранённый файл здесь — и удалите его после переноса: пароли в нём не зашифрованы'];
+      const lead = uiLanguage === 'en'
+        ? (src.direct && src.locked
+          ? `${esc(src.name)} protects the remaining ${count(src.locked)}. Import them from a file.`
+          : `Use a file to import passwords from ${esc(src.name)}.`)
+        : src.direct && src.locked
+        ? `Остальные ${count(src.locked)} ${esc(src.from)} зашифровал ключом, который отдаёт только сам себе. Их переносят ${uiText('файлом')}:`
+        : `Пароли ${esc(src.from)} переносятся ${uiText('файлом')}:`;
+      const steps = [...text.steps, uiText('Выберите сохранённый файл здесь — и удалите его после переноса: пароли в нём не зашифрованы')];
       how.innerHTML = `<b>${lead}</b>
-        ${text.addr ? `<span class="pw-addr"><code>${esc(text.addr)}</code><button class="ib sm" data-pw="copy-addr" data-addr="${esc(text.addr)}" title="Копировать адрес">${icon('copy')}</button></span>` : ''}
+        ${text.addr ? `<span class="pw-addr"><code>${esc(text.addr)}</code><button class="ib sm" data-pw="copy-addr" data-addr="${esc(text.addr)}" title="${uiText('Копировать адрес')}">${icon('copy')}</button></span>` : ''}
         <ol>${steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
-        <span class="pw-actions"><button class="btn primary" data-pw="csv-pick" ${busy ? 'disabled' : ''}>Выбрать файл…</button><button class="btn ghost" data-pw="howto-close">Закрыть</button></span>`;
+        <span class="pw-actions"><button class="btn primary" data-pw="csv-pick" ${busy ? 'disabled' : ''}>${uiText('Выбрать файл…')}</button><button class="btn ghost" data-pw="howto-close">${uiText('Закрыть')}</button></span>`;
     }
 
     // Прежний Axiom сам запоминал пароли на сайтах: перенести их — одна кнопка, а
@@ -232,11 +233,11 @@ function createPasswords(ax) {
     const copies = !!old?.direct && !old.fresh && !engineKept;
     engine.hidden = !old?.fresh && !copies;
     if (copies) {
-      engine.innerHTML = `<span class="sl"><b>Пароли перенесены</b><small>Их копии остались и у самого движка. Хранилищу Silqo эти копии больше не нужны.</small></span>
-        <span class="sc"><button class="btn" data-pw="engine-clear">Убрать копии из движка</button><button class="ib sm" data-pw="engine-keep" title="Оставить">${icon('x')}</button></span>`;
+      engine.innerHTML = `<span class="sl"><b>${uiText('Пароли перенесены')}</b><small>${uiText('Их копии остались и у самого движка. Хранилищу Silqo эти копии больше не нужны.')}</small></span>
+        <span class="sc"><button class="btn" data-pw="engine-clear">${uiText('Убрать копии из движка')}</button><button class="ib sm" data-pw="engine-keep" title="${uiText('Оставить')}">${icon('x')}</button></span>`;
     } else if (old?.fresh) {
-      engine.innerHTML = `<span class="sl"><b>Axiom раньше сам запоминал пароли: ${count(old.fresh, 'пароль', 'пароля', 'паролей')}</b><small>Их не было видно в настройках. Перенесите их в хранилище — здесь их можно смотреть и менять.</small></span>
-        <span class="sc"><button class="btn primary" data-pw-src="axiom" ${busy ? 'disabled' : ''}>Перенести</button></span>`;
+      engine.innerHTML = `<span class="sl"><b>${uiText('Axiom раньше сам запоминал пароли')}: ${count(old.fresh)}</b><small>${uiText('Их не было видно в настройках. Перенесите их в хранилище — здесь их можно смотреть и менять.')}</small></span>
+        <span class="sc"><button class="btn primary" data-pw-src="axiom" ${busy ? 'disabled' : ''}>${uiText('Перенести')}</button></span>`;
     }
   }
 
@@ -278,18 +279,18 @@ function createPasswords(ax) {
     if (!force && shownEditorVersion === editorVersion) return;
     shownEditorVersion = editorVersion;
     const isNew = !editor.id;
-    box.innerHTML = `<div class="card pw-editor"><div class="srow col" data-kw="редактировать запись пароль генератор">
-      <span class="sl"><b>${isNew ? 'Новая запись' : 'Изменить запись'}</b><small>Пароль запрошен только для этой записи и не появляется в общем списке.</small></span>
-      <label class="pw-field">Сайт<input id="pwOrigin" type="text" maxlength="2048" value="${esc(editor.origin)}" placeholder="https://example.com" spellcheck="false"></label>
-      <label class="pw-field">Логин<input id="pwUsername" type="text" maxlength="1024" value="${esc(editor.username)}" autocomplete="off"></label>
-      <label class="pw-field">Пароль<span class="pw-secret"><input id="pwPassword" type="${editor.show ? 'text' : 'password'}" maxlength="4096" value="${esc(editor.password)}" autocomplete="off"${editor.hidden ? ' placeholder="Скрыт. Оставьте пустым — пароль не изменится"' : ''}><button class="ib sm" data-pw="show" title="${editor.hidden ? 'Показать сохранённый пароль' : 'Показать или скрыть'}">${icon(editor.show ? 'eyeOff' : 'eye')}</button></span></label>
-      <label class="pw-field">Контейнер<select id="pwEditContainer" ${isNew ? '' : 'disabled'}>${containers.map(c => `<option value="${esc(c.id)}" ${c.id === editor.container ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-      <label class="pw-field">Заметка<textarea id="pwNote" maxlength="8192">${esc(editor.note || '')}</textarea></label>
-      <div class="pw-generator"><b>Генератор</b><label>Длина <input id="pwGenLength" required type="number" min="8" max="128" value="${editor.genLength || 20}"></label>
-        <label><input id="pwGenUpper" type="checkbox" ${editor.genUpper === false ? '' : 'checked'}>A–Z</label><label><input id="pwGenNumbers" type="checkbox" ${editor.genNumbers === false ? '' : 'checked'}>Цифры</label><label><input id="pwGenSymbols" type="checkbox" ${editor.genSymbols === false ? '' : 'checked'}>Символы</label>
-        <button class="btn" data-pw="generate">Сгенерировать</button></div>
-      <div class="pw-actions"><button class="btn primary" data-pw="save">Сохранить</button>
-        ${editor.password ? `<button class="btn" data-pw="copy">${icon('copy')}Копировать пароль</button>` : ''}<button class="btn ghost" data-pw="cancel">Отмена</button></div>
+    box.innerHTML = `<div class="card pw-editor"><div class="srow col" data-kw="${uiText('редактировать запись пароль генератор')}">
+      <span class="sl"><b>${isNew ? uiText('Новая запись') : uiText('Изменить запись')}</b><small>${uiText('Пароль запрошен только для этой записи и не появляется в общем списке.')}</small></span>
+      <label class="pw-field">${uiText('Сайт')}<input id="pwOrigin" type="text" maxlength="2048" value="${esc(editor.origin)}" placeholder="https://example.com" spellcheck="false"></label>
+      <label class="pw-field">${uiText('Логин')}<input id="pwUsername" type="text" maxlength="1024" value="${esc(editor.username)}" autocomplete="off"></label>
+      <label class="pw-field">${uiText('Пароль')}<span class="pw-secret"><input id="pwPassword" type="${editor.show ? 'text' : 'password'}" maxlength="4096" value="${esc(editor.password)}" autocomplete="off"${editor.hidden ? ` placeholder="${uiText('Скрыт. Оставьте пустым — пароль не изменится')}"` : ''}><button class="ib sm" data-pw="show" title="${editor.hidden ? uiText('Показать сохранённый пароль') : uiText('Показать или скрыть')}">${icon(editor.show ? 'eyeOff' : 'eye')}</button></span></label>
+      <label class="pw-field">${uiText('Контейнер')}<select id="pwEditContainer" ${isNew ? '' : 'disabled'}>${containers.map(c => `<option value="${esc(c.id)}" ${c.id === editor.container ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+      <label class="pw-field">${uiText('Заметка')}<textarea id="pwNote" maxlength="8192">${esc(editor.note || '')}</textarea></label>
+      <div class="pw-generator"><b>${uiText('Генератор')}</b><label>${uiText('Длина')} <input id="pwGenLength" required type="number" min="8" max="128" value="${editor.genLength || 20}"></label>
+        <label><input id="pwGenUpper" type="checkbox" ${editor.genUpper === false ? '' : 'checked'}>A–Z</label><label><input id="pwGenNumbers" type="checkbox" ${editor.genNumbers === false ? '' : 'checked'}>${uiText('Цифры')}</label><label><input id="pwGenSymbols" type="checkbox" ${editor.genSymbols === false ? '' : 'checked'}>${uiText('Символы')}</label>
+        <button class="btn" data-pw="generate">${uiText('Сгенерировать')}</button></div>
+      <div class="pw-actions"><button class="btn primary" data-pw="save">${uiText('Сохранить')}</button>
+        ${editor.password ? `<button class="btn" data-pw="copy">${icon('copy')}${uiText('Копировать пароль')}</button>` : ''}<button class="btn ghost" data-pw="cancel">${uiText('Отмена')}</button></div>
     </div></div>`;
   }
 
@@ -297,7 +298,7 @@ function createPasswords(ax) {
     if (!$('#pwGate', sheet)) return;
     watchSection();
     renderGate();
-    $('[data-pw="export"]', sheet).textContent = confirmAction === 'export' ? 'Подтвердить выгрузку в открытый CSV' : 'Выгрузить';
+    $('[data-pw="export"]', sheet).textContent = confirmAction === 'export' ? uiText('Подтвердить выгрузку в открытый CSV') : uiText('Выгрузить');
     $('[data-pw="legacy"]', sheet).disabled = pendingAction === 'legacy';
     if (!status.unlocked) {
       renderEditor();
@@ -322,15 +323,15 @@ function createPasswords(ax) {
     if (result) {
       result.hidden = !csvResult;
       result.textContent = csvResult;
-      if (exported && csvResult) result.insertAdjacentHTML('beforeend', ` <button class="btn ghost sm" data-pw="export-show">Показать в папке</button>`);
-      if (importedFile && csvResult) result.insertAdjacentHTML('beforeend', ` <button class="btn ghost sm danger" data-pw="import-delete">Удалить этот файл CSV</button>`);
+      if (exported && csvResult) result.insertAdjacentHTML('beforeend', ` <button class="btn ghost sm" data-pw="export-show">${uiText('Показать в папке')}</button>`);
+      if (importedFile && csvResult) result.insertAdjacentHTML('beforeend', ` <button class="btn ghost sm danger" data-pw="import-delete">${uiText('Удалить этот файл CSV')}</button>`);
     }
     renderSources();
     const damaged = $('#pwDamaged', sheet);
     if (damaged) {
       const lines = [];
-      if (status.damaged) lines.push(`Отложено повреждённых записей и контейнеров: ${status.damaged}. Они не удалены — лежат в папке passwords-os профиля с расширением .bad, остальные пароли на месте.`);
-      if (status.unreadable) lines.push(`Не удалось прочитать записей: ${status.unreadable} — файл занят другой программой или сохранён более новой версией Silqo. Они остались на месте и появятся, когда прочитаются.`);
+      if (status.damaged) lines.push(uiLanguage === 'en' ? `Damaged entries and containers (${status.damaged}) were set aside as .bad files in the passwords-os profile folder. Other passwords are intact.` : `Отложено повреждённых записей и контейнеров: ${status.damaged}. Они не удалены — лежат в папке passwords-os профиля с расширением .bad, остальные пароли на месте.`);
+      if (status.unreadable) lines.push(uiLanguage === 'en' ? `Unreadable entries (${status.unreadable}) remain in place. Another app may be using the files or a newer Silqo version may have saved them.` : `Не удалось прочитать записей: ${status.unreadable} — файл занят другой программой или сохранён более новой версией Silqo. Они остались на месте и появятся, когда прочитаются.`);
       damaged.hidden = !lines.length;
       damaged.textContent = lines.join(' ');
     }
@@ -351,9 +352,9 @@ function createPasswords(ax) {
     // Правим поле на месте, без перерисовки формы: курсор в заметке или логине
     // остаётся там, где человек печатает.
     const input = $('#pwPassword', sheet);
-    if (input) { input.value = ''; input.type = 'password'; input.placeholder = 'Скрыт. Оставьте пустым — пароль не изменится'; }
+    if (input) { input.value = ''; input.type = 'password'; input.placeholder = uiText('Скрыт. Оставьте пустым — пароль не изменится'); }
     const eye = $('[data-pw="show"]', sheet);
-    if (eye) { eye.innerHTML = icon('eye'); eye.title = 'Показать сохранённый пароль'; }
+    if (eye) { eye.innerHTML = icon('eye'); eye.title = uiText('Показать сохранённый пароль'); }
     $('[data-pw="copy"]', sheet)?.remove();
   }
   function armReveal() {
@@ -403,7 +404,7 @@ function createPasswords(ax) {
   }
 
   function newEditor(password = '') {
-    if (!containers.length) { error = 'Сначала создайте контейнер'; syncSheet(); return; }
+    if (!containers.length) { error = uiText('Сначала создайте контейнер'); syncSheet(); return; }
     editor = { id: null, container: selected || containers[0].id, origin: '', username: '', password, note: '', show: !!password };
     editorVersion++;
     syncSheet();
@@ -416,7 +417,7 @@ function createPasswords(ax) {
       if (m.request !== awaiting) return;
       awaiting = 0;
       pendingAction = '';
-      error = m.error;
+      error = uiNotice(m.error);
       syncSheet();
       if (shown()) ax.toast(error);
       return;
@@ -433,23 +434,23 @@ function createPasswords(ax) {
     if (m.request === awaiting) {
       awaiting = 0;
       if (pendingAction === 'legacy') {
-        csvResult = m.state.notice || '';
+        csvResult = uiNotice(m.state.notice) || '';
         exported = importedFile = false;
         ax.toast(csvResult);
         selected = containers.find(c => c.entries)?.id || '';
       }
       if (pendingAction === 'save') { editor = null; editorVersion++; clearTimeout(revealTimer); }
-      if (pendingAction === 'export') { ax.toast('Пароли выгружены в файл'); exported = true; importedFile = false; }
+      if (pendingAction === 'export') { ax.toast(uiText('Пароли выгружены в файл')); exported = true; importedFile = false; }
       if (pendingAction === 'import') {
         exported = false;
         const done = m.state.imported;
-        ax.toast(done?.added ? `Перенесено: ${count(done.added, 'пароль', 'пароля', 'паролей')}` : 'Перенос паролей завершён');
+        ax.toast(done?.added ? `${uiText('Перенесено')}: ${count(done.added)}` : uiText('Перенос паролей завершён'));
         // Браузер оставил часть паролей себе — сразу показываем, как забрать их файлом.
         if (done && done.locked && HOWTO[done.source]) howto = done.source;
         importedFile = done?.source === 'csv';
         sourcesAsked = false;
       }
-      if (['export', 'import'].includes(pendingAction)) csvResult = m.state.notice || '';
+      if (['export', 'import'].includes(pendingAction)) csvResult = uiNotice(m.state.notice) || '';
       pendingAction = '';
       error = '';
     }
@@ -468,7 +469,7 @@ function createPasswords(ax) {
     const action = pendingAction;
     pendingAction = '';
     if (!enabled || !status.unlocked) return;
-    if (m.error) { error = m.error; syncSheet(); return; }
+    if (m.error) { error = uiNotice(m.error); syncSheet(); return; }
     if (!m.entry) return;
     if (action === 'reveal-password' && editor && editor.id === m.entry.id) {
       // Скрытый пароль запрошен снова: остальные правки в форме остаются.
@@ -500,7 +501,7 @@ function createPasswords(ax) {
     }
     if (m.request !== awaiting) return;
     awaiting = 0; pendingAction = '';
-    if (m.error) { error = m.error; syncSheet(); return; }
+    if (m.error) { error = uiNotice(m.error); syncSheet(); return; }
     if (!m.password) return;
     if (!editor) newEditor(m.password);
     else {
@@ -575,7 +576,7 @@ function createPasswords(ax) {
       case 'legacy': {
         const input = $('#pwOld', sheet);
         if (!input.value) { input.focus(); break; }
-        if (new TextEncoder().encode(input.value).length > 1024) { ax.toast('Слишком длинный пароль'); break; }
+        if (new TextEncoder().encode(input.value).length > 1024) { ax.toast(uiText('Слишком длинный пароль')); break; }
         request('password_legacy', { master: input.value }, 'legacy');
         input.value = '';
         syncSheet();
@@ -595,7 +596,7 @@ function createPasswords(ax) {
       case 'list-all': listAll = true; renderList(); break;
       case 'discover': askSources(); renderSources(); break;
       case 'csv-pick': importFile(); break;
-      case 'copy-addr': ax.copyText(b.dataset.addr || ''); ax.toast('Адрес скопирован'); break;
+      case 'copy-addr': ax.copyText(b.dataset.addr || ''); ax.toast(uiText('Адрес скопирован')); break;
       case 'howto-close': howto = ''; renderSources(); break;
       case 'engine-clear':
         ax.send({ cmd: 'password_engine_clear' });
@@ -628,7 +629,7 @@ function createPasswords(ax) {
         break;
       }
       case 'container-rename': {
-        if (!selected) { error = 'Выберите контейнер'; syncSheet(); break; }
+        if (!selected) { error = uiText('Выберите контейнер'); syncSheet(); break; }
         const name = $('#pwContainerName', sheet)?.value || '';
         request('password_container_rename', { id: selected, name }, 'container');
         break;
@@ -738,12 +739,12 @@ function createPasswords(ax) {
   }
   // Что написано в предложении: меняется — окошко рисуется заново и снова ждёт.
   function offerLook(o) {
-    const who = o.username || 'Без логина';
-    if (!o.configured) return { title: 'Сохранить пароль?', sub: `${host(o.origin)} · ${who}`, button: 'Сохранить' };
-    if (o.update === true) return { title: `Обновить пароль для ${who}?`, sub: host(o.origin), button: 'Обновить' };
-    if (o.update === false) return { title: 'Сохранить пароль?', sub: `${host(o.origin)} · ${who}`, button: 'Сохранить' };
+    const who = o.username || uiText('Без логина');
+    if (!o.configured) return { title: uiText('Сохранить пароль?'), sub: `${host(o.origin)} · ${who}`, button: uiText('Сохранить') };
+    if (o.update === true) return { title: uiLanguage === 'en' ? `Update the password for ${who}?` : `Обновить пароль для ${who}?`, sub: host(o.origin), button: uiText('Обновить') };
+    if (o.update === false) return { title: uiText('Сохранить пароль?'), sub: `${host(o.origin)} · ${who}`, button: uiText('Сохранить') };
     // Хранилище заблокировано: есть ли там этот логин, не знаем.
-    return { title: 'Сохранить или обновить пароль?', sub: `${host(o.origin)} · ${who}`, button: 'Сохранить' };
+    return { title: uiText('Сохранить или обновить пароль?'), sub: `${host(o.origin)} · ${who}`, button: uiText('Сохранить') };
   }
   const offerKey = o => JSON.stringify([offerLook(o), o.unlocked]);
   function renderPopup() {
@@ -751,18 +752,18 @@ function createPasswords(ax) {
       const look = offerLook(offer);
       // Обновление меняет найденную запись в её контейнере — выбирать нечего.
       const body = !offer.unlocked || offer.update === true ? ''
-        : `<label class="pw-field">Контейнер<select id="pwpContainer">${containers.map(c => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>`;
-      popup.innerHTML = `<div class="trp-head"><span class="trp-ic">${icon('lock')}</span><span class="trp-t"><b>${esc(look.title)}</b><small>${esc(look.sub)}</small></span><button class="ib sm" data-pwp="dismiss" title="Не сейчас">${icon('x')}</button></div>
+        : `<label class="pw-field">${uiText('Контейнер')}<select id="pwpContainer">${containers.map(c => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>`;
+      popup.innerHTML = `<div class="trp-head"><span class="trp-ic">${icon('lock')}</span><span class="trp-t"><b>${esc(look.title)}</b><small>${esc(look.sub)}</small></span><button class="ib sm" data-pwp="dismiss" title="${uiText('Не сейчас')}">${icon('x')}</button></div>
         <div class="pwp-body">${body}
         ${offer.error ? `<small class="pw-error">${esc(offer.error)}</small>` : ''}
-        <div class="pw-actions"><button class="btn ghost" data-pwp="dismiss">Не сейчас</button><button class="btn primary" data-pwp="save">${esc(look.button)}</button></div></div>`;
+        <div class="pw-actions"><button class="btn ghost" data-pwp="dismiss">${uiText('Не сейчас')}</button><button class="btn primary" data-pwp="save">${esc(look.button)}</button></div></div>`;
     } else if (fill) {
       const locked = !fill.status.unlocked;
-      popup.innerHTML = `<div class="trp-head"><span class="trp-ic">${icon('lock')}</span><span class="trp-t"><b>Пароли для ${esc(host(fill.origin))}</b><small>Автозаполнение только после выбора записи</small></span><button class="ib sm" data-pwp="close" title="Закрыть">${icon('x')}</button></div>
+      popup.innerHTML = `<div class="trp-head"><span class="trp-ic">${icon('lock')}</span><span class="trp-t"><b>${uiText('Пароли для')} ${esc(host(fill.origin))}</b><small>${uiText('Автозаполнение только после выбора записи')}</small></span><button class="ib sm" data-pwp="close" title="${uiText('Закрыть')}">${icon('x')}</button></div>
         <div class="pwp-body">
         ${fill.error ? `<small class="pw-error">${esc(fill.error)}</small>` : ''}
-        ${!locked ? (fill.entries.length ? fill.entries.map(e => `<button class="pwp-entry" data-pwp-fill="${esc(e.id)}" data-container="${esc(e.container)}">${icon('key')}<span><b>${esc(e.username || 'Без логина')}</b><small>${esc(containerName(e.container))}</small></span>${icon('fwd')}</button>`).join('') : '<div class="pwp-empty">Для этого сайта записей нет</div>') : ''}
-        <div class="pw-actions"><button class="lnk" data-pwp="manage">Управление паролями</button><span class="grow"></span>
+        ${!locked ? (fill.entries.length ? fill.entries.map(e => `<button class="pwp-entry" data-pwp-fill="${esc(e.id)}" data-container="${esc(e.container)}">${icon('key')}<span><b>${esc(e.username || uiText('Без логина'))}</b><small>${esc(containerName(e.container))}</small></span>${icon('fwd')}</button>`).join('') : `<div class="pwp-empty">${uiText('Для этого сайта записей нет')}</div>`) : ''}
+        <div class="pw-actions"><button class="lnk" data-pwp="manage">${uiText('Управление паролями')}</button><span class="grow"></span>
           </div></div>`;
     }
     if (isOpen()) place();
@@ -838,7 +839,7 @@ function createPasswords(ax) {
   }
   function onOfferDone(m) {
     if (!offer || offer.id !== m.id) return;
-    if (m.error) { offer.error = m.error; renderPopup(); }
+    if (m.error) { offer.error = uiNotice(m.error); renderPopup(); }
     else { offer = null; close(); }
   }
   function onOffersClear(m) {
@@ -861,7 +862,7 @@ function createPasswords(ax) {
   }
   function onFillPanel(m) {
     if (!enabled || offer || ax.activeTab()?.id !== m.id) return;
-    fill = { id: m.id, origin: m.origin, status: m.status, entries: Array.isArray(m.entries) ? m.entries : [], error: m.error || '', anchor: null };
+    fill = { id: m.id, origin: m.origin, status: m.status, entries: Array.isArray(m.entries) ? m.entries : [], error: uiNotice(m.error) || '', anchor: null };
     open(false);
   }
   function render(t) {

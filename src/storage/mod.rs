@@ -20,6 +20,7 @@ pub mod study;
 pub mod sync;
 pub mod tab_library;
 pub mod trash;
+pub mod watches;
 pub mod zoom;
 
 use std::{

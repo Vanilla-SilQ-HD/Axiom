@@ -12,18 +12,20 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
   const selected = () => local().filter(tab => picked.has(tab.id));
   const current = () => local().find(tab => tab.id === state.active);
   let rows = [], pending, anchor, timer, mode, lastContext, targets = [], due = 0, hiddenUntil = 0;
-  let previousBar;
+  let previousBar, agenda=[], tasks=0;
   const dueText = () => t('Пора открыть', 'Due now') + ' · ' + due;
   const countText = n => t('Выбрано', 'Selected') + ' · ' + n;
   const title = t('Вкладки', 'Tabs');
 
+  const panes=createPaneManager({state,hub,send,regular,open});
   function refresh() {
+    panes.update();
     if (picked.size) {
       const allowed = new Set(local().map(t => t.id));
       for (const id of picked) if (!allowed.has(id)) picked.delete(id);
     }
-    const show = due && Date.now() >= hiddenUntil;
-    const key = [picked.size, show ? due : 0].join('/');
+    const show = (due || tasks) && regular() && Date.now() >= hiddenUntil;
+    const key = [picked.size, show ? due : 0, show ? tasks : 0].join('/');
     if (key !== previousBar) {
       previousBar = key;
       bar.replaceChildren();
@@ -42,7 +44,14 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
         bell.classList.add('batch-bell');
         const hide = button(t('Позже', 'Later'), () => { hiddenUntil = Date.now() + 15 * 60 * 1000; alarm(); });
         hide.title = t('Напомнить через 15 минут', 'Remind again in 15 minutes');
-        bar.append(bell,hide);
+        if(due)bar.append(bell);
+        if(tasks){
+          const openTasks=button(t('Задачи','Tasks')+' · '+tasks,
+            ()=>hub.open('projects',{all:true,planner:'calendar'}),'clock');
+          openTasks.classList.add('batch-bell');
+          bar.append(openTasks);
+        }
+        bar.append(hide);
       }
       layout();
     }
@@ -87,8 +96,11 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
     const now = Date.now();
     due = rows.filter(r => r.when * 1000 <= now).length;
     const future = rows.find(r => r.when * 1000 > now);
-    const wake = Math.min(future?.when * 1000 || Infinity, hiddenUntil > now ? hiddenUntil : Infinity);
-    if (rows.length) timer = setTimeout(alarm, Math.max(50, Math.min(60000, wake - now + 50)));
+    tasks = agenda.filter(r=>r.at*1000<=now).length;
+    const nextTask = agenda.find(r=>r.at*1000>now);
+    const wake = Math.min(future?.when * 1000 || Infinity, nextTask?.at * 1000 || Infinity,
+      hiddenUntil > now ? hiddenUntil : Infinity);
+    if (rows.length || agenda.length) timer = setTimeout(alarm, Math.max(50, Math.min(60000, wake - now + 50)));
     refresh();
   }
   function reminders(entries) {
@@ -178,7 +190,9 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
     const n = targets.length;
     const nav = row(button(title,()=>switchTo(null),'layers'));
     if (regular()) nav.append(button(t('Отложенные','Snoozed')+' · '+rows.length,()=>switchTo('list'),'clock'));
+    nav.append(button(panes.label,()=>switchTo('panes'),'split'));
     body.append(nav);
+    if (mode==='panes') return panes.view();
     if (mode==='list' && regular()) return list();
     if (!n) {
       body.append(desc(t('Выбери веб-страницы с помощью Ctrl или Shift на панели вкладок.',
@@ -233,9 +247,18 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
       result.push(['clock','Отложенные вкладки','Snoozed tabs',command('list')]);
       if (current()) result.push(['clock','Отложить вкладку','Snooze tab',command('later')]);
     }
+    result.push(['split','Панели и шаблоны','Panes and layouts',command('panes')]);
+    if (panes.allowed()) result.push(['split','Следующая ссылка рядом','Next link beside this page',panes.next,'Alt + Click']);
+    if (state.split) result.push(state.split.focus?['split','Вернуть сетку','Restore grid',panes.focus]:
+      ['split','Развернуть страницу','Expand page',panes.focus]);
     if (current()) result.push(['edit','Переименовать вкладку','Rename tab',()=>{clear();command('rename')();}]);
     return result;
   }
-  hub.bind('tabs', title, {render:view,commands,leave:()=>{lastContext=null;targets=[];}});
-  return {open,pointer,refresh,reminders,result,selected,rows:()=>rows};
+  hub.bind('tabs', title, {render:view,commands,leave:()=>{panes.leave();lastContext=null;targets=[];}});
+  function setAgenda(entries) {
+    if(!regular())return;
+    agenda=entries||[];
+    alarm();
+  }
+  return {open,panes,pointer,refresh,reminders,result,selected,rows:()=>rows,setAgenda};
 }

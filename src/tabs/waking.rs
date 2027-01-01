@@ -3,7 +3,7 @@
 //! До первой отрисовки WebView2 показывает только фон, а некоторые сайты сначала
 //! отдают пустую страницу-проверку («Please wait…» у TikTok) и лишь потом себя.
 //! Поэтому, пока страница грузится, на её месте заглушка интерфейса, а саму
-//! страницу показываем, когда в ней появилось что-то кроме пары слов.
+//! страницу показываем, когда в ней появилось что-то кроме пары слов. Короткий готовый документ не ждёт таймера.
 
 use std::time::Duration;
 
@@ -22,7 +22,7 @@ pub enum Event {
 
 /// Вопрос странице: есть ли в ней что показать. Нужны первая отрисовка
 /// (спрятанная страница не рисуется, там хватит готового DOM) и содержимое:
-/// картинка, видео, поле ввода или больше пары слов текста.
+/// картинка, видео, поле ввода или текст. Короткий текст достаточен после загрузки.
 pub const PROBE: &str = "(() => {
   const b = document.body;
   if (!b) return false;
@@ -31,8 +31,9 @@ pub const PROBE: &str = "(() => {
   if (!painted) return false;
   const media = 'img,picture,video,canvas,svg,iframe,embed,object,textarea,input:not([type=hidden])';
   const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
-  if ([...b.querySelectorAll(media)].some(seen)) return true;
-  return (b.innerText || '').trim().length > 40;
+  for (const el of b.querySelectorAll(media)) if (seen(el)) return true;
+  const length = (b.innerText || '').trim().length;
+  return length > 40 || (length > 0 && document.readyState === 'complete');
 })()";
 
 /// Ответ скрипта приходит в JSON; невнятный ответ — страница ещё не готова.

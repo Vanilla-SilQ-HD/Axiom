@@ -10,6 +10,8 @@ function createPageTools(ax){
   const actions=[
     ['reader','layers','Режим чтения','Reader mode'],
     ['capture','frame','Снимок страницы','Screenshot'],
+    ['full','frame','Снимок всей страницы','Full page screenshot'],
+    ['edit','pen','Снимок с правками','Capture and edit'],
     ['qr','qr','QR-код страницы','Page QR code']
   ];
   let shelf, offlineItems=[], readerSize=19, theme='', savedButton, controls;
@@ -22,8 +24,11 @@ function createPageTools(ax){
   document.body.append(view,dock,thumb);
   let searchTimer,searchRequest=0,displayMatches;
   const study=createStudy({ax,hub,send,view,tool});
+  const versions=createVersions({ax,hub,send,view,show,tool,t});
+  const photo=createPhoto({hub,view,show,send,t});
   function close(){
     if(!view.open)return;
+    photo.clear();
     study.done();
     view.close();
     view.replaceChildren();
@@ -44,14 +49,23 @@ function createPageTools(ax){
     view.showModal();
     return true;
   }
-  function tool(op){
+  function tool(op,params={}){
     const current=activeTab(),link=webLink();
     if(ax.private||!link||current.ai) return info(t('Откройте обычную веб-страницу.','Open a regular web page.'),true);
     if(current.loading && op!=='qr')return info(t('Дождитесь загрузки страницы.','Wait for the page to load.'),true);
     const tab={id:current.id,url:link.url};
     run(()=>{
       // Страница должна вновь стать видимой после закрытия палитры.
-      requestAnimationFrame(()=>requestAnimationFrame(()=>send(op,{tab})));
+      function request(){
+        if(view.open || hub.isOpen() || activeTab()?.id!==tab.id || activeTab()?.url!==tab.url)return;
+        if(op==='edit'||op==='full')send('edit_capture',{tab,full:op==='full'});
+        else send(op,{tab,...params});
+      }
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        // После повторного отображения GTK меняет размер webview ещё раз.
+        if (ax.linux() && ['capture','edit','full'].includes(op)) setTimeout(request,120);
+        else request();
+      }));
     });
   }
 
@@ -114,6 +128,9 @@ function createPageTools(ax){
   }
   function result({status}){
     const labels={
+      version:t('Версия страницы сохранена.','Page version saved.'),
+      watching:t('Отслеживание настроено.','Monitoring configured.'),
+      unchanged:t('Текст не изменился.','Text unchanged.'),
       selection:t('Выделите фразу на сайте вне поля ввода.','Select text outside form fields on the page.'),
       image:t('Снимок сохранён.','Screenshot saved.'),
       saved:t('Копия сохранена для чтения без сети.','Saved for offline reading.'),
@@ -124,6 +141,11 @@ function createPageTools(ax){
       storage:t('Не удалось прочитать или сохранить файл.','Could not read or save the file.')
     };
     const text=labels[status]||labels.storage;
+    if(photo.active()){
+      if(status==='limit')photo.message(t('Слишком большой снимок. Попробуйте обрезать его.','This image is too large. Try cropping it.'));
+      else photo.message(status==='cancel'?'':text);
+      return;
+    }
     if(study.failed(text))return;
     if(view.open){
       if(savedButton && status==='saved'){
@@ -138,6 +160,7 @@ function createPageTools(ax){
   }
 
   function list({items}){
+    versions.items(items);
     if(!shelf?.isConnected)return;
     offlineItems=items;shelf.replaceChildren();
     if(!items.length){shelf.append(desc(t('Откройте статью в режиме чтения и выберите «Сохранить без сети».','Open an article in reader mode and select “Save offline”.')));return;}
@@ -153,7 +176,11 @@ function createPageTools(ax){
           else{remove.dataset.again='true';remove.textContent=t('Подтвердить удаление','Confirm removal');}
         });
         const date=new Date(item.saved*1000).toLocaleString(uiLanguage==='en'?'en-US':'ru-RU');
-        const line=node('div','hub-rule');line.append(open,row(desc(date),remove));results.append(line);
+        const line=node('div','hub-rule');
+        const meta=row(desc(date));
+        if(offlineItems.some(x=>x.url===item.url&&x.saved!==item.saved))
+          meta.append(button(t('Версии','Versions'),()=>versions.reveal(item.url),'clock'));
+        meta.append(remove);line.append(open,meta);results.append(line);
       }
       if(!results.children.length)results.append(desc(t('Ничего не найдено','No results')));
     }
@@ -175,9 +202,10 @@ function createPageTools(ax){
     }));
     group.classList.add('pv-actions');
     body.append(heading(available?link.title:title),group,desc(available?
-      t('Снимок сохраняет видимую часть страницы в PNG. В режиме чтения можно сохранить текст и читать его без интернета.',
-        'Capture the visible page as a PNG. Reader mode can save the text for offline reading.'):
+      t('«Снимок страницы» сразу сохраняет видимую область. Снимок всей страницы откроется в редакторе. До 24 Мп и 16 384 пикселей по каждой стороне.',
+        'Screenshot saves the visible area directly. Full page opens the editor. Up to 24 MP and 16,384 pixels per side.'):
       t('Для действий со страницей откройте обычный сайт.','Open a regular website to use page actions.')));
+    versions.setup();
     const pins=hub.prefs().pins, pin=button(t('Закрепить сайт','Pin this site'),()=>{
       if(link)change({kind:'pin',link},()=>{folded=false;render();dockReady();});
     },'tack');
@@ -195,6 +223,8 @@ function createPageTools(ax){
   }
   hub.bind('tools',title,{render:tools,commands:()=>[
     ...actions.map(([op,ic,ru,en])=>[ic,ru,en,()=>tool(op)]),
+    ['clock','Версии и изменения страницы','Versions and changes',versions.open],
+    ['plus','Сохранить версию страницы','Save page version',()=>tool('version')],
     ['tack','Закреплённые сайты на панели','Pinned websites on sidebar',()=>navigate('tools')],
     ['file','Страницы без сети','Offline pages',()=>navigate('tools')]
   ]});
@@ -309,5 +339,5 @@ let folded=false,side='right',y=138,hover,hoverId,hoverEl;
       tab.title=hub.prefs().previews?'':tab.dataset.label||'';
     }
   }
-  return {study,matches:({request,ids})=>{if(request===searchRequest)displayMatches?.(ids);},sync,preview,read,qr,result,list,ready,isOpen:()=>view.open,close};
+  return {study,photo,versions,matches:({request,ids})=>{if(request===searchRequest)displayMatches?.(ids);},sync,preview,read,qr,result,list,ready,isOpen:()=>view.open,close};
 }

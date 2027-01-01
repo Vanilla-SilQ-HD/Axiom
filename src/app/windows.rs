@@ -77,6 +77,7 @@ impl Win {
             shown: false,
             maximized: None,
             fullscreen: fullscreen::State::default(),
+            fullscreen_check: false,
             settings_leaving: None,
             island_dock: None,
             place: None,
@@ -252,7 +253,7 @@ impl App {
     pub(super) fn event_window(&self, event: &UserEvent) -> WinId {
         use crate::tabs::external::Event as Link;
         let tab = match event {
-            UserEvent::Ui(win, _) => return self.known(*win),
+            UserEvent::Ui(win, _) | UserEvent::FitFullscreen(win) => return self.known(*win),
             UserEvent::PageTool(event) => return self.known(event.win),
             #[cfg(windows)]
             UserEvent::UiRendererLost(win) => return self.known(*win),
@@ -389,6 +390,9 @@ impl App {
             WindowEvent::CloseRequested => return self.close_window(win),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 self.on_resize();
+                if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
+                    self.check_fullscreen_bounds();
+                }
                 self.win_mut().remember_place();
                 self.sync_minimized();
             }
@@ -1013,9 +1017,20 @@ fn rect_contains(rect: Rect, scale: f64, x: f64, y: f64) -> bool {
 
 /// Сообщение интерфейсу одного окна.
 pub(super) fn send_ui(ui: &WebView, message: &ToUi<'_>) {
-    match serde_json::to_string(message) {
-        Ok(json) => {
-            let js = format!("window.silqo&&window.silqo.recv({json})");
+    let script = serde_json::to_string(message).and_then(|json| {
+        // Большую полосу передаём как данные. Иначе при каждом изменении
+        // движок компилирует сотни литералов объектов в отдельном скрипте.
+        if matches!(message, ToUi::State { tabs, .. } if tabs.len() > 40) {
+            let data = serde_json::to_string(&json)?;
+            Ok(format!(
+                "window.silqo&&window.silqo.recv(JSON.parse({data}))"
+            ))
+        } else {
+            Ok(format!("window.silqo&&window.silqo.recv({json})"))
+        }
+    });
+    match script {
+        Ok(js) => {
             if let Err(err) = ui.evaluate_script(&js) {
                 eprintln!("интерфейс недоступен: {err}");
             }

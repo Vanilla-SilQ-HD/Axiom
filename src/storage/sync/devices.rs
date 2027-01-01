@@ -37,14 +37,30 @@ pub struct Options {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project_ids: Option<Vec<String>>,
     pub articles: bool,
+    pub windows: bool,
+    pub quotes: bool,
+    pub comments: bool,
+    pub tags: bool,
+    pub boards: bool,
     pub startup: bool,
 }
 impl Options {
     pub fn enabled(&self) -> bool {
-        self.receive || self.tabs || self.settings || self.themes || self.projects || self.articles
+        self.receive
+            || self.tabs
+            || self.settings
+            || self.themes
+            || self.projects
+            || self.articles
+            || self.workspace()
+    }
+    pub fn workspace(&self) -> bool {
+        self.windows || self.quotes || self.tags || self.boards
     }
     pub fn valid(&self) -> bool {
         valid_label(&self.name)
+            && (!self.boards || self.projects)
+            && (!self.comments || self.quotes)
             && self.project_ids.as_ref().is_none_or(|ids| {
                 let mut used = HashSet::new();
                 self.projects
@@ -355,6 +371,7 @@ impl Client {
             Target::Folder(root) => Some(root.join(match version {
                 2 => "devices-v2",
                 3 => "reading-v3",
+                4 => "workspace-v4",
                 _ => return Err(Error::Format),
             })),
             _ => None,

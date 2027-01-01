@@ -47,7 +47,9 @@ class SilqoSite(unittest.TestCase):
         self.assertEqual(pages.release_notes(None, "en"), [])
 
     def test_pages_match_the_signed_off_tag(self):
-        item = published(25)
+        item = published(35)
+        item["assets"][0]["digest"] = "sha256:" + "f0" * 32
+        item["assets"][1]["digest"] = "sha256:<script>bad</script>"
         with tempfile.TemporaryDirectory() as output:
             root = Path(output)
             with self.assertRaises(ValueError):
@@ -57,9 +59,18 @@ class SilqoSite(unittest.TestCase):
             for folder, lang in [(root, "ru"), (root / "en", "en")]:
                 page = (folder / "index.html").read_text(encoding="utf-8")
                 self.assertIn(f'<html lang="{lang}">', page)
-                self.assertIn("Silqo Preview 25", page)
+                self.assertIn("Silqo Preview 35", page)
                 self.assertIn("Silqo-setup-windows-x64.exe", page)
                 self.assertNotIn("Vanilla-SilQ-HD/Axiom", page)
+                self.assertIn('downloads/"', page)
+                files = (folder / "downloads" / "index.html").read_text(encoding="utf-8")
+                self.assertIn(f'<html lang="{lang}">', files)
+                suffix = "" if lang == "ru" else "en/"
+                self.assertIn(f'rel="canonical" href="{pages.WEBSITE}{suffix}downloads/"', files)
+                self.assertIn("f0" * 32, files)
+                self.assertNotIn("<script>bad", files)
+                for name in pages.FILES.values():
+                    self.assertIn(f'/releases/download/{item["tag_name"]}/{name}', files)
                 for name in pages.SCREENS:
                     self.assertIn(f"{lang}-{name}.png", page)
             self.assertFalse(any(root.rglob("*.py")))
@@ -67,6 +78,6 @@ class SilqoSite(unittest.TestCase):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--preview":
-        pages.render([published(25)], Path(sys.argv[2]))
+        pages.render([published(35)], Path(sys.argv[2]))
     else:
         unittest.main()

@@ -5,7 +5,7 @@ use crate::{
     ipc::{Decision, DeviceAction},
     storage::{
         notebook::{Entry, Flag},
-        projects::{Board, Project},
+        projects::{Board, Project, Selection},
         study::Study,
         sync::{
             devices::{Preferences, Theme, tab_link},
@@ -30,7 +30,7 @@ struct Offer<'a> {
     proposed: Proposal<'a>,
     detail: Value,
 }
-fn version<T: Serialize>(v: T) -> String {
+pub(super) fn version<T: Serialize>(v: T) -> String {
     digest(&serde_json::to_vec(&v).unwrap_or_default())
 }
 fn summary(p: &Project) -> Value {
@@ -38,7 +38,7 @@ fn summary(p: &Project) -> Value {
 }
 // По запросу показываем отличающиеся строки с обеих сторон. Номер отражает
 // порядок вкладок, а отпечаток учитывает и часть текста за пределами выдержки.
-fn comparison(local: Option<&Project>, remote: &Project) -> Value {
+fn comparison(local: Option<&Project>, remote: &Project, allow_merge: bool) -> Value {
     fn rows(p: Option<&Project>) -> Vec<Vec<(String, Value)>> {
         let mut tabs = Vec::new();
         let mut links = Vec::new();
@@ -64,13 +64,28 @@ fn comparison(local: Option<&Project>, remote: &Project) -> Value {
     let sections: Vec<_> = rows(local)
         .into_iter()
         .zip(rows(Some(remote)))
-        .map(|(a, b)| {
+        .enumerate()
+        .map(|(section, (a, b))| {
             let mut diff = vec![];
             for i in 0..a.len().max(b.len()) {
                 let x = a.get(i);
                 let y = b.get(i);
                 if x.map(|(key, _)| key) != y.map(|(key, _)| key) {
-                    diff.push(json!({"local":x.map(|(_,v)|v),"remote":y.map(|(_,v)|v)}));
+                    let pick = local.filter(|_| allow_merge && y.is_some()).and_then(|p| {
+                        let new = match section {
+                            0 => remote.saved.as_ref()?.tabs.get(i).is_some_and(|t| {
+                                !p.saved
+                                    .as_ref()
+                                    .is_some_and(|s| s.tabs.iter().any(|old| old.url == t.url))
+                            }),
+                            1 => !p.links.iter().any(|old| old.url == remote.links[i].url),
+                            _ => !p.notes.contains(&remote.notes[i]),
+                        };
+                        new.then_some(i)
+                    });
+                    diff.push(
+                        json!({"local":x.map(|(_,v)|v),"remote":y.map(|(_,v)|v),"pick":pick}),
+                    );
                 }
             }
             diff
@@ -202,7 +217,7 @@ impl App {
             .seen
             .1
             .iter()
-            .filter(|(id, peer)| peer.shared.visible() || sync.seen.2.get(*id).is_some_and(|p|!p.shared.articles.is_empty()))
+            .filter(|(id, peer)| peer.shared.visible() || sync.seen.3.get(*id).is_some_and(|p|p.shared.visible()) || sync.seen.2.get(*id).is_some_and(|p|!p.shared.articles.is_empty()))
             .map(|(id, peer)| {
                 let s = &peer.shared;
                 let messages: Vec<_> = s
@@ -213,7 +228,8 @@ impl App {
                 let articles:Vec<_>=sync.seen.2.get(id).into_iter().flat_map(|p|&p.shared.articles).map(|c|json!({
                     "token":version(c),"caption":c.article.caption,"place":c.place
                 })).collect();
-                json!({"id":id,"name":s.name,"receive":s.receive,"tabs":s.tabs,"messages":messages,"articles":articles})
+                let workspace=sync.seen.3.get(id).map(|p|self.workspace_summary(&p.shared));
+                json!({"id":id,"name":s.name,"receive":s.receive,"tabs":s.tabs,"messages":messages,"articles":articles,"workspace":workspace})
             })
             .collect();
         let offers: Vec<_> = self
@@ -226,7 +242,7 @@ impl App {
             "connected":sync.client.is_some(),"id":sync.client.as_ref().map(|c|c.id()),"options":sync.devices,
             "advanced":sync.devices.enabled(),"busy":sync.busy,"startup":sync.saved&&sync.journal.startup,
             "error":sync.error,"peers":peers,"offers":offers,"history":sync.journal.history,
-            "restore":undo::summary(&self.paths).unwrap_or_default(),
+            "points":undo::summaries(&self.paths).unwrap_or_default(),
         })});
         Ok(())
     }
@@ -236,7 +252,8 @@ impl App {
             return;
         }
         let refresh = matches!(action, DeviceAction::Show {});
-        let compare = matches!(action, DeviceAction::Compare { .. });
+        let compare = matches!(action, DeviceAction::Compare { .. })
+            || matches!(&action,DeviceAction::Workspace{request} if request.apply.is_none());
         let result = if refresh {
             self.devices_view()
         } else {
@@ -255,6 +272,13 @@ impl App {
         }
         match action {
             DeviceAction::Show {} => (),
+            DeviceAction::Workspace { request } => {
+                let preview = request.apply.is_none();
+                self.workspace_action(request)?;
+                if preview {
+                    return Ok(());
+                }
+            }
             DeviceAction::Compare { token } => {
                 let book = self.device_book()?;
                 let offer = self
@@ -267,7 +291,7 @@ impl App {
                 };
                 self.send(&ToUi::DeviceDiff {
                     token,
-                    comparison: comparison(local, remote),
+                    comparison: comparison(local, remote, offer.detail["merge"] == true),
                 });
                 return Ok(());
             }
@@ -376,13 +400,21 @@ impl App {
                 self.sync.journal.mark(id);
                 self.sync.journal.save(&self.paths)?;
             }
-            DeviceAction::Choose { token, choice } => self.apply_offer(&token, choice)?,
+            DeviceAction::Choose { token, choice } => self.apply_offer(&token, choice, None)?,
+            DeviceAction::MergeRows { token, rows } => {
+                self.apply_offer(&token, Decision::Merge, Some(rows))?
+            }
         }
         self.publish_sync();
         Ok(())
     }
 
-    fn apply_offer(&mut self, token: &str, choice: Decision) -> Result<()> {
+    fn apply_offer(
+        &mut self,
+        token: &str,
+        choice: Decision,
+        selection: Option<Selection>,
+    ) -> Result<()> {
         let mut book = self.device_book()?;
         let offer = self
             .offers(&book)
@@ -453,7 +485,12 @@ impl App {
                     None
                 };
                 if !same {
-                    let p = p.clone();
+                    let p = if let Some(rows) = selection {
+                        rows.filter(local.ok_or(Error::Changed)?, p)
+                            .map_err(|_| Error::Changed)?
+                    } else {
+                        p.clone()
+                    };
                     let board = self.board.as_mut().ok_or(Error::Storage)?;
                     let copy = choice == Decision::Copy;
                     if copy {

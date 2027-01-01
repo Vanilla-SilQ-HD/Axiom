@@ -45,6 +45,19 @@ impl App {
 
     /// «Открыть рядом с текущей вкладкой»: активная вкладка окна остаётся слева
     /// и активной, эта встаёт справа.
+    pub(super) fn place_beside(&mut self, from: TabId, new: TabId) {
+        if !self.tabs.is_shown(from)
+            || self.tabs.get(from).is_none_or(|t| t.ai || !t.splittable())
+            || self
+                .tabs
+                .get(new)
+                .is_none_or(|t| t.ai || !crate::tabs::omnibox::is_page(&t.url))
+        {
+            return;
+        }
+        self.tabs.beside(from, new);
+    }
+
     pub(super) fn split_with_active(&mut self, id: TabId) {
         let Some(win) = self.tabs.win_of(id) else {
             return;
@@ -119,12 +132,108 @@ impl App {
 
     /// Разделитель потянули: доля левой половины пары на экране. Пока его тянут,
     /// двигаются только страницы; отпустили (`done`) — запомнить и сказать интерфейсу.
-    pub(super) fn split_ratio(&mut self, ratio: f64, done: bool) {
-        let Some(active) = self.active() else {
+    pub(super) fn pane_action(&mut self, tab: TabId, action: crate::ipc::PaneAction) {
+        use crate::ipc::PaneAction::*;
+        use crate::tabs::split::{MAX_PRESETS, Preset};
+        if self.active() != Some(tab) {
+            return;
+        }
+        let Some(p) = self.tabs.split_of(tab).copied() else {
             return;
         };
-        if !self.tabs.set_split_ratio(active, ratio) {
+        let count = p.ids().count() as u8;
+        let saving = matches!(action, Save { .. });
+        match action {
+            Save { name } | Forget { name } => {
+                if self.win().private {
+                    return;
+                }
+                let mut next = self.settings.pane_presets.clone();
+                if saving {
+                    if next.len() >= MAX_PRESETS || next.iter().any(|v| v.name == name) {
+                        self.send(&ToUi::Toast {
+                            text: "Выберите другое имя или освободите место для шаблона",
+                        });
+                        return;
+                    }
+                    next.push(Preset {
+                        name,
+                        count,
+                        ratio: p.ratio,
+                        layout: p.layout,
+                    });
+                } else {
+                    next.retain(|v| v.name != name);
+                }
+                let old = std::mem::replace(&mut self.settings.pane_presets, next);
+                if self.settings.save(&self.paths).is_err() {
+                    self.settings.pane_presets = old;
+                    self.send(&ToUi::Toast {
+                        text: "Не удалось сохранить шаблоны панелей",
+                    });
+                    return;
+                }
+                self.send(&ToUi::Settings {
+                    settings: &self.settings,
+                });
+                self.settings_to_other_windows();
+                return;
+            }
+            Exchange { first, second } => {
+                if !self.tabs.exchange(tab, first, second) {
+                    return;
+                }
+            }
+            _ => {
+                let Some(grid) = self.tabs.split_mut(tab) else {
+                    return;
+                };
+                match action {
+                    Focus => grid.focus = !grid.focus,
+                    Rotate => grid.layout.stacked = !grid.layout.stacked,
+                    Reset => {
+                        grid.layout = Default::default();
+                        grid.ratio = DEFAULT_RATIO;
+                    }
+                    Use { name } => {
+                        let Some(template) = self
+                            .settings
+                            .pane_presets
+                            .iter()
+                            .find(|t| t.name == name && t.count == count)
+                        else {
+                            return;
+                        };
+                        grid.layout = template.layout;
+                        grid.ratio = template.ratio;
+                        grid.focus = false;
+                    }
+                    _ => return,
+                }
+            }
+        }
+        self.split_shown();
+    }
+
+    pub(super) fn split_ratio(&mut self, tab: Option<TabId>, axis: u8, ratio: f64, done: bool) {
+        let Some(active) = self.active().filter(|&id| tab.is_none_or(|t| t == id)) else {
             return;
+        };
+        let Some(p) = self.tabs.shown_split(self.cur) else {
+            return;
+        };
+        match axis {
+            0 => {
+                self.tabs.set_split_ratio(active, ratio);
+            }
+            1 if p.more[1].is_none() => return,
+            1 | 2 if p.more[0].is_some() => {
+                if let Some(grid) = self.tabs.split_mut(active) {
+                    grid.layout.cross[usize::from(axis) - 1] =
+                        crate::tabs::split::clamp_ratio(ratio);
+                }
+            }
+            _ => return,
         }
         self.apply_layout();
         self.sync_holes();
@@ -231,6 +340,8 @@ mod tests {
                             right: 2,
                             more,
                             ratio,
+                            layout: Default::default(),
+                            focus: false,
                         };
                         let area = Area {
                             x: 0.,

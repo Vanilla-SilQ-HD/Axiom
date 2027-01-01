@@ -1,9 +1,9 @@
 'use strict';
 // Набор сочетаний одинаков в оболочке и в src/ui/hotkeys.rs.
 const personal = (() => {
-  const keys = 'AYEFB', letters = keys + 'GHLMOPUS';
-  const actions = ['tab_library', 'vertical_tabs', 'desk', 'focus_mode', 'bookmarks_bar'];
-  const labels = ['Библиотека вкладок', 'Вертикальные вкладки', 'Боковая панель', 'Режим концентрации', 'Панель закладок'];
+  const keys = 'AYEFBPGMO', letters = keys + 'HLUS';
+  const actions = ['tab_library', 'vertical_tabs', 'desk', 'focus_mode', 'bookmarks_bar','palette','projects','materials','calendar'];
+  const labels = ['Библиотека вкладок', 'Вертикальные вкладки', 'Боковая панель', 'Режим концентрации', 'Панель закладок','Поиск и команды','Проекты','Материалы','Календарь задач'];
   const palette = ['mode','hue','tint','accent','oled','radius','gap','font','fontSize',
     'bgKind','bgColor','bgFrom','bgVia','bgTo','bgAngle','bgDim','bgNewtab','wallFit','wallX','wallY',
     'glass','glassBlur','depth','colTab','colOmni','colText','colIcons'];
@@ -11,22 +11,31 @@ const personal = (() => {
     'Asia/Almaty','Asia/Tbilisi','Asia/Tokyo','Asia/Shanghai','America/New_York','America/Chicago','America/Los_Angeles','Australia/Sydney'];
   const t = (ru, en) => uiLanguage === 'en' ? en : ru;
   function mapping(value) {
-    return typeof value === 'string' && value.length === keys.length && new Set(value).size === keys.length
-      && [...value].every(k => letters.includes(k)) ? value : keys;
+    if(typeof value!=='string'||![5,9].includes(value.length))return keys;
+    const out=[...value];
+    if(!out.every((k,i)=>k==='-'?value.length===9:letters.includes(k)&&out.indexOf(k)===i))return keys;
+    for(const k of keys.slice(value.length)){
+      out.push(out.includes(k)?[...'HLUSAYEFB'].find(v=>!out.includes(v)):k);
+    }
+    return out.join('');
   }
   let liveMap = keys;
-  function label(letter) { return 'Ctrl+Shift+' + liveMap[keys.indexOf(letter)]; }
+  function label(letter) {
+    const key=liveMap[keys.indexOf(letter)];
+    return key && key!=='-'?'Ctrl+Shift+'+key:'';
+  }
   function keyboard(code) {
     if (!/^Key[A-Z]$/.test(code) || !letters.includes(code[3])) return undefined;
     return actions[liveMap.indexOf(code[3])] || null;
   }
   function configure(a) {
     liveMap = mapping(a.shortcuts);
-    for (const [id, letter] of [['libraryBtn','A'], ['deskBtn','E']]) {
+    for (const [id, letter] of [['libraryBtn','A'], ['deskBtn','E'], ['hubBtn','P'], ['focusStart','F'], ['focusExit','F']]) {
       const btn = document.getElementById(id);
       const hint = label(letter);
-      btn.title = btn.getAttribute('aria-label') + ' (' + hint + ')';
-      btn.setAttribute('aria-keyshortcuts', hint.replace('Ctrl', 'Control'));
+      btn.title = btn.getAttribute('aria-label') + (hint?' (' + hint + ')':'');
+      if(hint)btn.setAttribute('aria-keyshortcuts', hint.replace('Ctrl', 'Control'));
+      else btn.removeAttribute('aria-keyshortcuts');
     }
     const root = document.documentElement;
     root.style.setProperty('--wall-size', a.bgKind === 'image' && a.wallFit === 'contain' ? 'contain' : 'cover');
@@ -38,31 +47,90 @@ const personal = (() => {
     const $ = id => document.getElementById(id);
     const keyboardHost = $('keyEditor');
     if (!keyboardHost || keyboardHost.children.length) return;
-    const table = document.createElement('div');
-    table.className = 'card';
-    const selectors = labels.map((name, i) => {
-      const row = document.createElement('label');
-      row.className = 'srow';
-      const text = document.createElement('b');
-      text.textContent = uiText(name);
-      const box = document.createElement('select');
-      box.dataset.shortcut = i;
-      for (const c of letters) box.add(new Option('Ctrl+Shift+' + c, c));
-      box.onchange = () => {
-        const updated = [...mapping(ax.A.shortcuts)];
-        const j = updated.indexOf(box.value);
-        if (j >= 0) updated[j] = updated[i];
-        updated[i] = box.value;
-        ax.setA('shortcuts', updated.join(''));
-        ax.saveSettings(true);
-        selectors.forEach((s, j) => { s.value = updated[j]; });
-      };
-      row.append(text, box);
-      table.append(row);
+    const make=(tag,cls='',text='')=>{
+      const el=document.createElement(tag);el.className=cls;el.textContent=text;return el;
+    };
+    const table=make('div','card');
+    const find=make('input','shortcut-search');
+    find.type='search';
+    find.placeholder=t('Найти команду или сочетание','Find a command or shortcut');
+    find.setAttribute('aria-label',find.placeholder);
+    const notice=make('small');
+    notice.setAttribute('role','status');
+    const undo=make('button','btn',t('Отменить','Undo'));
+    undo.hidden=true;
+    const status=make('div','shortcut-status');
+    status.append(notice,undo);
+    let previous,applied;
+    const titles=labels.map(k=>uiText(k));
+    const normalize=s=>s.toLowerCase().replace(/[\s+]+/g,'');
+    const matches=s=>normalize(s).includes(normalize(find.value));
+    const filter=()=>{
+      let count=0;
+      for(const row of table.children){
+        const select=row.querySelector('select');
+        row.hidden=!matches(row.querySelector('b').textContent+' '+select.selectedOptions[0]?.textContent);
+        if(!row.hidden)count++;
+      }
+      const list=keyboardHost.parentElement.querySelector('.card.keys');
+      for(const row of list?.children||[]){
+        row.hidden=!matches(row.textContent);
+        if(!row.hidden)count++;
+      }
+      if(list)list.hidden=![...list.children].some(el=>!el.hidden);
+      table.hidden=![...table.children].some(el=>!el.hidden);
+      if(!count)notice.textContent=t('Совпадений нет','No matches');
+      else if(find.value)notice.textContent=t('Найдено','Matches')+' · '+count;
+      else notice.textContent='';
+    };
+    const save=(value,text)=>{
+      previous=mapping(ax.A.shortcuts);
+      if(value===previous)return;
+      applied=value;
+      ax.setA('shortcuts',value);
+      ax.saveSettings(true);
+      for(const [i,s] of selectors.entries())s.value=value[i];
+      filter();
+      notice.textContent=text;
+      undo.hidden=false;
+    };
+    const choose=(i,value)=>{
+      const next=[...mapping(ax.A.shortcuts)];
+      const j=value==='-'?-1:next.indexOf(value);
+      if(j>=0)next[j]=next[i];
+      next[i]=value;
+      const msg=j>=0?t('Клавиши обменены','Swapped shortcuts')+' · '+titles[i]+' ↔ '+titles[j]:
+        titles[i]+' · '+(value==='-'?t('Отключено','Disabled'):'Ctrl+Shift+'+value);
+      save(next.join(''),msg);
+    };
+    const selectors=titles.map((name,i)=>{
+      const line=make('div','srow'),text=make('b','',name);
+      const box=make('select');
+      box.dataset.shortcut=i;
+      box.setAttribute('aria-label',name);
+      box.add(new Option(t('Отключено','Disabled'),'-'));
+      for(const c of letters)box.add(new Option('Ctrl+Shift+'+c,c));
+      box.onchange=()=>choose(i,box.value);
+      const reset=make('button','btn shortcut-one','↺');
+      reset.title=t('Вернуть сочетание','Reset shortcut')+' · '+name;
+      reset.setAttribute('aria-label',reset.title);
+      reset.onclick=()=>choose(i,keys[i]);
+      line.append(text,box,reset);
+      table.append(line);
       return box;
     });
-    keyboardHost.append(table);
-    $('keyReset').onclick = () => { ax.setA('shortcuts', keys); ax.saveSettings(true); };
+    find.oninput=filter;
+    find.onkeydown=e=>{
+      if(e.key==='Escape'&&find.value){e.stopPropagation();find.value='';filter();}
+    };
+    undo.onclick=()=>{
+      if(mapping(ax.A.shortcuts)===applied){
+        save(previous,t('Предыдущее назначение восстановлено','Previous shortcuts restored'));
+      }else notice.textContent=t('Сочетания изменены в другом окне','Shortcuts changed in another window');
+      undo.hidden=true;
+    };
+    keyboardHost.append(find,status,table);
+    $('keyReset').onclick=()=>save(keys,t('Исходные сочетания восстановлены','Default shortcuts restored'));
     const tz = $('secondZone');
     for (const z of zones) tz.add(new Option(z.replaceAll('_',' '), z));
     $('savePalette').onclick = () => {
@@ -96,7 +164,7 @@ const personal = (() => {
     buildSettings(ax);
     const keysNow = mapping(ax.A.shortcuts);
     for (const el of document.querySelectorAll('[data-shortcut]')) el.value = keysNow[Number(el.dataset.shortcut)];
-    for (const el of document.querySelectorAll('[data-keyhint]')) el.textContent = label(el.dataset.keyhint);
+    for (const el of document.querySelectorAll('[data-keyhint]')) el.textContent = label(el.dataset.keyhint) || t('Без сочетания','Unassigned');
     const list = document.getElementById('savedPalettes');
     const current = themes(ax.A);
     const signature = JSON.stringify(current);

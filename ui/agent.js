@@ -42,9 +42,9 @@ function createAgent(ax, api) {
     'hard_reload', 'find', 'history', 'downloads', 'task_manager', 'bookmark', 'bookmarks_bar', 'fullscreen', 'print', 'mute', 'zoom_in',
     'zoom_out', 'zoom_reset', 'view_source']);
   const KEY_NOTE = {
-    new_tab: 'Открыта новая вкладка.', new_window: 'Открыто новое окно.', new_incognito_window: 'Открыто окно инкогнито.', restore_tab: 'Закрытая вкладка вернулась.',
-    back: 'Назад.', forward: 'Вперёд.', reload: 'Страница обновляется.', hard_reload: 'Страница обновляется без кэша.', bookmark: 'Закладка переключена.',
-    zoom_in: 'Масштаб больше.', zoom_out: 'Масштаб меньше.', zoom_reset: 'Обычный масштаб.',
+    new_tab: uiText('Открыта новая вкладка.'), new_window: uiText('Открыто новое окно.'), new_incognito_window: uiText('Открыто окно инкогнито.'), restore_tab: uiText('Закрытая вкладка вернулась.'),
+    back: uiText('Назад.'), forward: uiText('Вперёд.'), reload: uiText('Страница обновляется.'), hard_reload: uiText('Страница обновляется без кэша.'), bookmark: uiText('Закладка переключена.'),
+    zoom_in: uiText('Масштаб больше.'), zoom_out: uiText('Масштаб меньше.'), zoom_reset: uiText('Обычный масштаб.'),
   };
   const TAB_OPS = new Set(['switch', 'close', 'reload', 'duplicate', 'pin', 'unpin', 'mute', 'unmute', 'close_others', 'close_right']);
   // Служебные экраны Silqo: модели — словами, без адреса.
@@ -132,7 +132,7 @@ function createAgent(ax, api) {
     const say = String(r.say || '').trim();
     // Фраза модели — главное; заметки о действиях — когда она промолчала или что-то не вышло.
     const text = [say || notes.filter((n) => !n.bad).map((n) => n.text).join(' '), ...notes.filter((n) => n.bad).map((n) => n.text)]
-      .filter(Boolean).join(' ') || 'Готово.';
+      .filter(Boolean).join(' ') || uiText('Готово.');
     const undo = undos.length ? () => { for (const u of undos.reverse()) u(); } : null;
     // «Открой настройки внешнего вида» — сразу туда, карточка раздела остаётся в чате.
     return { text, undo, rows, secs: secs.length ? secs : undefined, reveal: secs[0]?.id };
@@ -148,11 +148,11 @@ function createAgent(ax, api) {
         if (!KEYS.has(a.k)) return null;
         if (a.k === 'new_incognito_window' && ax.incognito) return null;
         ax.send({ cmd: 'hotkey', action: a.k });
-        return { note: note(KEY_NOTE[a.k] || 'Готово.') };
+        return { note: note(KEY_NOTE[a.k] || uiText('Готово.')) };
       }
       case 'set': {
         const res = api.set(String(a.ref || ''), a.value, at);
-        if (!res) return { note: note('Такой настройки не нашлось.', true) };
+        if (!res) return { note: note(uiText('Такой настройки не нашлось.'), true) };
         return { note: note(res.text, !!res.bad), undo: res.undo, row: res.row };
       }
       case 'show': {
@@ -167,7 +167,7 @@ function createAgent(ax, api) {
         const q = String(a.q || '').trim().slice(0, 300);
         if (!q) return null;
         ax.findOnPage(q);
-        return { note: note(`Ищу на странице «${q}».`) };
+        return { note: note(`${uiText('Ищу на странице')} «${q}».`) };
       }
       default: return null;
     }
@@ -184,19 +184,19 @@ function createAgent(ax, api) {
     // Схема — только http(s); «site.ru:8080» и «localhost:3000» — адрес с портом, не схема.
     const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(input)?.[1]?.toLowerCase();
     if (scheme && scheme !== 'http' && scheme !== 'https' && !/^(localhost|[\w-]+(\.[\w-]+)+):\d+(\/|$)/i.test(input)) {
-      return { note: note('Такой адрес открыть нельзя.', true) };
+      return { note: note(uiText('Такой адрес открыть нельзя.'), true) };
     }
     const here = a.new === false && active();
     ax.send(here ? { cmd: 'navigate', input } : { cmd: 'new_tab', input });
     const site = hostOf(/^https?:/i.test(input) ? input : '');
-    return { note: note(site ? `Открываю ${site}.` : `Ищу «${input}».`) };
+    return { note: note(site ? `${uiText('Открываю')} ${site}.` : `${uiText('Ищу')} «${input}».`) };
   }
 
   function tabAct(a) {
     if (!TAB_OPS.has(a.op)) return null;
     const all = tabs();
     const ids = (Array.isArray(a.ids) ? a.ids : a.id != null ? [a.id] : []).map(Number).filter((id) => all.some((t) => t.id === id));
-    if ((a.ids != null || a.id != null) && !ids.length) return { note: note('Таких вкладок уже нет.', true) };
+    if ((a.ids != null || a.id != null) && !ids.length) return { note: note(uiText('Таких вкладок уже нет.'), true) };
     const list = ids.length ? ids.map((id) => all.find((t) => t.id === id)) : [active()].filter(Boolean);
     if (!list.length) return null;
     const first = list[0];
@@ -205,35 +205,35 @@ function createAgent(ax, api) {
     switch (a.op) {
       case 'switch':
         ax.send({ cmd: 'activate_tab', id: first.id });
-        return { note: note(`Переключаю на «${first.title || hostOf(first.url) || 'вкладку'}».`) };
+        return { note: note(`${uiText('Переключаю на')} «${first.title || hostOf(first.url) || uiText('вкладку')}».`) };
       case 'close':
         for (const t of list) ax.send({ cmd: 'close_tab', id: t.id });
-        return { note: note(n > 1 ? `Закрыто вкладок: ${n}.` : 'Вкладка закрыта.'), undo: restore(n) };
+        return { note: note(n > 1 ? `${uiText('Закрыто вкладок')}: ${n}.` : uiText('Вкладка закрыта.')), undo: restore(n) };
       case 'close_others': {
         const k = all.filter((t) => t.id !== first.id && !t.pinned).length;
-        if (!k) return { note: note('Других вкладок нет.') };
+        if (!k) return { note: note(uiText('Других вкладок нет.')) };
         ax.send({ cmd: 'close_other_tabs', id: first.id });
-        return { note: note(`Закрыто вкладок: ${k}.`), undo: restore(k) };
+        return { note: note(`${uiText('Закрыто вкладок')}: ${k}.`), undo: restore(k) };
       }
       case 'close_right': {
         const k = all.slice(all.indexOf(first) + 1).filter((t) => !t.pinned).length;
-        if (!k) return { note: note('Справа вкладок нет.') };
+        if (!k) return { note: note(uiText('Справа вкладок нет.')) };
         ax.send({ cmd: 'close_tabs_right', id: first.id });
-        return { note: note(`Закрыто вкладок: ${k}.`), undo: restore(k) };
+        return { note: note(`${uiText('Закрыто вкладок')}: ${k}.`), undo: restore(k) };
       }
       case 'reload':
         for (const t of list) ax.send({ cmd: 'reload_tab', id: t.id });
-        return { note: note(n > 1 ? 'Вкладки обновляются.' : 'Вкладка обновляется.') };
+        return { note: note(n > 1 ? uiText('Вкладки обновляются.') : uiText('Вкладка обновляется.')) };
       case 'duplicate':
         for (const t of list) ax.send({ cmd: 'duplicate_tab', id: t.id });
-        return { note: note('Копия вкладки открыта.') };
+        return { note: note(uiText('Копия вкладки открыта.')) };
       case 'pin':
       case 'unpin': {
         const pin = a.op === 'pin';
         const todo = list.filter((t) => !!t.pinned !== pin);
         for (const t of todo) ax.send({ cmd: 'pin_tab', id: t.id, pinned: pin });
         const undo = todo.length ? () => { for (const t of todo) ax.send({ cmd: 'pin_tab', id: t.id, pinned: !pin }); } : null;
-        return { note: note(pin ? 'Вкладка закреплена.' : 'Вкладка откреплена.'), undo };
+        return { note: note(pin ? uiText('Вкладка закреплена.') : uiText('Вкладка откреплена.')), undo };
       }
       case 'mute':
       case 'unmute': {
@@ -241,7 +241,7 @@ function createAgent(ax, api) {
         const todo = list.filter((t) => !!t.muted !== mute);
         for (const t of todo) ax.send({ cmd: 'toggle_mute', id: t.id });
         const undo = todo.length ? () => { for (const t of todo) ax.send({ cmd: 'toggle_mute', id: t.id }); } : null;
-        return { note: note(mute ? 'Звук выключен.' : 'Звук включён.'), undo };
+        return { note: note(mute ? uiText('Звук выключен.') : uiText('Звук включён.')), undo };
       }
       default: return null;
     }

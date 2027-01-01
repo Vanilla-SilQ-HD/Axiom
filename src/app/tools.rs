@@ -1,5 +1,8 @@
 //! Команды работают с проверенной вкладкой этого окна. При смене документа
 //! запоздалый кадр или ответ страницы игнорируется, в том числе при перезагрузке.
+mod photo;
+pub(super) mod watch;
+
 use super::App;
 use crate::{
     events::UserEvent,
@@ -18,6 +21,8 @@ type Result<T> = std::result::Result<T, Error>;
 #[derive(Default)]
 pub(super) struct State {
     thumb: Option<(TabId, Instant)>,
+    photo_number: u32,
+    upload: Option<photo::Upload>,
     pending: Option<(TabId, Instant)>,
     pub(super) article: Option<Article>,
     pub(super) article_project: Option<String>,
@@ -35,6 +40,9 @@ pub(crate) struct Event {
 enum Answer {
     Text(String),
     Selection(String),
+    Track(watch::Mode, String),
+    Measure(String),
+    Edit { bytes: Option<Vec<u8>>, full: bool },
     Image { bytes: Option<Vec<u8>>, thumb: bool },
 }
 
@@ -96,6 +104,7 @@ fn status(error: Error) -> &'static str {
 
 impl App {
     pub(super) fn page_navigated(&mut self, id: TabId) {
+        self.monitor.cancel(id);
         let s = &mut self.win_mut().page_tools;
         if s.clip.as_ref().is_some_and(|(t, _, _)| *t == id) {
             s.clip = None;
@@ -121,9 +130,9 @@ impl App {
         {
             return;
         }
-        let _ = self.take_photo(id, true);
+        let _ = self.take_photo(id, true, false);
     }
-    fn take_photo(&mut self, id: TabId, thumb: bool) -> Result<()> {
+    fn take_photo(&mut self, id: TabId, thumb: bool, edit: bool) -> Result<()> {
         let t = self
             .tabs
             .get(id)
@@ -140,7 +149,11 @@ impl App {
                 id,
                 url,
                 start,
-                answer: Answer::Image { thumb, bytes },
+                answer: if edit {
+                    Answer::Edit { bytes, full: false }
+                } else {
+                    Answer::Image { thumb, bytes }
+                },
             }));
         }) {
             return Err(Error::Empty);
@@ -167,6 +180,12 @@ impl App {
             answer,
         } = event;
         if win != self.cur || self.win().private {
+            return;
+        }
+        if let Answer::Track(mode, text) = answer {
+            if let Err(e) = self.checked_article(id, &url, start, mode, &text) {
+                self.tool_result(status(e));
+            }
             return;
         }
         let same = self
@@ -198,6 +217,11 @@ impl App {
             return self.tool_result("changed");
         }
         let result = match answer {
+            Answer::Measure(raw) => self.full_photo(id, url, &raw),
+            Answer::Edit {
+                bytes: Some(bytes),
+                full,
+            } => self.show_photo(&bytes, full),
             Answer::Selection(data) => {
                 let text = serde_json::from_str::<String>(&data).unwrap_or_default();
                 if text.trim().is_empty() {
@@ -223,7 +247,7 @@ impl App {
             }
             Answer::Image {
                 bytes: Some(bytes), ..
-            } => self.save_screenshot(&bytes),
+            } => self.save_screenshot(&bytes, false),
             _ => Err(Error::Empty),
         };
         if let Err(e) = result {
@@ -231,7 +255,7 @@ impl App {
         }
     }
 
-    fn save_screenshot(&self, bytes: &[u8]) -> Result<()> {
+    fn save_screenshot(&self, bytes: &[u8], editing: bool) -> Result<()> {
         let lang = self.settings.ui_language;
         let name = format!("Silqo-{}.png", crate::storage::now_secs());
         let Some(path) = dialog::pick(
@@ -245,6 +269,9 @@ impl App {
             crate::downloads::folder().as_deref(),
             Some(&name),
         ) else {
+            if editing {
+                self.tool_result("cancel");
+            }
             return Ok(());
         };
         write_png(path, bytes)?;
@@ -297,6 +324,23 @@ impl App {
                 }
                 self.win_mut().page_tools.pending = Some((id, start));
             }
+            ToolAction::Version { tab } => {
+                self.target_page(&tab)?;
+                self.check_article(tab.id, watch::Mode::Save)?;
+            }
+            ToolAction::Watch { tab, minutes } => {
+                self.target_page(&tab)?;
+                self.check_article(tab.id, watch::Mode::Start(minutes))?;
+            }
+            ToolAction::Watches {} => self.push_watches()?,
+            ToolAction::EditWatch { change } => self.edit_watch(change)?,
+            ToolAction::Compare { url, first, second } => {
+                let (before, after) = offline::compare(&self.paths, &url, first, second)?;
+                self.send(&ToUi::ArticlePair {
+                    before: &before,
+                    after: &after,
+                });
+            }
             ToolAction::Qr { tab } => {
                 let t = self.target_page(&tab)?;
                 self.send(&ToUi::QrCode {
@@ -306,7 +350,23 @@ impl App {
             }
             ToolAction::Capture { tab } => {
                 self.target_page(&tab)?;
-                self.take_photo(tab.id, false)?;
+                self.take_photo(tab.id, false, false)?;
+            }
+            ToolAction::EditCapture { tab, full } => {
+                self.target_page(&tab)?;
+                if full {
+                    self.measure_photo(tab.id)?;
+                } else {
+                    self.take_photo(tab.id, false, true)?;
+                }
+            }
+            ToolAction::ImageChunk {
+                token,
+                offset,
+                data,
+                done,
+            } => {
+                self.image_chunk(token, offset, &data, done)?;
             }
             ToolAction::List {} => self.send(&ToUi::OfflineList {
                 items: offline::list(&self.paths)?,
@@ -334,6 +394,7 @@ impl App {
             }
             ToolAction::Dismiss {} => {
                 let s = &mut self.win_mut().page_tools;
+                s.upload = None;
                 s.article = None;
                 s.article_project = None;
                 s.clip = None;
