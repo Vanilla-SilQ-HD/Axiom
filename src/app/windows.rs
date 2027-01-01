@@ -61,6 +61,7 @@ impl Win {
             window,
             private,
             library_open: false,
+            notebook_open: false,
             content: None,
             ai_rect: None,
             overlay: false,
@@ -805,9 +806,14 @@ impl App {
         let Some(index) = self.wins.iter().position(|w| w.id == win) else {
             return;
         };
+        self.recovery.forget_backup(win);
+        if remember && !self.wins[index].private {
+            self.remember_window(win);
+        }
         // Закрывают последнее обычное окно, а окна инкогнито ещё открыты: сессия
         // запоминает его, как при выходе из Axiom, — окна инкогнито её уже не меняют.
         if !self.wins[index].private && self.wins.iter().filter(|w| !w.private).count() == 1 {
+            self.checkpoint(true);
             self.save_session();
         }
         self.enter(win);

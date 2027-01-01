@@ -13,11 +13,18 @@
 <link rel="stylesheet" href="dlpage.css">
 <link rel="stylesheet" href="passwords.css">
 <link rel="stylesheet" href="tab-library.css">
+<link rel="stylesheet" href="desk.css">
+<link rel="stylesheet" href="sync.css">
 <style id="userCss"></style>
 </head>
 <body>
 <div class="wall" id="wall" aria-hidden="true"></div>
 <div id="app" class="app" data-layout="one">
+  <div id="focusStrip" data-drag hidden>
+    <span data-i="moon"></span><span id="focusTitle"></span>
+    <time id="focusTimer" role="timer"></time>
+    <button id="focusExit" title="Выйти из режима концентрации (Ctrl+Shift+F)">Завершить</button>
+  </div>
   <header class="bar" id="row1" data-drag></header>
   <div class="bar row2" id="row2" data-drag></div>
   <nav class="bmbar" id="bmbar" aria-label="Панель закладок" data-drag hidden>
@@ -28,6 +35,13 @@
   <div class="main" id="main">
     <aside class="side" id="side" data-drag>
       <div class="side-top" id="sideTop" data-drag></div>
+      <label id="sideFind" data-nodrag>
+        <span data-i="search"></span>
+        <input id="sideQuery" autocomplete="off" spellcheck="false" maxlength="256" placeholder="Поиск по вкладкам" aria-label="Поиск по вкладкам и группам">
+        <output id="sideCount" for="sideQuery"></output>
+        <button id="sideClear" class="ib sm" data-i="x" title="Очистить поиск" aria-label="Очистить поиск" hidden></button>
+      </label>
+      <div id="sideGrip" role="separator" aria-label="Ширина панели вкладок" aria-valuemin="228" aria-valuemax="420" aria-valuenow="228" aria-orientation="vertical" title="Потяните за край. Двойной щелчок вернёт исходную ширину" tabindex="0" data-nodrag></div>
     </aside>
 
     <section class="content nt" id="content">
@@ -60,6 +74,50 @@
       </div>
     </section>
 
+    <aside id="desk" aria-label="Боковая панель" hidden>
+      <header class="desk-heading">
+        <h2 id="deskTitle"></h2>
+        <button id="deskSync" class="ib sm" data-i="swap" title="Синхронизация Silqo" aria-label="Синхронизация Silqo" aria-haspopup="dialog"></button>
+        <button id="deskLibrary" class="ib sm" data-i="library" title="Библиотека вкладок" aria-label="Библиотека вкладок"></button>
+        <button id="deskClose" class="ib sm" data-i="x" title="Закрыть" aria-label="Закрыть"></button>
+      </header>
+      <nav id="deskNav" aria-label="Разделы панели">
+        <button data-view="bookmarks"><span data-i="star"></span><span>Закладки</span></button>
+        <button data-view="notes"><span data-i="pen"></span><span>Заметки</span></button>
+        <button data-view="reading"><span data-i="clock"></span><span>Чтение</span></button>
+      </nav>
+      <section id="deskList">
+        <div class="desk-tools">
+          <label><span data-i="search"></span><input id="deskQuery" type="search" autocomplete="off" spellcheck="false" maxlength="256" placeholder="Поиск" aria-label="Поиск"></label>
+          <select id="deskFilter" aria-label="Фильтр записей" hidden></select>
+        </div>
+        <button id="deskAdd" class="desk-cta" hidden></button>
+        <div id="deskRows"></div>
+        <button id="deskMore" hidden>Показать ещё</button>
+      </section>
+      <section id="deskEdit" hidden>
+        <div class="desk-edit-bar">
+          <button id="deskBack" class="ib sm" data-i="back" title="К списку" aria-label="К списку"></button>
+          <span id="deskSaved" role="status"></span>
+          <button id="deskSave" class="desk-cta">Сохранить</button>
+        </div>
+        <input id="noteTitle" placeholder="Заголовок" aria-label="Заголовок" maxlength="240" autocomplete="off">
+        <textarea id="noteBody" placeholder="Текст заметки" aria-label="Текст заметки" maxlength="32000" autocomplete="off"></textarea>
+        <div id="noteLink"></div>
+        <button id="deskDiscard" class="desk-cta" hidden>Выйти без сохранения</button>
+      </section>
+      <p role="status" id="deskMessage" hidden></p>
+      <footer id="deskFocus">
+        <button id="focusStart" title="Режим концентрации (Ctrl+Shift+F)"><span data-i="moon"></span><span>Концентрация</span></button>
+        <select id="focusLength" aria-label="Длительность">
+          <option value="0">Без таймера</option>
+          <option value="15">15 мин</option>
+          <option value="25" selected>25 мин</option>
+          <option value="45">45 мин</option>
+          <option value="60">60 мин</option>
+        </select>
+      </footer>
+    </aside>
     <div class="resizer" id="aiResizer" title="Потяните, чтобы изменить ширину"></div>
     <!-- Панель ИИ: сверху Google AI Mode — нативная панель Rust ложится ровно на #aiBody,
          под ним разговор с помощником и строка (ui/helper.js), как поле в самом Google. -->
@@ -174,6 +232,7 @@
     <button class="ib" id="extensionsBtn" title="Расширения" aria-label="Расширения" data-i="puzzle" hidden></button>
     <button class="ib net" id="netBtn" data-i="net" aria-pressed="false" hidden></button>
     <button class="ib" id="aiBtn" title="AI Mode (Ctrl+K)" data-i="sparkles"></button>
+    <button class="ib" id="deskBtn" title="Боковая панель (Ctrl+Shift+E)" aria-label="Боковая панель" aria-controls="desk" aria-expanded="false" data-i="layers"></button>
     <button class="ib" id="libraryBtn" title="Библиотека вкладок (Ctrl+Shift+A)" aria-label="Библиотека вкладок" aria-haspopup="dialog" aria-controls="libraryDialog" data-i="library"></button>
     <button class="ib" id="profileBtn" title="Профили Silqo" aria-label="Профили Silqo" aria-haspopup="dialog" aria-controls="profileDialog" data-i="profile"></button>
     <button class="ib" id="setBtn" title="Настройки (Ctrl+,)" data-i="sliders"></button>
@@ -188,16 +247,78 @@
   <div class="grow" id="growA" data-drag></div>
 </div>
 
+<dialog id="syncDialog" aria-labelledby="syncTitle">
+  <header class="lib-head">
+    <span class="lib-mark" data-i="swap"></span>
+    <h2 id="syncTitle">Синхронизация Silqo</h2>
+    <button class="ib" id="syncClose" data-i="x" aria-label="Закрыть" title="Закрыть"></button>
+  </header>
+  <div id="syncScroll">
+    <p id="syncIntro">Объединяет закладки, коллекции, сохранённые вручную сессии, заметки и список чтения. Удаления не передаются. Пароли, cookies, настройки и история остаются на устройстве.</p>
+    <div id="syncSetup">
+      <nav id="syncMode" aria-label="Способ синхронизации">
+        <button data-transport="folder" aria-pressed="true"><span data-i="folder"></span><span>Общая папка</span></button>
+        <button data-transport="server" aria-pressed="false"><span data-i="database"></span><span>Свой сервер</span></button>
+      </nav>
+      <section id="syncFolderForm">
+        <p>Выберите общую папку, например в Syncthing или OneDrive, либо готовый каталог Silqo Sync внутри неё.</p>
+        <div class="sync-input">
+          <output id="syncFolder"></output>
+          <button id="syncPick" class="btn">Выбрать папку</button>
+        </div>
+      </section>
+      <section id="syncServerForm" hidden>
+        <div class="sync-input">
+          <label for="syncBase">Адрес сервера</label>
+          <button id="syncGuide">Как запустить сервер</button>
+        </div>
+        <input id="syncBase" type="url" autocomplete="off" spellcheck="false" maxlength="1024" placeholder="https://sync.example.org">
+        <label for="syncToken">Токен сервера</label>
+        <input id="syncToken" type="password" maxlength="128" autocomplete="new-password" spellcheck="false" placeholder="Из файла server-token">
+      </section>
+      <div id="syncKeyArea">
+        <div class="sync-input">
+          <label for="syncKey">Ключ синхронизации</label>
+          <button id="syncGenerate">Создать ключ</button>
+        </div>
+        <div class="sync-input">
+          <input id="syncKey" type="password" autocomplete="new-password" spellcheck="false" maxlength="80" placeholder="64 шестнадцатеричных символа">
+          <button id="syncReveal" class="ib" title="Показать ключ" aria-label="Показать ключ" data-i="eye"></button>
+          <button id="syncCopy" class="ib" title="Скопировать ключ" aria-label="Скопировать ключ" data-i="copy"></button>
+        </div>
+        <p>Создайте ключ один раз и сохраните его отдельно. Введите тот же ключ на других устройствах и после перезапуска. Восстановить его через сервер нельзя.</p>
+      </div>
+      <label id="syncRemember" hidden><input type="checkbox" id="syncKept"><span>Я сохранил ключ отдельно</span></label>
+      <label class="sync-check"><input type="checkbox" id="syncAuto"><span>Повторять каждые 5 минут до выхода из Silqo</span></label>
+    </div>
+    <section id="syncLive" hidden>
+      <h3 id="syncConnected"></h3>
+      <p id="syncTarget"></p>
+      <p id="syncLast"></p>
+      <div id="syncStats"></div>
+      <p id="syncInterval"></p>
+    </section>
+    <p id="syncMessage" role="status" hidden></p>
+  </div>
+  <footer>
+    <button id="syncDisconnect" class="btn" hidden>Отключить</button>
+    <button id="syncGo" class="btn primary">Подключить и синхронизировать</button>
+  </footer>
+</dialog>
+
 <dialog id="libraryDialog" aria-labelledby="libraryTitle">
   <div class="lib-head">
     <span class="lib-mark" data-i="library"></span>
     <h2 id="libraryTitle">Библиотека вкладок</h2>
     <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd>
+    <button id="libraryBackup" class="lib-backup-btn" title="Резервная копия" aria-label="Резервная копия"><span data-i="database"></span><span>Резервная копия</span></button>
     <button class="ib" id="libraryClose" data-i="x" aria-label="Закрыть" title="Закрыть"></button>
   </div>
   <nav id="libraryNav" aria-label="Библиотека вкладок">
     <button data-section="tabs"><span data-i="layers"></span>Вкладки</button>
     <button data-section="sessions"><span data-i="windows"></span>Сессии</button>
+    <button data-section="recent"><span data-i="undo"></span>Закрытые</button>
+    <button data-section="archive"><span data-i="clock"></span>Снимки</button>
     <button data-section="collections"><span data-i="folder"></span>Коллекции</button>
     <button data-section="duplicates"><span data-i="copy"></span>Дубликаты</button>
   </nav>
@@ -308,8 +429,12 @@
 <script src="adblock.js"></script>
 <script src="warp.js"></script>
 <script src="profiles.js"></script>
+<script src="recovery.js"></script>
 <script src="tab-library.js"></script>
 <script src="barfit.js"></script>
+<script src="vertical-tabs.js"></script>
+<script src="desk.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -33,6 +33,9 @@ pub enum Hotkey {
     ToggleAi,
     Find,
     TabLibrary,
+    VerticalTabs,
+    Desk,
+    FocusMode,
     Settings,
     /// Ctrl+H: вкладка истории.
     History,
@@ -81,6 +84,9 @@ impl Hotkey {
             "toggle_ai" => Self::ToggleAi,
             "find" => Self::Find,
             "tab_library" => Self::TabLibrary,
+            "vertical_tabs" => Self::VerticalTabs,
+            "desk" => Self::Desk,
+            "focus_mode" => Self::FocusMode,
             "settings" => Self::Settings,
             "history" => Self::History,
             "bookmark" => Self::Bookmark,
@@ -127,6 +133,9 @@ impl Hotkey {
             Self::ToggleAi => "toggle_ai".into(),
             Self::Find => "find".into(),
             Self::TabLibrary => "tab_library".into(),
+            Self::VerticalTabs => "vertical_tabs".into(),
+            Self::Desk => "desk".into(),
+            Self::FocusMode => "focus_mode".into(),
             Self::Settings => "settings".into(),
             Self::History => "history".into(),
             Self::Bookmark => "bookmark".into(),
@@ -154,6 +163,9 @@ impl Hotkey {
                 | Self::ToggleAi
                 | Self::Find
                 | Self::TabLibrary
+                | Self::VerticalTabs
+                | Self::Desk
+                | Self::FocusMode
                 | Self::Settings
                 | Self::History
                 | Self::Downloads
@@ -245,6 +257,9 @@ impl Hotkey {
             (VK_COMMA, true, false, false) => Self::Settings,
             (v, true, false, false) if v == key(b'D') => Self::Bookmark,
             (v, true, true, false) if v == key(b'A') => Self::TabLibrary,
+            (v, true, true, false) if v == key(b'Y') => Self::VerticalTabs,
+            (v, true, true, false) if v == key(b'E') => Self::Desk,
+            (v, true, true, false) if v == key(b'F') => Self::FocusMode,
             (v, true, true, false) if v == key(b'B') => Self::BookmarksBar,
             (v, true, false, false) if v == key(b'J') => Self::Downloads,
             (v, true, false, false) if v == key(b'H') => Self::History,
@@ -532,6 +547,9 @@ mod tests {
             Hotkey::Downloads,
             Hotkey::BookmarksBar,
             Hotkey::TabLibrary,
+            Hotkey::VerticalTabs,
+            Hotkey::Desk,
+            Hotkey::FocusMode,
             Hotkey::Fullscreen,
         ] {
             assert_eq!(Hotkey::parse(&h.name()), Some(h));
@@ -586,6 +604,18 @@ mod tests {
             Some(Hotkey::TabLibrary)
         );
         assert!(Hotkey::TabLibrary.is_ui());
+        for (letter, action) in [
+            (b'Y', Hotkey::VerticalTabs),
+            (b'E', Hotkey::Desk),
+            (b'F', Hotkey::FocusMode),
+        ] {
+            assert!(action.is_ui());
+            assert_eq!(
+                Hotkey::from_vk(u32::from(letter), true, true, false),
+                Some(action)
+            );
+            assert_eq!(Hotkey::from_vk(u32::from(letter), true, true, true), None);
+        }
         assert_eq!(Hotkey::from_vk(u32::from(b'A'), true, false, false), None);
         // Ctrl+Shift+H и Ctrl+Alt+H (AltGr) — не история.
         assert_eq!(Hotkey::from_vk(u32::from(b'H'), true, true, false), None);

@@ -1,6 +1,6 @@
 /* Библиотека вкладок и избранные сессии на новой вкладке. */
 #libraryDialog{
-  width:min(694px,calc(100% - 32px));height:min(526px,calc(100% - 40px));max-width:none;max-height:none;
+  width:min(794px,calc(100% - 32px));height:min(580px,calc(100% - 40px));max-width:none;max-height:none;
   padding:0;border:1px solid var(--line);border-radius:calc(var(--r)*1.75);background:var(--s1);color:var(--t1);
   box-shadow:var(--shadow);overflow:hidden;--lib-pad:22px;--lib-tint:color-mix(in oklab,var(--acc) 12%,var(--s1))}
 #libraryDialog[open]{display:flex;flex-direction:column;animation:fade var(--d1) var(--e) both}
@@ -20,7 +20,7 @@
 .lib-head kbd{font:500 11px var(--font);padding:3px 6px;border-radius:5px;border:1px solid var(--line);color:var(--t2)}
 #libraryClose{margin-left:10px}
 #libraryNav{gap:4px;padding:4px;margin:0 var(--lib-pad) 16px;border-radius:var(--r);background:var(--bg)}
-#libraryNav button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:500;min-height:34px;
+#libraryNav button{flex:1 0 auto;padding-inline:5px;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:500;min-height:34px;
   color:var(--t2);border-radius:calc(var(--r)*.72);transition:color var(--d1),background var(--d1)}
 #libraryNav button:hover{color:var(--t1)}
 #libraryNav button[aria-pressed=true]{color:var(--t1);background:var(--s2);box-shadow:0 1px 3px #0001}
@@ -90,14 +90,61 @@
 #libraryMessage{padding:10px var(--lib-pad);margin:0;border-top:1px solid var(--line);color:var(--acc);overflow-wrap:anywhere}
 #libraryMessage.error{color:#ff9797}
 [data-mode=light] #libraryMessage.error{color:#aa202d}
+.lib-backup-btn,.lib-check,.lib-branch,.lib-choose,.lib-option{display:flex;align-items:center;gap:9px}
+.lib-backup-btn{font-size:.92em;margin-left:12px;padding:7px 10px;border-radius:var(--r);color:var(--t2)}
+.lib-backup-btn:hover,.lib-backup-btn[aria-pressed=true]{color:var(--acc);background:var(--lib-tint)}
+#libraryDialog .lib-active{color:var(--acc);background:var(--lib-tint)}
+.lib-check,.lib-branch{cursor:pointer;line-height:1.35}
+.lib-time{flex:none;color:var(--t2);font-size:.89em}
+.lib-branch{border-radius:calc(var(--r)*.7);min-height:34px;padding:7px 10px;overflow-wrap:anywhere;font-weight:550}
+.lib-window{background:var(--lib-tint);color:var(--t1);margin-block:5px}
+.lib-space{margin-left:15px;color:var(--acc)}
+.lib-group{margin-left:28px;color:var(--t2)}
+.lib-branch:hover,.lib-choose:hover{background:var(--s2)}
+.lib-restore{margin-left:17px;cursor:pointer;min-height:46px}
+.lib-restore.in-group{margin-left:36px}
+.lib-restore:has(input:disabled){opacity:.5;cursor:default}
+.lib-restore .lib-copy{flex:1}
+.lib-transfer,.lib-work{max-width:555px;display:flex;flex-direction:column;gap:8px;margin:0 auto;width:100%;padding:4px 8px}
+.lib-transfer>.lib-copy{padding:5px 10px}
+.lib-transfer>.lib-note{margin-top:5px}
+.lib-choose,.lib-option{border-radius:var(--r);padding:11px 14px;min-height:42px}
+.lib-choose{padding:19px 16px;gap:14px;text-align:left;border:1px solid var(--line);transition:background var(--d1)}
+.lib-choose .lib-copy{flex:1}
+.lib-choose .lib-copy small,.lib-work .lib-copy small{white-space:normal;line-height:1.5}
+.lib-option{background:var(--bg);line-height:1.4;gap:12px;flex-wrap:wrap}
+.lib-option small{color:var(--t2);font-size:.92em;overflow-wrap:anywhere}
+.lib-option .btn,.lib-option.lib-check small{margin-left:auto}
+.lib-option .lib-copy,.lib-description{flex:1;min-width:min(100%,165px)}
+.lib-description{display:flex;flex-direction:column;gap:5px}
+.lib-option .lib-note,.lib-description .lib-note{font-size:.92em}
+.lib-check:has(input:disabled){opacity:.64;cursor:default}
+#libraryFoot .btn{flex:none}
+.lib-transfer .lib-choose .lib-copy b{font-size:1.12em}
+.lib-empty :is(span,strong){overflow-wrap:anywhere;max-width:100%}
+@media (max-width:780px){
+  #libraryNav button span{display:none}
+}
 @media (max-width:650px){
   #libraryDialog{--lib-pad:15px}
   .lib-where{max-width:28%}
+  #libraryNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin-bottom:10px}
+  .lib-backup-btn span+span{display:none}
+  .lib-restore,.lib-space{margin-left:6px}
+  .lib-restore.in-group,.lib-group{margin-left:14px}
+  .lib-time{max-width:88px;text-align:right}
+  #libraryFoot{flex-wrap:wrap;gap:7px}
+  #libraryFoot .btn{margin-left:auto}
+  #libraryDialog .lib-row .ib{width:26px;height:30px}
+  .lib-row:has([data-inspect]) .lib-icon{display:none}
   #libraryNav button span,.lib-head kbd,.lib-row .lib-chip:not(:last-child){display:none}
 }
 @media (max-width:490px){
   #libraryDialog{width:calc(100% - 14px);height:calc(100% - 16px);--lib-pad:12px}
-  #libraryNav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;margin-bottom:10px}
+  #libraryNav{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #libraryNav button{overflow:hidden;padding-inline:2px}
+  .lib-option,.lib-choose{padding:9px}
+  .lib-actions{flex-wrap:wrap}
   #libraryNav button{min-height:29px;font-size:.95em}
   .lib-head{padding-block:11px}
   .lib-head h2{font-size:1.25em}

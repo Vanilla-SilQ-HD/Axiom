@@ -22,7 +22,7 @@ use crate::tabs::{DOWNLOADS, HISTORY, SETTINGS, TASKS};
 const FILE: &str = "session.json";
 pub(super) const MAX_TABS: usize = 500;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedTab {
     pub url: String,
     pub title: String,
@@ -91,7 +91,7 @@ fn is_full_volume(volume: &u8) -> bool {
     *volume >= crate::tabs::volume::FULL
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Session {
     /// Вкладки всех окон по порядку: окно за окном.
     pub tabs: Vec<SavedTab>,

@@ -8,7 +8,7 @@
 //! программе того же пользователя; ключ, привязанный к самому браузеру (в Chrome
 //! и Edge — app-bound encryption), мы не обходим.
 
-mod axiom;
+pub(super) mod axiom;
 mod chromium;
 mod firefox;
 #[cfg(test)]

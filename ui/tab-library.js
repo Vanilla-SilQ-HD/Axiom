@@ -20,6 +20,11 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
   const summary = (s) => tabCount(s.tabs) + ' · ' + s.windows + ' ' + uiPlural(s.windows, 'окно', 'окна', 'окон');
   const tabRef = (t) => ({ id: t.id, url: t.url });
   const errors = {
+    already_open: text('Все выбранные страницы уже открыты.'),
+    archive: text('История сессий недоступна. Проверьте файл session-history.json в профиле.'),
+    backup: text('Не удалось прочитать копию. Выберите файл Silqo в формате JSON до 32 МБ.'),
+    save_copy: text('Копия не записана. Выберите новое имя файла с расширением .json и проверьте доступ к папке.'),
+    partial: text('Не все разделы удалось сохранить. Проверьте свободное место и повторите импорт.'),
     storage: text('Не удалось прочитать или сохранить библиотеку. Проверьте файл tab-library.json в профиле.'),
     name: text('Введите название от 1 до 64 символов.'),
     exists: text('Такое название или адрес уже есть.'),
@@ -38,6 +43,7 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
   let cursor = 0;
   let pageSize = 60;
   let opened = false;
+
 
   function el(tag, cls, label) {
     const node = document.createElement(tag);
@@ -117,6 +123,7 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     tabs = [];
     sessions = [];
     collections = [];
+    recovery.clear();
     detail = null;
     revision = null;
     query.value = '';
@@ -142,8 +149,10 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
   }
 
   function show(next, sub = null) {
+    if (detail?.kind === 'importBackup' && sub !== detail) recovery.discard();
     section = next;
     detail = sub;
+    $('#libraryBackup').setAttribute('aria-pressed', String(section === 'backup'));
     pageSize = 60;
     cursor = 0;
     query.value = '';
@@ -313,6 +322,7 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
       });
       star.dataset.favorite = s.id;
       star.setAttribute('aria-pressed', String(s.favorite));
+      recovery.sessionTools(item, s);
       item.append(star);
       manage(item, s);
     }
@@ -546,6 +556,7 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     rows.replaceChildren();
     foot.replaceChildren();
     search.hidden = tools.hidden = foot.hidden = true;
+    if (recovery.renderSection()) { rows.scrollTop = top; return; }
     if (section === 'tabs') tabList();
     else if (detail?.kind === 'select') selectDuplicates();
     else if (detail?.kind === 'confirm') confirmDuplicates();
@@ -573,10 +584,11 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     rows.scrollTop = top;
   }
 
-  function updateTabs(next) {
+  function updateTabs(next, recent) {
     if (!dialog.open || incognito) return;
     const previous = tabs;
     tabs = next;
+    recovery.recent(recent || []);
     if (section !== 'tabs' && detail?.kind !== 'pick' && (section !== 'duplicates' || detail)) return;
     if (JSON.stringify(previous) !== JSON.stringify(next)) render();
   }
@@ -587,11 +599,18 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     unreadable = false;
     sessions = data.sessions;
     collections = data.collections;
-    if (!['save', 'create', 'rename', 'remove', 'select', 'confirm'].includes(detail?.kind)) render();
+    recovery.active(data.auto_session);
+    if (!['save', 'create', 'rename', 'remove', 'select', 'confirm', 'inspect', 'work', 'historyPolicy', 'exportBackup', 'importBackup', 'backupResult'].includes(detail?.kind)) render();
   }
 
+  const recovery = createLibraryRecovery({
+    rows, tools, query, search, foot, el, glyph, button, tool, message, submit, edit, close, show, heading, empty,
+    caption, row, webMark, titleOf, actionBar, highlight, tabCount, summary, back, render, command,
+    state: () => ({ tabs, revision, sessions, section, detail, open: dialog.open && !incognito }),
+  });
   launch.hidden = incognito;
   launch.onclick = () => open();
+  $('#libraryBackup').onclick = () => { if (!pending) show('backup'); };
   $('#libraryClose').onclick = close;
   nav.onclick = (e) => {
     const next = e.target.closest('button')?.dataset.section;
@@ -604,5 +623,5 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     const r = dialog.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
   });
-  return { open, collect: (t) => open('collections', t), isOpen: () => dialog.open, tabs: updateTabs, list, result, favorites };
+  return { open, recovery, collect: (t) => open('collections', t), isOpen: () => dialog.open, tabs: updateTabs, list, result, favorites };
 }

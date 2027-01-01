@@ -89,6 +89,8 @@
     // Рабочие пространства (переключатель) и открепляемая боковая панель: sideFree —
     // панель откреплена, sideFold — что от неё остаётся: 'icons' — значки, 'hide' — ничего.
     spaces: true, sideFree: false, sideFold: 'icons',
+    sideWidth: 228, sidePosition: 'left', sideDensity: 'normal', sideFilter: true,
+    showDesk: true, deskStart: 'bookmarks',
   };
   const BAR_PARTS = DEFAULTS.barOrder;
   const ACT_PARTS = DEFAULTS.actsOrder;
@@ -279,6 +281,7 @@
   const tm = createTabMenu({
     profile: INCOGNITO ? null : (tab) => profiles.openTab(tab),
     collect: INCOGNITO ? null : (tab) => library.collect(tab),
+    readLater: INCOGNITO ? null : (tab) => desk.queue(tab),
     send, ms, esc, setOverlay, NEWTAB, tabs: () => S.tabs, canRestore: () => S.canRestore, volume: () => SYS.platform !== 'linux',
     active: () => S.active,
     // Группы — только открытого пространства: в группу другого вкладку не поставить.
@@ -310,6 +313,23 @@
   // ---------- узкое окно: кнопки справа, которым не хватило места, — в «»» (ui/barfit.js) ----------
   const profiles = createProfiles({ esc, send, setOverlay, incognito: INCOGNITO });
   const library = createTabLibrary({ send, setOverlay, toast, incognito: INCOGNITO, tabNames: TAB_NAMES });
+  const syncPanel = createSync({ send, setOverlay, copyText, incognito: INCOGNITO });
+  const rail = createVerticalTabs({ send, setA, renderTabs });
+  const desk = createDesk({
+    send, private: INCOGNITO, start: () => A.deskStart, toast, activeTab, setOverlay, layout: queueLayout,
+    library: () => library.open(),
+    beforeOpen() { focusMode.stop(); if (panelOpen()) closeAi(); setPeek(false, true); },
+  });
+  const focusMode = createFocusMode({
+    activeTab, isPage, toast, layout: queueLayout,
+    prepare() {
+      desk.close();
+      if (desk.isOpen()) return false;
+      if (panelOpen()) closeAi();
+      setPeek(false, true);
+      return true;
+    },
+  });
   const bf = createBarFit({ esc, ms, setOverlay, barDown: () => barDown(), layout: () => A.layout });
   // ---------- ссылки на приложения (ui/applink.js) ----------
   const xap = createAppLink({ esc, send, setOverlay });
@@ -383,6 +403,7 @@
       app.classList.toggle('tab-titles', titles);
       fitStrip(true);
     }
+    rail.configure(A);
     placeSide();
     const order = orderOf(A.barOrder, BAR_PARTS);
     const acts = orderOf(A.actsOrder, ACT_PARTS);
@@ -407,7 +428,7 @@
       const slot = before === head ? head.previousElementSibling : before;
       $('#side').append(...(own ? parts('omni', 'tabs', 'acts') : [omni, tabs, actsEl]));
       // Место островка (ui/island.js) — прямо над вкладками, где бы они теперь ни стояли.
-      if (slot && slot !== omni && slot !== actsEl && slot.id !== 'sideTop') $('#side').insertBefore(slot, tabs);
+      if (slot && slot !== omni && slot !== actsEl && !['sideTop', 'sideGrip', 'sideFind'].includes(slot.id)) $('#side').insertBefore(slot, tabs);
       // Название открытого пространства — над его вкладками, переключатель — внизу панели.
       tabs.before(head);
       $('#side').append(spaces);
@@ -424,7 +445,7 @@
       $('#parts').append(pin, head);
     }
     // Кнопки справа: «Обновить» и ответы — всегда первыми, остальные — в своём порядке.
-    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], set: ['#libraryBtn', '#profileBtn', '#setBtn'] };
+    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], set: ['#deskBtn', '#libraryBtn', '#profileBtn', '#setBtn'] };
     // «»» — то, что не влезло в узкое окно, — всегда последней.
     actsEl.append(...['#bivBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
     bf.fit();
@@ -642,6 +663,7 @@
     app.classList.toggle('no-ai-btn', !A.showAiBtn);
     app.classList.toggle('no-net-btn', A.showNetBtn === false);
     bm.configure(A.bookmarksBar !== false);
+    $('#deskBtn').hidden = INCOGNITO || A.showDesk === false;
     applyUserCss(A.customCss);
     renderDs();
     place();
@@ -956,6 +978,7 @@
       grpEls.delete(gid);
       el.remove();
     }
+    const filter = rail.filter(S.tabs, groups, inSpace);
     const shownGroups = new Set();
     const positions = new Map();
     S.tabs.forEach((t, i) => {
@@ -974,7 +997,10 @@
     let open = null;
     for (const t of S.tabs) {
       const g = t.group != null ? groups.get(t.group) : null;
-      if (g && g.id !== open) put(groupLabel(g, counts.get(g.id))).classList.toggle('wsx', !shownGroups.has(g.id));
+      if (g && g.id !== open) {
+        const label = put(groupLabel(g, counts.get(g.id)));
+        label.classList.toggle('wsx', !shownGroups.has(g.id) || (!!filter && !filter.groupIds.has(g.id)));
+      }
       open = g ? g.id : null;
       let el = tabEls.get(t.id);
       if (!el) {
@@ -989,8 +1015,10 @@
       const pair = t.split != null ? S.tabs[positions.get(t.split)] : null;
       const left = !!pair && positions.get(t.id) < positions.get(pair.id);
       const active = t.id === S.active;
-      const visible = inSpace(t);
-      if (!needsPaint(el, [active, visible, t.pinned, g?.id, g?.color, g?.collapsed, t.sleeping,
+      const visible = inSpace(t) && (!filter || filter.ids.has(t.id));
+      const collapsed = !!g?.collapsed && !filter;
+      el.classList.toggle('side-picked', filter?.current === t.id);
+      if (!needsPaint(el, [active, visible, t.pinned, g?.id, g?.color, collapsed, t.sleeping,
         t.loading, t.no_sleep, t.site_no_sleep, pair?.id, left, pair?.title, pair?.url,
         t.title, t.url, t.favicon, t.volume, t.audible, t.muted])) {
         put(el);
@@ -1000,7 +1028,7 @@
       el.classList.toggle('wsx', !visible);
       el.classList.toggle('pin', !!t.pinned);
       el.classList.toggle('grp', !!g);
-      el.classList.toggle('gx', !!g?.collapsed);
+      el.classList.toggle('gx', collapsed);
       if (g) { el.dataset.g = g.id; el.dataset.gc = g.color; } else { delete el.dataset.g; delete el.dataset.gc; }
       el.classList.toggle('zz', !!t.sleeping);
       el.classList.toggle('ld', !!t.loading && !t.sleeping);
@@ -1216,6 +1244,7 @@
       } else if (onSound) {
         send({ cmd: 'toggle_mute', id });
       } else {
+        rail.chosen();
         send({ cmd: 'activate_tab', id });
       }
     };
@@ -1393,7 +1422,7 @@
     if (!free) setPeek(false, true);
     const pin = $('#sidePin');
     pin.innerHTML = icon(free ? 'tack' : 'panelFree');
-    pin.title = free ? uiText('Закрепить панель') : uiText('Открепить панель: она спрячется и будет выезжать, когда мышь у левого края окна');
+    pin.title = free ? uiText('Закрепить панель') : uiText('Открепить панель и открывать её у края окна');
     pin.setAttribute('aria-label', free ? uiText('Закрепить панель') : uiText('Открепить панель'));
     pin.setAttribute('aria-pressed', String(free));
   }
@@ -1425,13 +1454,20 @@
       setPeek(false);
     }, delay);
   }
-  // Мышь левее страницы (полоса значков, край окна) — панель выезжает, если задержалась
+  // Мышь у края окна (полоса значков или отступ) — панель выезжает, если задержалась
   // там хоть немного: проскочившая к краю экрана мышь её не дёргает.
   let peekSoon = 0;
   document.addEventListener('mousemove', (e) => {
-    if (!freeSide() || app.classList.contains('peek')) return;
-    const edge = $('#content').getBoundingClientRect().left;
-    if (e.clientX < edge && !overlayReasons.has('onb')) {
+    if (!freeSide()) return;
+    const right = app.dataset.side === 'right';
+    const bounds = $('#side').getBoundingClientRect();
+    const near = right ? e.clientX >= Math.min(bounds.left, innerWidth - 8) : e.clientX <= Math.max(bounds.right, 8);
+    if (app.classList.contains('peek')) {
+      // У самого края курсор может перескочить отступ, не задев саму панель.
+      if (sideHover && !near) { sideHover = false; foldLater(); }
+      return;
+    }
+    if (near && !overlayReasons.has('onb') && !app.classList.contains('focused-page')) {
       if (!peekSoon) peekSoon = setTimeout(() => { peekSoon = 0; sideHover = true; setPeek(true); }, 90);
     } else if (peekSoon) { clearTimeout(peekSoon); peekSoon = 0; }
   }, true);
@@ -2088,6 +2124,7 @@
     $('#ai').classList.toggle('custom', panels.assistantEnabled());
     if (open === aiShown) { googleReady(); return; }
     aiShown = open;
+    if (open) { desk.close(); focusMode.stop(); }
     if (!open) chat?.clearImage();
     clearTimeout(aiTimer);
     aiTimer = 0;
@@ -2241,6 +2278,9 @@
     if (mod && c === 'Tab') return e.shiftKey ? 'prev_tab' : 'next_tab';
     if (mod && c === 'KeyL') return 'focus_omnibox';
     if (mod && c === 'KeyK') return 'toggle_ai';
+    if (mod && e.shiftKey && c === 'KeyY') return 'vertical_tabs';
+    if (mod && e.shiftKey && c === 'KeyE') return 'desk';
+    if (mod && e.shiftKey && c === 'KeyF') return 'focus_mode';
     if (mod && c === 'KeyF') return 'find';
     if (mod && c === 'KeyD') return 'bookmark';
     if (mod && e.shiftKey && c === 'KeyB') return 'bookmarks_bar';
@@ -2267,7 +2307,7 @@
     return null;
   }
   document.addEventListener('keydown', (e) => {
-    if (extensionPrompt.open || profiles.isOpen() || library.isOpen()) return;
+    if (extensionPrompt.open || profiles.isOpen() || library.isOpen() || syncPanel.isOpen()) return;
     const a = keyAction(e);
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
@@ -2283,11 +2323,12 @@
     if (e.key === 'Escape' && panels.isOpen() && document.activeElement !== inp) { e.preventDefault(); panels.close(); }
   }, true);
   function hotkey(a) {
-    if (library.isOpen()) return;
+    if (library.isOpen() || syncPanel.isOpen()) return;
     tm.close();
     bm.close();
     if (a !== 'downloads' && dl.isOpen()) dl.close();
     if (upd.isOpen()) upd.close();
+    if (['focus_omnibox', 'find', 'toggle_ai', 'settings', 'vertical_tabs', 'desk', 'downloads'].includes(a)) focusMode.stop();
     switch (a) {
       case 'focus_omnibox': if (mode === 'find') exitFind(); revealSide(); inp.focus(); inp.select(); break;
       case 'toggle_ai': toggleAi(); break;
@@ -2301,6 +2342,9 @@
       case 'history': if (!overlayReasons.has('onb')) openHistory(); break;
       case 'downloads': if (!overlayReasons.has('onb')) dl.toggle(); break;
       case 'bookmarks_bar': bm.close(); setBookmarksBar(A.bookmarksBar === false); break;
+      case 'vertical_tabs': rail.toggle(); break;
+      case 'desk': if (!overlayReasons.has('onb') && !extensionPrompt.open && !profiles.isOpen()) desk.toggle(); break;
+      case 'focus_mode': if (!covering() || desk.isOpen()) focusMode.toggle(); break;
       case 'tab_library': if (!overlayReasons.has('onb') && !extensionPrompt.open && !profiles.isOpen()) library.open(); break;
       default: send({ cmd: 'hotkey', action: a });
     }
@@ -2333,6 +2377,8 @@
     openNotes() { dl.close(); upd.openNotes(); },
     closeSettings,
     openHistory: (own) => openHistory(null, own),
+    openSync: () => syncPanel.open(),
+    openBackup: () => { if (saveTimer) saveSettings(true); library.open('backup'); },
     openTasks: () => send({ cmd: 'open_tasks' }),
     openSettings: (section) => openSettings(section),
     openDownloads: () => openDownloads(),
@@ -2510,6 +2556,8 @@
     pw.render(activeTab());
     renderAi();
     renderSettings();
+    desk.refresh();
+    focusMode.refresh();
     snap.sync();
     tm.sync();
     isl.sync();
@@ -2522,7 +2570,11 @@
     profile(m) { profiles.current(m.entry, m.look); },
     profiles(m) { profiles.list(m.entries, m.preferences); },
     profile_result(m) { profiles.result(m.error); },
-    library_tabs(m) { library.tabs(m.tabs); },
+    library_tabs(m) { library.tabs(m.tabs, m.recent); },
+    library_window_matches(m) { library.recovery.matches(m); },
+    library_history(m) { library.recovery.history(m); },
+    library_preview(m) { library.recovery.preview(m); },
+    library_backup(m) { library.recovery.backup(m); },
     library(m) { library.list(m); },
     library_favorites(m) { library.favorites(m.sessions); },
     library_result(m) { library.result(m.error); },
@@ -2677,7 +2729,10 @@
     history(m) { hist.onPage(m); },
     tasks(m) { tk.onData(m); tmem.onData(m); },
     history_count(m) { hist.onCount(m); },
-    bookmarks(m) { bm.onList(m); },
+    bookmarks(m) { bm.onList(m); if (!INCOGNITO) desk.bookmarks(m.items || []); },
+    sync_status(m) { syncPanel.status(m); },
+    notebook(m) { desk.onList(m.entries); },
+    notebook_change(m) { desk.onChange(m); },
     // Вкладку из другого окна отпустили над этим окном: её место в полосе — по точке.
     // Между двумя вкладками одной группы — она встаёт в эту группу.
     tab_drop(m) {

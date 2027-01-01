@@ -263,8 +263,67 @@ pub struct TabRef {
     pub url: String,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SessionSource {
+    Saved { id: u64, revision: u64 },
+    Point { id: u64 },
+    Window { id: u64 },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncMode {
+    Folder,
+    Server,
+}
+
 #[derive(Debug, Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case")]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SyncAction {
+    Status {},
+    Pick {},
+    Connect {
+        mode: SyncMode,
+        key: Secret,
+        base: String,
+        token: Secret,
+        automatic: bool,
+    },
+    Run {},
+    Disconnect {},
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum NotebookAction {
+    Watch {
+        open: bool,
+    },
+    Save {
+        id: String,
+        version: String,
+        title: String,
+        body: String,
+        url: Option<String>,
+    },
+    Queue {
+        tab: TabRef,
+    },
+    Set {
+        id: String,
+        version: String,
+        flag: crate::storage::notebook::Flag,
+        value: bool,
+    },
+    Open {
+        id: String,
+        version: String,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LibraryAction {
     Watch {
         open: bool,
@@ -275,6 +334,33 @@ pub enum LibraryAction {
     Open {
         id: u64,
     },
+    Inspect {
+        source: SessionSource,
+    },
+    Restore {
+        source: SessionSource,
+        indices: Vec<usize>,
+        skip_open: bool,
+    },
+    FindWindows {
+        query: String,
+    },
+    Reopen {
+        id: u64,
+    },
+    ConfigureHistory {
+        policy: crate::storage::recovery::Policy,
+    },
+    ExportBackup {
+        parts: crate::storage::backup::Parts,
+    },
+    ReadBackup,
+    ImportBackup {
+        token: u64,
+        parts: crate::storage::backup::Parts,
+        confirmed: bool,
+    },
+    CancelBackup,
     CloseDuplicates {
         keep: TabRef,
         ids: Vec<u64>,
@@ -289,6 +375,20 @@ pub enum LibraryAction {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LibraryEdit {
+    Replace {
+        id: u64,
+        all: bool,
+        confirmed: bool,
+    },
+    AutoUpdate {
+        id: u64,
+        enabled: bool,
+        confirmed: bool,
+    },
+    Rollback {
+        id: u64,
+        confirmed: bool,
+    },
     SaveSession {
         name: String,
         all: bool,
@@ -314,6 +414,16 @@ pub enum LibraryEdit {
         id: u64,
         confirmed: bool,
     },
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecentItem<'a> {
+    pub id: u64,
+    pub title: &'a str,
+    pub url: &'a str,
+    pub closed_at: u64,
+    pub window: bool,
+    pub tabs: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -418,6 +528,13 @@ pub enum UiCmd {
     OpenSettings,
     Library {
         action: LibraryAction,
+    },
+    Sync {
+        action: SyncAction,
+    },
+    Notebook {
+        request: u32,
+        action: NotebookAction,
     },
     ProfileList,
     ProfileCreate {
@@ -1094,6 +1211,25 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             return Err(IpcError::Invalid("import_items"));
         }
         UiCmd::Library { action } => match action {
+            LibraryAction::FindWindows { query } => short(query, 1024, "recent_query")?,
+            LibraryAction::Restore { indices, .. }
+                if indices.is_empty()
+                    || indices.len() > 500
+                    || indices.iter().any(|&i| i >= 500) =>
+            {
+                return Err(IpcError::Invalid("restore_tabs"));
+            }
+            LibraryAction::ConfigureHistory { policy } if !policy.valid() => {
+                return Err(IpcError::Invalid("history_policy"));
+            }
+            LibraryAction::ImportBackup {
+                confirmed: false, ..
+            } => return Err(IpcError::Invalid("backup_confirmation")),
+            LibraryAction::ImportBackup { parts, .. } | LibraryAction::ExportBackup { parts }
+                if !parts.any() =>
+            {
+                return Err(IpcError::Invalid("backup_parts"));
+            }
             LibraryAction::CloseDuplicates {
                 keep,
                 ids,
@@ -1107,12 +1243,21 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             LibraryAction::Edit { change, .. } => {
                 if matches!(
                     change,
-                    LibraryEdit::Remove {
+                    LibraryEdit::Replace {
+                        confirmed: false,
+                        ..
+                    } | LibraryEdit::AutoUpdate {
+                        confirmed: false,
+                        ..
+                    } | LibraryEdit::Rollback {
+                        confirmed: false,
+                        ..
+                    } | LibraryEdit::Remove {
                         confirmed: false,
                         ..
                     }
                 ) {
-                    return Err(IpcError::Invalid("remove_library_item"));
+                    return Err(IpcError::Invalid("library_confirmation"));
                 }
                 if let LibraryEdit::SaveSession { name, .. }
                 | LibraryEdit::CreateCollection { name, .. }
@@ -1661,12 +1806,51 @@ pub enum ToUi<'a> {
     Settings {
         settings: &'a crate::settings::Settings,
     },
+    SyncStatus {
+        mode: Option<SyncMode>,
+        folder: String,
+        base: &'a str,
+        busy: bool,
+        automatic: bool,
+        last: u64,
+        report: Option<&'a crate::storage::sync::Report>,
+        error: Option<crate::storage::sync::Error>,
+    },
+    Notebook {
+        entries: &'a [crate::storage::notebook::Entry],
+    },
+    NotebookChange {
+        request: u32,
+        entry: Option<&'a crate::storage::notebook::Entry>,
+        error: Option<crate::storage::notebook::Error>,
+    },
     LibraryTabs {
         tabs: Vec<LibraryTab<'a>>,
+        recent: Vec<RecentItem<'a>>,
+    },
+    LibraryWindowMatches {
+        query: &'a str,
+        windows: Vec<RecentItem<'a>>,
+    },
+    LibraryHistory {
+        policy: Option<crate::storage::recovery::Policy>,
+        points: Vec<crate::storage::recovery::Summary>,
+        failed: bool,
+    },
+    LibraryPreview {
+        source: SessionSource,
+        session: &'a crate::storage::session::Session,
+    },
+    LibraryBackup {
+        file: &'a str,
+        token: u64,
+        preview: Option<&'a crate::storage::backup::Preview>,
+        written: Option<crate::storage::backup::Counts>,
     },
     Library {
         revision: u64,
         sessions: Vec<crate::storage::tab_library::Card<'a>>,
+        auto_session: Option<u64>,
         collections: &'a [crate::storage::tab_library::Collection],
     },
     LibraryFavorites {
@@ -2002,6 +2186,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sync_never_accepts_a_path_and_redacts_secrets() {
+        let msg = r#"{"cmd":"sync","action":{"op":"connect","mode":"server","key":"secret-key","token":"secret-token","base":"https://sync.example","automatic":false}}"#;
+        let action = parse(msg);
+        assert!(action.is_ok());
+        assert!(!format!("{action:?}").contains("secret-"));
+        assert!(parse(r#"{"cmd":"sync","action":{"op":"pick","path":"/tmp/data"}}"#).is_err());
+        assert!(parse(r#"{"cmd":"sync","action":{"op":"connect","mode":"folder","key":"1","base":"","token":"","automatic":false,"folder":"x"}}"#).is_err());
+    }
+
+    #[test]
     fn tab_library_requires_a_revision_and_bounded_selection() {
         let edit = r#"{"cmd":"library","action":{"op":"edit","revision":2,"change":{"kind":"save_session","name":"Работа","all":false,"favorite":true}}}"#;
         assert!(parse(edit).is_ok());
@@ -2017,6 +2211,31 @@ mod tests {
         assert!(parse(&close.replace("[3]", "[]")).is_err());
         assert!(parse(&close.replace("[3]", &format!("[{}3]", "3,".repeat(500)))).is_err());
         assert!(parse(&close.replace("https://example.org/", &"x".repeat(MAX_INPUT + 1))).is_err());
+    }
+
+    #[test]
+    fn recovery_only_accepts_bounded_and_confirmed_intent() {
+        let request = |body: &str| parse(&format!(r#"{{"cmd":"library","action":{body}}}"#));
+        let restore = r#"{"op":"restore","source":{"kind":"saved","id":9,"revision":3},"indices":[0,1],"skip_open":true}"#;
+        assert!(request(restore).is_ok());
+        assert!(request(&restore.replace("[0,1]", "[500]")).is_err());
+        assert!(request(&restore.replace("[0,1]", "[]")).is_err());
+        assert!(
+            request(&restore.replace(r#""id":9"#, r#""id":9,"url":"https://a.test/""#)).is_err()
+        );
+        let policy =
+            r#"{"op":"configure_history","policy":{"minutes":15,"days":7,"enabled":false}}"#;
+        assert!(request(policy).is_ok());
+        assert!(request(&policy.replace("15", "0")).is_err());
+        for body in [
+            r#"{"op":"edit","revision":2,"change":{"kind":"replace","id":1,"all":false,"confirmed":true}}"#,
+            r#"{"op":"edit","revision":2,"change":{"kind":"rollback","id":1,"confirmed":true}}"#,
+            r#"{"op":"edit","revision":2,"change":{"kind":"auto_update","id":1,"enabled":false,"confirmed":true}}"#,
+            r#"{"op":"import_backup","token":1,"parts":{"bookmarks":true,"collections":false,"sessions":true,"settings":false},"confirmed":true}"#,
+        ] {
+            assert!(request(body).is_ok());
+            assert!(request(&body.replace(r#""confirmed":true"#, r#""confirmed":false"#)).is_err());
+        }
     }
 
     #[test]

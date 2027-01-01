@@ -29,6 +29,15 @@ def previews(head, number):
             yield int(match[2]), match[1], sha
 
 
+def next_number(head):
+    """Preview 15 includes stages 12–15. Failed and test runs consume no numbers."""
+    published = max(previews(head, 100000), default=(0, "", ""))
+    number = published[0] + (published[2] != head)
+    if number > 65535:
+        raise ValueError("Preview does not fit in Windows VERSIONINFO")
+    return max(15, number)
+
+
 def entries(message):
     """Optional Silqo-RU / Silqo-EN lines override a technical subject."""
     lines = [" ".join(line.split()) for line in message.splitlines()]
@@ -83,6 +92,9 @@ def render(version, number, head):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--next":
+        print(next_number(sys.argv[2]))
+        sys.exit(0)
     notes, body = render(sys.argv[1], int(sys.argv[2]), sys.argv[3])
     Path("NOTES.txt").write_text(notes, encoding="utf-8")
     Path("../changes.md").write_text(body, encoding="utf-8")

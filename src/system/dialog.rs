@@ -1,4 +1,4 @@
-//! Системные окна выбора папки и файла: папка загрузок, файл CSV для паролей.
+//! Системные окна выбора папки загрузок, CSV для паролей и резервной копии.
 //!
 //! Окно модальное для окна браузера и держит главный поток, пока открыто: Windows
 //! (IFileDialog) и GTK крутят свои сообщения внутри, так что окно браузера
@@ -10,11 +10,27 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
     /// Папку.
-    Folder,
+    Folder(crate::ui::Language),
     /// Существующий файл CSV.
     OpenCsv,
     /// Куда сохранить файл CSV.
     SaveCsv,
+    OpenBackup(crate::ui::Language),
+    SaveBackup(crate::ui::Language),
+}
+
+impl Pick {
+    fn backup(self) -> bool {
+        matches!(self, Self::OpenBackup(_) | Self::SaveBackup(_))
+    }
+    fn english(self) -> bool {
+        matches!(
+            self,
+            Self::Folder(crate::ui::Language::En)
+                | Self::OpenBackup(crate::ui::Language::En)
+                | Self::SaveBackup(crate::ui::Language::En)
+        )
+    }
 }
 
 /// Окно выбора поверх окна браузера `owner`. `start` — с какой папки начать,
@@ -46,30 +62,44 @@ pub fn pick(
     // строки живут до конца вызовов, PWSTR результата освобождаем CoTaskMemFree.
     unsafe {
         let dialog: IFileDialog = match what {
-            Pick::SaveCsv => CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?,
+            Pick::SaveCsv | Pick::SaveBackup(_) => {
+                CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?
+            }
             _ => CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?,
         };
         let mut options = dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST;
         match what {
-            Pick::Folder => options |= FOS_PICKFOLDERS,
-            Pick::SaveCsv => options |= FOS_OVERWRITEPROMPT,
-            Pick::OpenCsv => {}
+            Pick::Folder(_) => options |= FOS_PICKFOLDERS,
+            Pick::SaveCsv | Pick::SaveBackup(_) => options |= FOS_OVERWRITEPROMPT,
+            Pick::OpenCsv | Pick::OpenBackup(_) => {}
         }
         dialog.SetOptions(options).ok()?;
         let _ = dialog.SetTitle(&HSTRING::from(title));
-        if what != Pick::Folder {
+        if !matches!(what, Pick::Folder(_)) {
             let filters = [
                 COMDLG_FILTERSPEC {
-                    pszName: w!("Файлы CSV"),
-                    pszSpec: w!("*.csv"),
+                    pszName: if what.backup() {
+                        w!("Silqo (*.json)")
+                    } else {
+                        w!("Файлы CSV")
+                    },
+                    pszSpec: if what.backup() {
+                        w!("*.json")
+                    } else {
+                        w!("*.csv")
+                    },
                 },
                 COMDLG_FILTERSPEC {
-                    pszName: w!("Все файлы"),
+                    pszName: if what.english() {
+                        w!("All files")
+                    } else {
+                        w!("Все файлы")
+                    },
                     pszSpec: w!("*.*"),
                 },
             ];
             let _ = dialog.SetFileTypes(&filters);
-            let _ = dialog.SetDefaultExtension(w!("csv"));
+            let _ = dialog.SetDefaultExtension(if what.backup() { w!("json") } else { w!("csv") });
         }
         if let Some(name) = name {
             let _ = dialog.SetFileName(&HSTRING::from(name));
@@ -105,34 +135,68 @@ pub fn pick(
     use tao::platform::unix::WindowExtUnix;
 
     let action = match what {
-        Pick::Folder => gtk::FileChooserAction::SelectFolder,
-        Pick::OpenCsv => gtk::FileChooserAction::Open,
-        Pick::SaveCsv => gtk::FileChooserAction::Save,
+        Pick::Folder(_) => gtk::FileChooserAction::SelectFolder,
+        Pick::OpenCsv | Pick::OpenBackup(_) => gtk::FileChooserAction::Open,
+        Pick::SaveCsv | Pick::SaveBackup(_) => gtk::FileChooserAction::Save,
     };
     let accept = match what {
-        Pick::Folder => "Выбрать",
-        Pick::OpenCsv => "Открыть",
-        Pick::SaveCsv => "Сохранить",
+        Pick::Folder(_) => {
+            if what.english() {
+                "Select"
+            } else {
+                "Выбрать"
+            }
+        }
+        Pick::OpenCsv | Pick::OpenBackup(_) => {
+            if what.english() {
+                "Open"
+            } else {
+                "Открыть"
+            }
+        }
+        Pick::SaveCsv | Pick::SaveBackup(_) => {
+            if what.english() {
+                "Save"
+            } else {
+                "Сохранить"
+            }
+        }
     };
     let dialog = gtk::FileChooserDialog::with_buttons(
         Some(title),
         Some(owner.gtk_window()),
         action,
         &[
-            ("Отмена", gtk::ResponseType::Cancel),
+            (
+                if what.english() {
+                    "Cancel"
+                } else {
+                    "Отмена"
+                },
+                gtk::ResponseType::Cancel,
+            ),
             (accept, gtk::ResponseType::Accept),
         ],
     );
     dialog.set_modal(true);
+    dialog.set_default_response(gtk::ResponseType::Accept);
     dialog.set_do_overwrite_confirmation(true);
-    if what != Pick::Folder {
-        let csv = gtk::FileFilter::new();
-        csv.set_name(Some("Файлы CSV"));
-        csv.add_pattern("*.csv");
-        csv.add_pattern("*.CSV");
-        dialog.add_filter(csv);
+    if !matches!(what, Pick::Folder(_)) {
+        let files = gtk::FileFilter::new();
+        files.set_name(Some(if what.backup() {
+            "Silqo (*.json)"
+        } else {
+            "Файлы CSV"
+        }));
+        files.add_pattern(if what.backup() { "*.json" } else { "*.csv" });
+        files.add_pattern(if what.backup() { "*.JSON" } else { "*.CSV" });
+        dialog.add_filter(files);
         let all = gtk::FileFilter::new();
-        all.set_name(Some("Все файлы"));
+        all.set_name(Some(if what.english() {
+            "All files"
+        } else {
+            "Все файлы"
+        }));
         all.add_pattern("*");
         dialog.add_filter(all);
     }

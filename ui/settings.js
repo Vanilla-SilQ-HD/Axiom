@@ -138,7 +138,7 @@ function createPanels(ax) {
   const LAYOUTS = [
     { v: 'one', name: uiText('Одна строка'), note: uiText('Вкладки и адрес рядом. Максимум места.') },
     { v: 'two', name: uiText('Две строки'), note: uiText('Классика: вкладки сверху, адрес под ними.') },
-    { v: 'side', name: uiText('Сбоку'), note: uiText('Вертикальные вкладки слева.') },
+    { v: 'side', name: uiText('Сбоку'), note: uiText('Слева или справа · Ctrl+Shift+Y') },
   ];
   const KEYS = [
     ['Ctrl T', uiText('Новая вкладка')], ['Ctrl W', uiText('Закрыть вкладку')], ['Ctrl Shift T', uiText('Вернуть закрытую')],
@@ -196,6 +196,7 @@ function createPanels(ax) {
     radius: (v) => `${v} px`,
     gap: (v) => `${v} px`,
     speed: (v) => (v ? `×${v}` : uiText('выкл')),
+    sideWidth: (v) => `${v} px`,
     aiWidth: (v) => `${v} px`,
     live_tabs: (v) => (v > LIVE_MAX ? uiText('без ограничения') : `${v} ${uiPlural(v, 'вкладка', 'вкладки', 'вкладок')}`),
     sleep_minutes: (v) => (v ? `${v} ${uiText('мин')}` : uiText('никогда')),
@@ -321,7 +322,15 @@ function createPanels(ax) {
           ${row(uiText('Полный адрес'), uiText('Иначе — только домен'), toggle('data-key', 'fullUrl'))}
         </div>
         <h4>${uiText('Боковая панель')}</h4><div class="card">
-          ${row(uiText('Открепить панель'), uiText('Панель вкладок сбоку прячется, страница — во всё окно, а панель выезжает поверх страницы, когда мышь у левого края окна, как в Zen. То же — кнопка в левом верхнем углу панели. При вкладках сверху включает вкладки сбоку'), toggle('data-key', 'sideFree'), 'id="sideFreeRow" data-kw="открепить свернуть панель скрыть боковую панель спрятать прятать автоскрытие компактный режим zen zephium выезжает сайдбар sidebar compact mode вкладки сбоку"')}
+          ${row(uiText('Кнопка боковой панели'), uiText('Закладки, заметки и список чтения · Ctrl+Shift+E'), toggle('data-key', 'showDesk'))}
+          ${row(uiText('Открывать первым'), '', `<select data-key="deskStart" aria-label="${uiText('Открывать первым')}"><option value="bookmarks">${uiText('Закладки')}</option><option value="notes">${uiText('Заметки')}</option><option value="reading">${uiText('Список чтения')}</option></select>`)}
+        </div>
+        <h4>${uiText('Вертикальные вкладки')} · Ctrl+Shift+Y</h4><div class="card">
+          ${row(uiText('Сторона окна'), '', `<span class="seg" data-key="sidePosition"><button data-v="left">${uiText('Слева')}</button><button data-v="right">${uiText('Справа')}</button></span>`)}
+          ${row(uiText('Ширина панели вкладок'), uiText('Или потяните за край панели'), `${range('min="228" max="420" step="1" data-key="sideWidth"')}<output data-out="sideWidth"></output>`)}
+          ${row(uiText('Высота вкладок'), '', `<select data-key="sideDensity" aria-label="${uiText('Высота вкладок')}"><option value="compact">${uiText('Компактная')}</option><option value="normal">${uiText('Обычная')}</option><option value="roomy">${uiText('Увеличенная')}</option></select>`)}
+          ${row(uiText('Поиск по вкладкам и группам'), uiText('В открытом рабочем пространстве'), toggle('data-key', 'sideFilter'))}
+          ${row(uiText('Открепить панель'), uiText('Панель появляется, когда указатель у выбранного края окна. При вкладках сверху включает вертикальную раскладку.'), toggle('data-key', 'sideFree'), 'id="sideFreeRow" data-kw="открепить свернуть панель скрыть боковую панель спрятать прятать автоскрытие компактный режим zen zephium выезжает сайдбар sidebar compact mode вкладки сбоку"')}
           ${row(uiText('Свёрнутая панель'), uiText('Узкая полоса со значками вкладок — или ничего: тогда панель выезжает из-за края окна'), `<span class="seg" data-key="sideFold"><button data-v="icons">${uiText('Значки')}</button><button data-v="hide">${uiText('Скрыта')}</button></span>`, 'data-show="sideFree=true" data-kw="свернуть панель полоса значки скрыть совсем спрятать компактный zen"')}
         </div>
         <h4>${uiText('Рабочие пространства')}</h4><div class="card">
@@ -441,6 +450,8 @@ function createPanels(ax) {
           <div class="imp-head"><div class="hero-ic">${icon('download')}</div>
             <div class="hero-t"><b>${uiText('Перенести из другого браузера')}</b><small>${uiText('Выберите данные из основного профиля. Silqo сохранит ваши закладки и историю, пропуская дубликаты.')}</small></div></div>
           <div id="impList"></div></div>
+        ${ax.incognito ? '' : `<div class="card">${row(uiText('Синхронизация Silqo'), uiText('Объедините сохранённые данные через общую папку или собственный сервер.'), `<button class="btn" data-act="sync">${uiText('Открыть')}</button>`, 'data-kw="синхронизация устройства сервер папка sync devices server folder"')}</div>`}
+        ${ax.incognito ? '' : `<div class="card">${row(uiText('Резервная копия'), uiText('Перенесите закладки, коллекции, сессии и настройки Silqo в другой профиль или на другой компьютер.'), `<button class="btn" data-act="backup">${uiText('Открыть')}</button>`, 'data-kw="резервная копия сохранить импорт экспорт восстановить профиль backup restore export"')}</div>`}
         <div class="card">
           ${row(uiText('История'), `${uiText('Все страницы, которые вы открывали, с поиском и удалением. Из неё берутся подсказки адресной строки и плитки новой вкладки')}<span id="histExt"></span>`, `<button class="btn" data-act="history">${uiText('Открыть историю')}</button>`, 'data-kw="история посещений журнал удалить очистить ctrl+h"')}
           ${row(uiText('Загрузки'), uiText('Все скачанные файлы с поиском: открыть, показать в папке, скачать заново, убрать из списка или удалить в корзину'), `<button class="btn" data-act="downloads">${uiText('Открыть загрузки')}</button>`, 'data-kw="загрузки скачанные файлы скачивания download корзина удалить ctrl+j"')}
@@ -1238,6 +1249,8 @@ function createPanels(ax) {
         ax.setA('actsOrder', [...ax.DEFAULTS.actsOrder]);
         break;
       case 'import': startImport(b.dataset.browser || onbPick); break;
+      case 'sync': ax.openSync(); break;
+      case 'backup': ax.openBackup(); break;
       case 'install': ax.send({ cmd: 'install' }); b.classList.add('busy'); break;
       case 'default': ax.send({ cmd: 'open_default_apps' }); break;
       case 'notes': ax.openNotes(); break;

@@ -1,14 +1,18 @@
 //! Папка профиля и простые JSON-файлы: настройки, сессия, история.
 
 pub mod app_links;
+pub mod backup;
 pub mod bookmarks;
 pub mod history;
 pub mod import;
+pub mod notebook;
 pub mod passwords;
 pub mod permissions;
 pub mod pinned;
 pub mod profiles;
+pub mod recovery;
 pub mod session;
+pub mod sync;
 pub mod tab_library;
 pub mod zoom;
 

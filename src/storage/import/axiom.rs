@@ -77,7 +77,7 @@ pub struct Preferences {
     newtab_single: Option<bool>,
 }
 
-fn allowed(key: &str, value: &Value) -> bool {
+pub(in crate::storage) fn allowed(key: &str, value: &Value) -> bool {
     let number = |max| value.as_f64().is_some_and(|n| (0.0..=max).contains(&n));
     let s = value.as_str().unwrap_or_default();
     match key {
@@ -85,6 +85,12 @@ fn allowed(key: &str, value: &Value) -> bool {
         "preset" => matches!(s, "graphite" | "paper" | "moss" | "sand" | "void" | "dusk"),
         "layout" => matches!(s, "one" | "two" | "side"),
         "barPos" => matches!(s, "top" | "bottom"),
+        "sidePosition" => matches!(s, "left" | "right"),
+        "sideDensity" => matches!(s, "compact" | "normal" | "roomy"),
+        "sideWidth" => value.as_f64().is_some_and(|n| (228.0..=420.0).contains(&n)),
+        "sideFold" => matches!(s, "icons" | "hide"),
+        "deskStart" => matches!(s, "bookmarks" | "notes" | "reading"),
+        "showDesk" | "sideFilter" | "sideFree" => value.is_boolean(),
         "accent" => crate::ipc::parse_hex(s).is_some(),
         "oled" | "tabTitles" | "bookmarksBar" => value.is_boolean(),
         "hue" => number(360.0),

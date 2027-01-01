@@ -71,11 +71,12 @@ impl App {
         send_ui(&win.ui, &ToUi::LibraryFavorites { sessions });
     }
 
-    fn send_library(win: &Win, library: &Library) {
+    pub(super) fn send_library(win: &Win, library: &Library) {
         send_ui(
             &win.ui,
             &ToUi::Library {
                 revision: library.revision,
+                auto_session: library.auto_session,
                 sessions: library.sessions.iter().map(|s| s.card()).collect(),
                 collections: &library.collections,
             },
@@ -113,7 +114,13 @@ impl App {
                 });
             }
         }
-        send_ui(&win.ui, &ToUi::LibraryTabs { tabs });
+        send_ui(
+            &win.ui,
+            &ToUi::LibraryTabs {
+                tabs,
+                recent: self.recent_items(),
+            },
+        );
     }
 
     pub(super) fn library_action(&mut self, action: LibraryAction) {
@@ -135,18 +142,22 @@ impl App {
 
     fn run_library_action(&mut self, action: LibraryAction) -> Result<(), Error> {
         if !self.win().library_open
-            && matches!(
+            && !matches!(
                 action,
-                LibraryAction::CloseDuplicates { .. } | LibraryAction::Edit { .. }
+                LibraryAction::Focus { .. }
+                    | LibraryAction::Open { .. }
+                    | LibraryAction::Watch { .. }
             )
         {
             return Err(Error::Changed);
         }
         match action {
             LibraryAction::Watch { open } => {
+                self.recovery.forget_backup(self.cur);
                 self.win_mut().library_open = open;
                 if open {
                     self.send_library_tabs(self.win());
+                    self.send_history_cards(self.win());
                     Self::send_library(self.win(), &Library::load(&self.paths)?);
                 }
             }
@@ -158,6 +169,36 @@ impl App {
                 self.focus_switched();
             }
             LibraryAction::Open { id } => self.open_saved(id)?,
+            LibraryAction::Inspect { source } => {
+                let session = self.saved_copy(source)?;
+                self.send(&ToUi::LibraryPreview {
+                    source,
+                    session: &session,
+                });
+                self.send(&ToUi::LibraryResult { error: None });
+            }
+            LibraryAction::Restore {
+                source,
+                indices,
+                skip_open,
+            } => self.restore_selection(source, &indices, skip_open)?,
+            LibraryAction::FindWindows { query } => {
+                self.send(&ToUi::LibraryWindowMatches {
+                    query: &query,
+                    windows: self.recent_windows(&query),
+                });
+            }
+            LibraryAction::Reopen { id } => {
+                let closed = self.tabs.take_recent(id).ok_or(Error::Changed)?;
+                self.send(&ToUi::LibraryResult { error: None });
+                self.restore_closed_tab(closed);
+                self.focus_switched();
+            }
+            LibraryAction::ConfigureHistory { policy } => self.configure_history(policy)?,
+            LibraryAction::ExportBackup { parts } => self.export_backup(parts)?,
+            LibraryAction::ReadBackup => self.read_backup()?,
+            LibraryAction::ImportBackup { token, parts, .. } => self.import_backup(token, parts)?,
+            LibraryAction::CancelBackup => self.recovery.forget_backup(self.cur),
             LibraryAction::CloseDuplicates { keep, ids, .. } => {
                 check_duplicates(
                     &self.tabs,
@@ -184,20 +225,30 @@ impl App {
                 library.begin(revision)?;
                 self.change_library(&mut library, change)?;
                 library.save(&self.paths)?;
-                for win in self.wins.iter().filter(|w| !w.private) {
-                    if win.library_open {
-                        Self::send_library(win, &library);
-                    }
-                    Self::send_favorites(win, &library);
-                }
+                self.publish_library(&library);
                 self.send(&ToUi::LibraryResult { error: None });
             }
         }
         Ok(())
     }
 
+    pub(super) fn publish_library(&mut self, library: &Library) {
+        self.recovery.track(library.auto_session);
+        for win in self.wins.iter().filter(|w| !w.private) {
+            if win.library_open {
+                Self::send_library(win, library);
+            }
+            Self::send_favorites(win, library);
+        }
+    }
+
     fn change_library(&self, library: &mut Library, change: LibraryEdit) -> Result<(), Error> {
         match change {
+            LibraryEdit::Replace { id, all, .. } => library
+                .replace_session(id, self.capture_session((!all).then_some(self.cur)))
+                .map(|_| ()),
+            LibraryEdit::AutoUpdate { id, enabled, .. } => library.set_auto(id, enabled),
+            LibraryEdit::Rollback { id, .. } => library.rollback(id),
             LibraryEdit::SaveSession {
                 name,
                 all,
@@ -226,18 +277,22 @@ impl App {
         }
     }
 
+    pub(super) fn queue_session(&mut self, session: crate::storage::session::Session) {
+        let session = Rc::new(session);
+        for index in 0..session.windows.len() {
+            self.pending_windows.push(NewWindow {
+                tabs: Vec::new(),
+                at: None,
+                private: false,
+                then: Some(Then::Library(Rc::clone(&session), index)),
+            });
+        }
+    }
+
     fn open_saved(&mut self, id: u64) -> Result<(), Error> {
         let library = Library::load(&self.paths)?;
         if let Some(saved) = library.sessions.into_iter().find(|s| s.id == id) {
-            let session = Rc::new(saved.session);
-            for index in 0..session.windows.len() {
-                self.pending_windows.push(NewWindow {
-                    tabs: Vec::new(),
-                    at: None,
-                    private: false,
-                    then: Some(Then::Library(Rc::clone(&session), index)),
-                });
-            }
+            self.queue_session(saved.session);
             return Ok(());
         }
         let link = library

@@ -9,8 +9,12 @@ impl super::App {
         let start = downloads::folder();
         let picked = dialog::pick(
             &self.win().window,
-            dialog::Pick::Folder,
-            "Папка для загрузок",
+            dialog::Pick::Folder(self.settings.ui_language),
+            if self.settings.ui_language == crate::ui::Language::En {
+                "Downloads folder"
+            } else {
+                "Папка для загрузок"
+            },
             start.as_deref(),
             None,
         );
@@ -42,8 +46,11 @@ impl super::App {
         let shown = downloads::folder()
             .map(|d| d.display().to_string())
             .unwrap_or_default();
-        self.send(&ToUi::Toast {
-            text: &format!("Загрузки сохраняются в {shown}"),
-        });
+        let text = if self.settings.ui_language == crate::ui::Language::En {
+            format!("Downloads will be saved in {shown}")
+        } else {
+            format!("Загрузки сохраняются в {shown}")
+        };
+        self.send(&ToUi::Toast { text: &text });
     }
 }

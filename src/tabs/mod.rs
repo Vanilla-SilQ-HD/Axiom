@@ -277,6 +277,8 @@ impl Tab {
 
 #[derive(Debug, Clone)]
 pub struct ClosedTab {
+    pub id: TabId,
+    pub closed_at: u64,
     pub url: String,
     pub title: String,
     pub ai: bool,
@@ -967,6 +969,8 @@ impl TabStore {
         });
         if remember && !tab.is_internal() {
             self.closed.push(ClosedTab {
+                id,
+                closed_at: crate::storage::now_secs(),
                 url: tab.url.clone(),
                 title: tab.title.clone(),
                 ai: tab.ai,
@@ -979,8 +983,15 @@ impl TabStore {
                 win: tab.win,
                 private: tab.private,
             });
-            if self.closed.len() > MAX_CLOSED {
-                self.closed.remove(0);
+            if self
+                .closed
+                .iter()
+                .filter(|t| t.private == tab.private)
+                .count()
+                > MAX_CLOSED
+                && let Some(first) = self.closed.iter().position(|t| t.private == tab.private)
+            {
+                self.closed.remove(first);
             }
         }
         self.active.retain(|&(_, a)| a != id);
@@ -994,6 +1005,25 @@ impl TabStore {
     pub fn pop_closed(&mut self, private: bool) -> Option<ClosedTab> {
         let at = self.closed.iter().rposition(|c| c.private == private)?;
         Some(self.closed.remove(at))
+    }
+
+    pub fn recently_closed(&self) -> impl Iterator<Item = &ClosedTab> {
+        self.closed
+            .iter()
+            .rev()
+            .filter(|t| !t.private && crate::storage::tab_library::eligible(&t.url))
+    }
+
+    pub fn take_recent(&mut self, id: TabId) -> Option<ClosedTab> {
+        let i = self.closed.iter().position(|t| {
+            t.id == id && !t.private && crate::storage::tab_library::eligible(&t.url)
+        })?;
+        Some(self.closed.remove(i))
+    }
+
+    pub fn forget_restored_window(&mut self, win: WinId, members: &[TabId]) {
+        self.closed
+            .retain(|t| t.private || t.win != win || !members.contains(&t.id));
     }
 
     pub fn can_restore(&self, private: bool) -> bool {
@@ -2155,6 +2185,36 @@ mod tests {
         assert_eq!(space_icon("a b"), None);
         assert_eq!(space_icon("\n"), Some(String::new()));
         assert_eq!(space_icon(&"я".repeat(9)), None);
+    }
+
+    #[test]
+    fn recent_selection_never_returns_or_evicts_private_entries() {
+        let mut tabs = store(2);
+        tabs.mark_private(2);
+        let first = tabs.nth(W, 1).unwrap_or_default();
+        let second = tabs.nth(W, 2).unwrap_or_default();
+        tabs.remove(first, true);
+        tabs.remove(second, true);
+        for _ in 0..MAX_CLOSED + 2 {
+            let secret = tabs.add(
+                2,
+                "https://private.example/".into(),
+                String::new(),
+                false,
+                None,
+            );
+            tabs.remove(secret, true);
+            assert!(tabs.take_recent(secret).is_none());
+        }
+        assert_eq!(
+            tabs.recently_closed().map(|t| t.id).collect::<Vec<_>>(),
+            [second, first]
+        );
+        assert!(tabs.take_recent(first).is_some());
+        assert!(tabs.take_recent(first).is_none());
+        tabs.forget_restored_window(W, &[second]);
+        assert!(tabs.recently_closed().next().is_none());
+        assert!(tabs.pop_closed(true).is_some());
     }
 
     #[test]

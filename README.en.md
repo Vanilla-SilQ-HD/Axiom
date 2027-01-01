@@ -78,6 +78,37 @@ Press `Ctrl+Shift+A` or select the books icon next to your profile. In a narrow 
 
 The library is available in regular windows of the current profile. Sessions and collections save HTTP and HTTPS pages with no username or password in the address. A session can hold up to 500 tabs across 32 windows.
 
+## Restore tabs and back up your data
+
+In **Tab library** (`Ctrl+Shift+A`), use the following controls.
+
+- **Closed** lets you search up to 25 tabs and 10 windows closed during the current run. Each entry shows when it was closed.
+- In **Snapshots → Customize**, opt in to snapshots every 5, 15, 30 or 60 minutes and on exit. Choose a retention period from 1 to 30 days. The local archive holds at most 240 snapshots or 16 MiB.
+- Select the eye next to a session or open a snapshot or closed window. Choose individual tabs, groups, workspaces or windows. **Skip open tabs** omits pages already open in regular windows of this profile.
+- **Update session** saves the current window or all regular windows. One session per profile can update every five minutes and on exit. Rolling back to the previous version turns automatic updates off.
+
+Use **Settings → Data → Backup** to export or import bookmarks, collections, sessions and supported preferences. Review additions and choose categories before importing. Keep this unencrypted JSON file private. It contains full page addresses. Transfer notes and reading lists separately with Silqo Sync.
+
+## Vertical tabs and sidebar
+
+- `Ctrl+Shift+Y` toggles vertical tabs. In **Settings → Layout**, choose the side, tab height and workspace search. Drag the divider of a pinned sidebar or select it with Tab and press ← or →. Double-click to reset the width.
+- `Ctrl+Shift+E` opens bookmarks, notes and your reading list. Notes save automatically. You can link the current page. Right-click a tab and choose **Read later** to store an article. Archived items can be restored.
+- On a web page, press `Ctrl+Shift+F` to enter or exit focus mode. Choose a timer at the bottom of the sidebar. Silqo restores your layout when the timer ends.
+
+<p align="center">
+  <img src="assets/screenshots/silqo-desk-en.png" width="1000" alt="Silqo with vertical tab groups on the left, favorite sessions in the center and notes in the right sidebar">
+</p>
+
+## Silqo Sync
+
+Open **Settings → Data → Silqo Sync**. Sync is off by default.
+
+1. Choose a shared folder managed by a tool such as Syncthing or OneDrive, or set up [your own server](server/silqo-sync/README.en.md). Folder sync creates a `Silqo Sync` subfolder. You can also select that subfolder directly.
+2. On the first device, generate a sync key and save it somewhere safe. Use the same storage and key on the other devices. Reconnect after restarting the browser.
+3. Select **Connect and sync**. Sync the device you edited first, then the other device. You can repeat the exchange automatically every five minutes.
+
+Silqo merges bookmarks, collections, manually saved sessions, notes and reading lists. Concurrent edits to a note’s text keep both versions. Deletions do not propagate. Passwords, cookies, settings, open tabs, the auto-updated session and snapshots stay local. See [privacy details](PRIVACY.md#silqo-privacy-policy-english).
+
 ## Everyday use
 
 - Organize tabs into workspaces and groups, view two pages side by side or put inactive tabs to sleep.
@@ -89,7 +120,7 @@ The library is available in regular windows of the current profile. Sessions and
 
 Open **Settings → System** and check for updates. Enable beta versions to receive previews. **What’s new** shows changes since your installed version. On Windows, **Update and restart** checks the download against the release checksum. On Linux, follow the link to download the matching package.
 
-Silqo’s own version series starts at `1.0.0-beta.8`. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`. Links to earlier downloads remain available.
+Silqo’s own version series starts at `1.0.0-beta.8`. Preview 15 combines stages 12–15. Numbering now follows published Preview tags. Failed runs and test builds consume no version numbers. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`. Links to earlier downloads remain available.
 
 ## Build
 

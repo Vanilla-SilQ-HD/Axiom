@@ -1,0 +1,48 @@
+#syncDialog{
+  width:min(556px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);padding:0;
+  border:1px solid var(--line);border-radius:calc(var(--r)*1.6);background:var(--s1);color:var(--t1);
+  box-shadow:var(--shadow);overflow:hidden;--lib-pad:22px}
+#syncDialog[open]{display:flex;flex-direction:column;animation:fade var(--d1) var(--e) both}
+#syncDialog::backdrop{background:rgb(0 0 0/.45)}
+#syncDialog :focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+#syncDialog .lib-head{padding-bottom:11px;flex:none}
+#syncDialog .ib .i{width:16px;height:16px}
+#syncDialog .ib:hover{background-color:var(--s3)}
+#syncDialog :is(button,input[type=checkbox]):enabled{cursor:pointer}
+#syncScroll{padding:0 var(--lib-pad) 6px;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#syncDialog p{margin:0;color:var(--t2);line-height:1.55;overflow-wrap:anywhere}
+#syncMode,.sync-input,#syncDialog footer,.sync-check,#syncRemember{display:flex;align-items:center;gap:8px;min-width:0}
+#syncMode{margin-top:16px;padding:4px;gap:3px;border-radius:var(--r);background:var(--bg)}
+#syncMode button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 5px;border-radius:calc(var(--r)*.74);color:var(--t2);font-weight:550}
+#syncMode button[aria-pressed=true]{background:var(--s3);color:var(--t1)}
+#syncMode [aria-pressed=true] .i,#syncGuide,#syncGenerate,#desk #deskSync.linked{color:var(--acc)}
+#syncMode .i{display:block;width:16px;height:16px}
+#syncSetup section,#syncKeyArea,#syncLive{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:15px}
+#syncKeyArea{border-top:1px solid var(--line);padding-top:13px}
+#syncSetup .sync-input{justify-content:space-between}
+#syncFolder{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--t1);user-select:text}
+#syncSetup label:not(.sync-check,#syncRemember){font-weight:600}
+#syncDialog input:not([type=checkbox]){flex:1;min-width:0;width:100%;height:34px;background:var(--bg);color:var(--t1);border:1px solid var(--line);border-radius:calc(var(--r)*.8);padding:0 10px}
+#syncDialog input::placeholder{color:var(--t2)}
+#syncDialog input[type=checkbox]{accent-color:var(--acc);width:15px;height:15px;flex:none;margin:0}
+#syncDialog footer{flex:none;padding:13px var(--lib-pad) 17px;justify-content:flex-end;flex-wrap:wrap}
+#syncDialog footer button{white-space:normal;height:auto;min-height:34px}
+#syncDisconnect{margin-right:auto}
+#syncDialog :is(.sync-check,#syncRemember){margin:12px 0 0;cursor:pointer}
+#syncLive{padding:14px;background:var(--bg);border-radius:var(--r)}
+#syncLive h3{margin:0;font-size:1.1em}
+#syncTarget{user-select:text}
+#syncStats{display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#syncStats div{display:grid;gap:1px;background:var(--s1);padding:9px;border-radius:calc(var(--r)*.7);font-size:calc(var(--fs) - 1px);color:var(--t2)}
+#syncStats b{font-size:1.45em;color:var(--t1);font-variant-numeric:tabular-nums}
+#syncDialog #syncMessage{color:var(--t1);margin-top:11px;padding:9px 12px;border-radius:var(--r);background:var(--s2)}
+#syncDialog #syncMessage.warn{border-left:3px solid #e8a43a}
+#desk #deskSync.warn{color:#e8a43a}
+@media(max-width:470px){
+  #syncDialog{--lib-pad:13px}
+  #syncDialog .lib-head h2{font-size:1.24em}
+  #syncMode .i{display:none}
+  #syncStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #syncDialog footer{gap:4px;padding-block:9px}
+  #syncDialog footer .btn{flex:1;padding-inline:5px}
+}

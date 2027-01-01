@@ -1,0 +1,603 @@
+//! Обмен Silqo. Один зашифрованный снимок на устройство в общей папке
+//! или на личном сервере. Сетевой поток работает только с копией данных,
+//! соединение и ключ существуют до отключения или выхода из приложения.
+
+mod folder;
+mod server;
+
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+use aes_gcm::{
+    Aes256Gcm, Nonce,
+    aead::{Aead, KeyInit, Payload},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
+
+use super::{
+    Paths,
+    backup::{Backup, Counts, Plan, Preview},
+    bookmarks::Bookmarks,
+    notebook::{Entry, Notebook, random_id},
+    passwords::Secret,
+    profiles::read_checked,
+    tab_library::Library,
+    write_json_compact,
+};
+use crate::settings::Settings;
+
+const MAX_DEVICES: usize = 16;
+const MAX_FILE: usize = 32 << 20;
+const MAX_BATCH: usize = 64 << 20;
+const MAGIC: &[u8] = b"SILQO1\0";
+const NONCE: usize = 12;
+
+#[derive(Debug, Copy, Clone, Serialize, thiserror::Error, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Error {
+    #[error("не удалось прочитать или записать данные профиля")]
+    Storage,
+    #[error("проверьте папку")]
+    Folder,
+    #[error("задан некорректный адрес сервера")]
+    Address,
+    #[error("сервер недоступен")]
+    Network,
+    #[error("сервер отказал в доступе")]
+    Auth,
+    #[error("некорректный формат данных")]
+    Format,
+    #[error("неверный ключ или повреждённый файл")]
+    Key,
+    #[error("слишком много устройств или данных")]
+    Limit,
+    #[error("во время обмена данные изменились")]
+    Changed,
+    #[error("обмен отключён")]
+    Stopped,
+}
+
+type Result<T> = std::result::Result<T, Error>;
+
+/// Единственное, что сохраняется в профиле для подключения — номер устройства.
+fn device(paths: &Paths) -> Result<String> {
+    let path = paths.root.join("sync-device.json");
+    match read_checked::<String>(&path, 128).map_err(|_| Error::Storage)? {
+        Some(id) if valid_id(&id) => Ok(id),
+        Some(_) => Err(Error::Storage),
+        None => {
+            let id = random_id().map_err(|_| Error::Storage)?;
+            write_json_compact(&path, &id).map_err(|_| Error::Storage)?;
+            Ok(id)
+        }
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
+fn digest(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Snapshot {
+    library: Backup,
+    entries: Vec<Entry>,
+}
+
+impl Snapshot {
+    pub fn current(paths: &Paths, marks: &Bookmarks, settings: &Settings) -> Result<Self> {
+        let lib = Library::load(paths).map_err(|_| Error::Storage)?;
+        let book = Notebook::load(paths).map_err(|_| Error::Storage)?;
+        let snapshot = Self {
+            library: Backup::exchange(&lib, marks, settings),
+            entries: book.entries,
+        };
+        snapshot.check()?;
+        Ok(snapshot)
+    }
+
+    fn check(&self) -> Result<()> {
+        if self.library.valid_exchange() && Notebook::valid(&self.entries) {
+            Ok(())
+        } else {
+            Err(Error::Format)
+        }
+    }
+}
+
+#[derive(Default, Debug, Clone, Serialize)]
+pub struct Report {
+    pub devices: usize,
+    pub uploaded: bool,
+    pub entries: usize,
+    pub added: Counts,
+}
+
+#[derive(Clone, Default)]
+pub struct Seen(BTreeMap<String, String>);
+
+pub struct Received {
+    data: Vec<Snapshot>,
+    pub report: Report,
+    pub seen: Seen,
+}
+
+impl std::fmt::Debug for Received {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Received")
+            .field("snapshots", &self.data.len())
+            .finish()
+    }
+}
+
+impl Received {
+    /// Читаем профиль повторно в главном потоке: за время запроса пользователь
+    /// мог добавить закладку, сохранить сессию или отредактировать заметку.
+    pub fn apply(
+        mut self,
+        paths: &Paths,
+        marks: &mut Bookmarks,
+        settings: &mut Settings,
+    ) -> Result<(Report, Seen)> {
+        if self.data.is_empty() {
+            return Ok((self.report, self.seen));
+        }
+        let mut book = Notebook::load(paths).map_err(|_| Error::Storage)?;
+        let mut lib = Library::load(paths).map_err(|_| Error::Storage)?;
+        let mut merged = marks.clone();
+        let added = &mut self.report.added;
+        for data in self.data {
+            let plan = data
+                .library
+                .plan(Backup::EXCHANGE, lib, &merged, settings)
+                .map_err(|_| Error::Limit)?;
+            lib = plan.library;
+            merged = plan.bookmarks;
+            self.report.entries += book.merge(data.entries).map_err(|_| Error::Limit)?;
+            let n = plan.preview.added;
+            added.bookmarks += n.bookmarks;
+            added.sessions += n.sessions;
+            added.collections += n.collections;
+            added.links += n.links;
+        }
+        let plan = Plan {
+            preview: Preview {
+                created: 0,
+                total: Counts::default(),
+                added: *added,
+            },
+            bookmarks: merged,
+            library: lib,
+            settings: settings.clone(),
+        };
+        if self.report.entries > 0 {
+            book.save(paths).map_err(|_| Error::Storage)?;
+        }
+        plan.save(paths, marks, settings)
+            .map_err(|_| Error::Storage)?;
+        Ok((self.report, self.seen))
+    }
+}
+
+enum Target {
+    Folder(PathBuf),
+    Server(server::Server),
+}
+
+pub struct Client {
+    id: String,
+    key: Zeroizing<[u8; 32]>,
+    target: Target,
+    stop: AtomicBool,
+}
+
+impl Client {
+    pub fn folder(paths: &Paths, root: PathBuf, key: Secret) -> Result<Self> {
+        let target = Target::Folder(folder::destination(paths, &root)?);
+        Self::new(paths, target, key)
+    }
+
+    pub fn server(paths: &Paths, base: String, token: Secret, key: Secret) -> Result<Self> {
+        if key
+            .expose()
+            .trim()
+            .eq_ignore_ascii_case(token.expose().trim())
+        {
+            return Err(Error::Auth);
+        }
+        let target = Target::Server(server::Server::connect(base, token)?);
+        Self::new(paths, target, key)
+    }
+
+    fn new(paths: &Paths, target: Target, secret: Secret) -> Result<Self> {
+        let mut key = Zeroizing::new([0u8; 32]);
+        let raw = secret.expose().trim();
+        if raw.len() != 64 || !raw.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err(Error::Key);
+        }
+        for (i, b) in key.iter_mut().enumerate() {
+            *b = u8::from_str_radix(&raw[2 * i..2 * i + 2], 16).map_err(|_| Error::Key)?;
+        }
+        if key.iter().all(|b| *b == key[0]) {
+            return Err(Error::Key);
+        }
+        Ok(Self {
+            id: device(paths)?,
+            key,
+            target,
+            stop: AtomicBool::new(false),
+        })
+    }
+
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
+
+    fn running(&self) -> Result<()> {
+        if self.stop.load(Ordering::Acquire) {
+            Err(Error::Stopped)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn seal(&self, clear: &[u8]) -> Result<Vec<u8>> {
+        let cipher = Aes256Gcm::new_from_slice(self.key.as_ref()).map_err(|_| Error::Key)?;
+        let mut nonce = [0u8; NONCE];
+        getrandom::fill(&mut nonce).map_err(|_| Error::Storage)?;
+        let mut out = MAGIC.to_vec();
+        out.extend_from_slice(&nonce);
+        let aad = format!("silqo-sync-v1/{}", self.id);
+        let sealed = cipher
+            .encrypt(
+                Nonce::from_slice(&nonce),
+                Payload {
+                    msg: clear,
+                    aad: aad.as_bytes(),
+                },
+            )
+            .map_err(|_| Error::Key)?;
+        out.extend_from_slice(&sealed);
+        Ok(out)
+    }
+
+    fn open(&self, id: &str, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        if bytes.len() > MAX_FILE {
+            return Err(Error::Limit);
+        }
+        let payload = bytes
+            .strip_prefix(MAGIC)
+            .filter(|v| v.len() >= NONCE + 16)
+            .ok_or(Error::Format)?;
+        let (nonce, encrypted) = payload.split_at(NONCE);
+        let cipher = Aes256Gcm::new_from_slice(self.key.as_ref()).map_err(|_| Error::Key)?;
+        let aad = format!("silqo-sync-v1/{id}");
+        let clear = cipher
+            .decrypt(
+                Nonce::from_slice(nonce),
+                Payload {
+                    msg: encrypted,
+                    aad: aad.as_bytes(),
+                },
+            )
+            .map_err(|_| Error::Key)?;
+        Ok(Zeroizing::new(clear))
+    }
+
+    /// Проверяем все изменившиеся файлы до выгрузки своего. Не затираем
+    /// чужой снимок при ошибке ключа, переименовании или повреждении.
+    pub fn exchange(&self, local: Snapshot, last: Seen) -> Result<Received> {
+        self.running()?;
+        let clear = Zeroizing::new(serde_json::to_vec(&local).map_err(|_| Error::Format)?);
+        drop(local);
+        if clear.len() + MAGIC.len() + NONCE + 16 > MAX_FILE {
+            return Err(Error::Limit);
+        }
+        let mut peers = match &self.target {
+            Target::Folder(root) => folder::list(root)?,
+            Target::Server(server) => server.list()?,
+        };
+        if peers.len() > MAX_DEVICES {
+            return Err(Error::Limit);
+        }
+        peers.sort();
+        let mut ids = HashSet::new();
+        if peers
+            .iter()
+            .any(|id| !valid_id(id) || !ids.insert(id.as_str()))
+        {
+            return Err(Error::Format);
+        }
+        if ids.len() == MAX_DEVICES && !ids.contains(self.id.as_str()) {
+            return Err(Error::Limit);
+        }
+        let mut data = Vec::new();
+        let mut report = Report::default();
+        let mut seen = Seen::default();
+        let mut total = 0;
+        let mut upload = true;
+        let mut own_size = 0;
+        for id in peers {
+            self.running()?;
+            let old = last.0.get(&id);
+            let bytes = match &self.target {
+                Target::Folder(root) => Some(folder::get(root, &id)?),
+                Target::Server(server) => server.get(&id, old.filter(|_| id != self.id))?,
+            };
+            let Some(bytes) = bytes else {
+                seen.0.insert(id, old.cloned().ok_or(Error::Format)?);
+                continue;
+            };
+            total += bytes.len();
+            if total > MAX_BATCH {
+                return Err(Error::Limit);
+            }
+            let hash = digest(&bytes);
+            seen.0.insert(id.clone(), hash.clone());
+            if id != self.id && old == Some(&hash) {
+                continue;
+            }
+            let plain = self.open(&id, &bytes)?;
+            if id == self.id {
+                upload = *plain != *clear;
+                own_size = bytes.len();
+            } else {
+                let snapshot: Snapshot =
+                    serde_json::from_slice(&plain).map_err(|_| Error::Format)?;
+                snapshot.check()?;
+                data.push(snapshot);
+            }
+        }
+        self.running()?;
+        if upload {
+            let encrypted = self.seal(&clear)?;
+            if total - own_size + encrypted.len() > MAX_BATCH {
+                return Err(Error::Limit);
+            }
+            let prior = seen.0.get(&self.id);
+            match &self.target {
+                Target::Folder(root) => folder::put(root, &self.id, &encrypted, prior)?,
+                Target::Server(server) => server.put(&self.id, &encrypted, prior)?,
+            }
+            seen.0.insert(self.id.clone(), digest(&encrypted));
+            report.uploaded = true;
+        }
+        report.devices = seen.0.len();
+        Ok(Received { data, report, seen })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::notebook::Flag;
+    use serde_json::json;
+    use std::{fs, path::Path};
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const OTHER: &str = "9abcdef0123456789abcdef0123456789abcdef0123456789abcdef012345678";
+
+    fn profile(parent: &Path, name: &str) -> anyhow::Result<Paths> {
+        let root = parent.join(name);
+        fs::create_dir(&root)?;
+        Ok(Paths { root })
+    }
+
+    fn two_profiles(
+        paths: &Paths,
+        other: &Paths,
+        first: &Client,
+        second: &Client,
+    ) -> anyhow::Result<()> {
+        let mut a: Settings = serde_json::from_value(
+            json!({"proxy_custom":"private-proxy","download_dir":"private-path"}),
+        )?;
+        let mut b: Settings = serde_json::from_value(json!({"proxy_custom":"local-proxy"}))?;
+        let mut marks = Bookmarks::default();
+        let mut other_marks = Bookmarks::default();
+        marks.toggle("https://book.test/", "Bookmark");
+        marks.toggle("file:///private-file", "Local");
+        marks.toggle("https://user:private-password@example.org/", "Invalid");
+        let mut library = Library::default();
+        library.begin(0)?;
+        library.create_collection("Articles")?;
+        library.begin(1)?;
+        library.add_site(1, "New", "https://read.test/")?;
+        library.begin(2)?;
+        library.save_session(
+            "Study",
+            true,
+            serde_json::from_value(json!({
+                "active":0,"tabs":[{"title":"Test","url":"https://learn.test/"}]
+            }))?,
+        )?;
+        library.begin(3)?;
+        library.save_session(
+            "Auto",
+            false,
+            serde_json::from_value(json!({
+                "active":0,"tabs":[{"title":"Private","url":"https://private-work.test/"}]
+            }))?,
+        )?;
+        library.set_auto(4, true)?;
+        library.save(paths)?;
+        let mut book = Notebook::default();
+        book.note("", "", "Note".into(), "Sample text".into(), None)?;
+        let page = book.read_later("Page", "https://first.test/")?;
+        book.save(paths)?;
+        let mut other_book = Notebook::default();
+        other_book.note("", "", "Another".into(), "Local text".into(), None)?;
+        other_book.save(other)?;
+
+        let snapshot = Snapshot::current(paths, &marks, &a)?;
+        let contents = serde_json::to_string(&snapshot)?;
+        assert!(
+            !contents.contains("private-")
+                && !contents.contains("cookie")
+                && !contents.contains(KEY)
+        );
+        let r1 = first.exchange(snapshot, Seen::default())?;
+        assert!(r1.report.uploaded);
+        let (_, seen_a) = r1.apply(paths, &mut marks, &mut a)?;
+        let r2 = second.exchange(Snapshot::current(other, &other_marks, &b)?, Seen::default())?;
+        // Добавляем закладку в профиле, пока ответ ещё в пути.
+        other_marks.toggle("https://local.test/", "Local");
+        let (import, seen_b) = r2.apply(other, &mut other_marks, &mut b)?;
+        assert_eq!(import.devices, 2);
+        assert_eq!(import.entries, 2);
+        assert_eq!(
+            import.added,
+            Counts {
+                bookmarks: 1,
+                collections: 1,
+                links: 1,
+                sessions: 1,
+                settings: false
+            }
+        );
+        assert_eq!(other_marks.items().len(), 2);
+        assert_eq!(b.proxy_custom, "local-proxy");
+        assert!(Library::load(other)?.auto_session.is_none());
+
+        let mut read = Notebook::load(other)?;
+        read.flag(&page.id, &page.version, Flag::Read, true)?;
+        read.save(other)?;
+        let r3 = second.exchange(Snapshot::current(other, &other_marks, &b)?, seen_b)?;
+        assert!(r3.report.uploaded);
+        let (again, seen_b) = r3.apply(other, &mut other_marks, &mut b)?;
+        assert_eq!(again.added, Counts::default());
+        let r4 = first.exchange(Snapshot::current(paths, &marks, &a)?, seen_a)?;
+        assert!(!r4.report.uploaded);
+        let (back, _) = r4.apply(paths, &mut marks, &mut a)?;
+        assert_eq!(back.added.bookmarks, 1);
+        assert_eq!(back.added.sessions, 0);
+        let after = Notebook::load(paths)?;
+        assert_eq!(after.entries.len(), 3);
+        assert!(after.entries.iter().any(|e| e.id == page.id && e.read));
+        let r5 = second.exchange(Snapshot::current(other, &other_marks, &b)?, seen_b)?;
+        assert!(!r5.report.uploaded);
+        assert!(r5.data.is_empty());
+        // После переподключения повторная загрузка снимка тоже не создаёт копий.
+        let (again, _) = second
+            .exchange(Snapshot::current(other, &other_marks, &b)?, Seen::default())?
+            .apply(other, &mut other_marks, &mut b)?;
+        assert_eq!(again.added, Counts::default());
+        assert_eq!(again.entries, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn encrypted_folder_roundtrip_is_repeatable() -> anyhow::Result<()> {
+        let d = tempfile::tempdir()?;
+        let a = profile(d.path(), "A")?;
+        let b = profile(d.path(), "B")?;
+        let shared = profile(d.path(), "Shared")?.root;
+        let first = Client::folder(&a, shared.clone(), KEY.into())?;
+        let direct = shared.join("Silqo Sync");
+        fs::create_dir(&direct)?;
+        let second = Client::folder(&b, direct.clone(), KEY.into())?;
+        two_profiles(&a, &b, &first, &second)?;
+        assert!(!direct.join("Silqo Sync").exists());
+        assert_eq!(folder::list(&direct.canonicalize()?)?.len(), 2);
+        let reopened = Client::folder(&a, shared.clone(), KEY.into())?;
+        assert_eq!(reopened.id, first.id);
+        let dir = shared.join("Silqo Sync");
+        let file = dir.join(format!("{}.silqo", first.id));
+        let bytes = fs::read(&file)?;
+        let raw = String::from_utf8_lossy(&bytes);
+        for value in [KEY, "https://", "Sample text", "private-"] {
+            assert!(!raw.contains(value));
+        }
+        let local = || Snapshot::current(&a, &Bookmarks::default(), &Settings::default());
+        let wrong = Client::folder(&a, shared, OTHER.into())?;
+        assert!(matches!(
+            wrong.exchange(local()?, Seen::default()),
+            Err(Error::Key)
+        ));
+        assert_eq!(fs::read(&file)?, bytes);
+        assert!(matches!(first.open(&second.id, &bytes), Err(Error::Key)));
+        let mut damaged = bytes.clone();
+        let last = damaged.len() - 1;
+        damaged[last] ^= 1;
+        fs::write(&file, &damaged)?;
+        assert!(matches!(
+            first.exchange(local()?, Seen::default()),
+            Err(Error::Key)
+        ));
+        assert_eq!(fs::read(&file)?, damaged);
+        first.stop();
+        assert!(matches!(
+            first.exchange(local()?, Seen::default()),
+            Err(Error::Stopped)
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_profile_directory_and_unknown_messages() -> anyhow::Result<()> {
+        let d = tempfile::tempdir()?;
+        let a = profile(d.path(), "A")?;
+        assert!(matches!(
+            Client::folder(&a, a.root.clone(), KEY.into()),
+            Err(Error::Folder)
+        ));
+        let snapshot = Snapshot::current(&a, &Bookmarks::default(), &Settings::default())?;
+        let mut data = serde_json::to_value(snapshot)?;
+        data["library"]["settings"] = json!({"password":"secret"});
+        assert!(serde_json::from_value::<Snapshot>(data).is_err());
+        let shared = profile(d.path(), "Shared")?.root;
+        assert!(matches!(
+            Client::folder(&a, shared.clone(), "short".into()),
+            Err(Error::Key)
+        ));
+        let client = Client::folder(&a, shared.clone(), KEY.into())?;
+        fs::create_dir(shared.join("Silqo Sync"))?;
+        fs::write(shared.join("Silqo Sync").join("unknown.silqo"), b"unknown")?;
+        assert!(matches!(
+            client.exchange(
+                Snapshot::current(&a, &Bookmarks::default(), &Settings::default())?,
+                Seen::default()
+            ),
+            Err(Error::Format)
+        ));
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "server/silqo-sync/test_sync.py --client launches a private loopback instance"]
+    fn loopback_server_roundtrip() -> anyhow::Result<()> {
+        let port = std::env::var("SILQO_LOOPBACK_TEST_PORT")?.parse::<u16>()?;
+        let base = format!("http://127.0.0.1:{port}");
+        let token = std::env::var("SILQO_LOOPBACK_TEST_TOKEN")?;
+        let d = tempfile::tempdir()?;
+        let a = profile(d.path(), "A")?;
+        let b = profile(d.path(), "B")?;
+        let first = Client::server(&a, base.clone(), token.as_str().into(), KEY.into())?;
+        let second = Client::server(&b, base.clone(), token.as_str().into(), KEY.into())?;
+        two_profiles(&a, &b, &first, &second)?;
+        let local = || Snapshot::current(&a, &Bookmarks::default(), &Settings::default());
+        let denied = Client::server(&a, base.clone(), OTHER.into(), KEY.into())?;
+        assert!(matches!(
+            denied.exchange(local()?, Seen::default()),
+            Err(Error::Auth)
+        ));
+        let wrong = Client::server(&a, base, token.as_str().into(), OTHER.into())?;
+        assert!(matches!(
+            wrong.exchange(local()?, Seen::default()),
+            Err(Error::Key)
+        ));
+        Ok(())
+    }
+}

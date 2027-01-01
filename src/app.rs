@@ -10,12 +10,15 @@ mod downloads_page;
 pub(crate) mod extensions;
 mod history_page;
 mod newtab_tiles;
+mod notebook;
 pub(crate) mod passwords;
 mod permissions;
 mod pickers;
 pub(crate) mod profile_picker;
 mod profiles;
+mod recovery;
 mod split_view;
+mod sync;
 mod tab_actions;
 mod tab_groups;
 mod tab_library;
@@ -96,6 +99,7 @@ pub(crate) struct Win {
     /// Окно инкогнито (см. `app/windows.rs`).
     private: bool,
     library_open: bool,
+    notebook_open: bool,
     /// Область контента и панели ИИ от интерфейса (логические px).
     content: Option<Rect>,
     ai_rect: Option<Rect>,
@@ -210,6 +214,8 @@ pub struct App {
     bookmarks: Bookmarks,
     downloads: Downloads,
     session_dirty: bool,
+    recovery: recovery::Recovery,
+    sync: sync::Sync,
     importing: bool,
     /// Принудительно тёмные сайты: аргумент запуска WebView2, меняется только перезапуском.
     force_dark: bool,
@@ -424,6 +430,8 @@ impl App {
             pending_windows: Vec::new(),
             events,
             assistant: crate::agent::Client::load(&paths.root),
+            recovery: recovery::Recovery::load(&paths),
+            sync: sync::Sync::default(),
             paths,
             profiles,
             settings,
@@ -680,6 +688,7 @@ impl App {
                     self.ai_look = Some(look);
                 }
             }
+            UserEvent::Sync(id, result) => self.synced(id, *result),
             UserEvent::Tick => self.on_tick(),
         }
         Ok(Flow::Continue)
@@ -712,7 +721,9 @@ impl App {
                     status: system::status(),
                 });
                 self.profile_ready();
+                self.recovery.forget_backup(self.cur);
                 self.win_mut().library_open = false;
+                self.win_mut().notebook_open = false;
                 self.library_ready();
                 self.push_agent_config();
                 if let Some(look) = &self.ai_look {
@@ -842,6 +853,8 @@ impl App {
             UiCmd::Overlay { open } => self.set_overlay(open),
             UiCmd::OpenSettings => self.open_settings(),
             UiCmd::Library { action } => self.library_action(action),
+            UiCmd::Sync { action } => self.sync_action(action),
+            UiCmd::Notebook { request, action } => self.notebook_action(request, action),
             UiCmd::ProfileList => self.profile_list(),
             UiCmd::ProfileCreate { name, look, tab } => {
                 self.profile_create(&name, look.as_ref(), tab.as_ref())
@@ -1348,7 +1361,7 @@ impl App {
     }
 
     fn on_hotkey(&mut self, hotkey: Hotkey) -> Result<()> {
-        if hotkey == Hotkey::TabLibrary && self.win().private {
+        if matches!(hotkey, Hotkey::TabLibrary | Hotkey::Desk) && self.win().private {
             return Ok(());
         }
         if self.win().fullscreen.leaves_on(hotkey) {
@@ -1931,6 +1944,13 @@ impl App {
         if was_active && own.is_some_and(|t| t.is_settings()) {
             self.leave_settings();
         }
+        if remember
+            && self.tabs.count(win) == 1
+            && !self.win().private
+            && self.wins.iter().filter(|w| !w.private).count() == 1
+        {
+            self.checkpoint(true);
+        }
         self.remove_tab(id, remember);
         if self.tabs.count(win) == 0 {
             // Как в Chrome: последняя вкладка закрывает окно. Последнее окно закрывается
@@ -2024,43 +2044,45 @@ impl App {
 
     fn restore_tab(&mut self) {
         match self.tabs.pop_closed(self.win().private) {
-            Some(closed) => {
-                // В своё окно, если оно ещё открыто, иначе — в это.
-                let win = if self.win_by(closed.win).is_some() {
-                    closed.win
-                } else {
-                    self.cur
-                };
-                // В свою группу: она ещё есть — к её вкладкам, нет — собирается заново.
-                let group = closed
-                    .group
-                    .as_ref()
-                    .filter(|_| !closed.pinned)
-                    .map(|g| self.tabs.restore_group(win, g));
-                let id = self.tabs.add_in_group(
-                    win,
-                    closed.url,
-                    closed.title,
-                    closed.ai,
-                    Some(closed.index),
-                    group,
-                );
-                if let Some(tab) = self.tabs.get_mut(id) {
-                    tab.no_sleep = closed.no_sleep;
-                    tab.volume = closed.volume;
-                }
-                if closed.pinned {
-                    self.tabs.set_pinned(id, true);
-                    self.tabs.move_to(id, closed.index);
-                }
-                // В своё пространство, если оно ещё есть: оно и откроется.
-                self.tabs.join_space(id, closed.space);
-                self.activate(id);
-            }
+            Some(closed) => self.restore_closed_tab(closed),
             None => self.send(&ToUi::Toast {
                 text: "Нет закрытых вкладок",
             }),
         }
+    }
+
+    fn restore_closed_tab(&mut self, closed: crate::tabs::ClosedTab) {
+        // В своё окно, если оно ещё открыто, иначе — в это.
+        let win = if self.win_by(closed.win).is_some() {
+            closed.win
+        } else {
+            self.cur
+        };
+        // В свою группу: она ещё есть — к её вкладкам, нет — собирается заново.
+        let group = closed
+            .group
+            .as_ref()
+            .filter(|_| !closed.pinned)
+            .map(|g| self.tabs.restore_group(win, g));
+        let id = self.tabs.add_in_group(
+            win,
+            closed.url,
+            closed.title,
+            closed.ai,
+            Some(closed.index),
+            group,
+        );
+        if let Some(tab) = self.tabs.get_mut(id) {
+            tab.no_sleep = closed.no_sleep;
+            tab.volume = closed.volume;
+        }
+        if closed.pinned {
+            self.tabs.set_pinned(id, true);
+            self.tabs.move_to(id, closed.index);
+        }
+        // В своё пространство, если оно ещё есть: оно и откроется.
+        self.tabs.join_space(id, closed.space);
+        self.activate(id);
     }
 
     fn on_title(&mut self, id: TabId, title: String) {
@@ -3167,6 +3189,7 @@ impl App {
     // ---------- память: усыпление ----------
 
     fn on_tick(&mut self) {
+        self.tick_sync();
         self.updater.tick(self.settings.check_updates, &self.events);
         if self.adblock.tick() {
             self.push_adblock();
@@ -3189,6 +3212,7 @@ impl App {
         self.limit_live_tabs();
         self.prune_permission_asks();
         self.passwords_tick();
+        self.checkpoint(false);
         #[cfg(windows)]
         self.drop_idle_extension_host();
         // Скачивание из панели ИИ прервалось бы вместе с её webview.
@@ -3525,6 +3549,7 @@ impl App {
         if std::mem::replace(&mut self.closed, true) {
             return;
         }
+        self.checkpoint(true);
         self.save_session();
         let _ = self.history.save_all(&self.paths);
         let _ = self.downloads.save_if_dirty(&self.paths);

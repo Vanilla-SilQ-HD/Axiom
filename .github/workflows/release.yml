@@ -13,27 +13,38 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # Один и тот же номер в теге Preview, Windows VERSIONINFO и обеих сборках Linux.
-  SILQO_BETA_BUILD: ${{ github.run_number }}
   SILQO_PREVIEW_SHA: ${{ github.sha }}
 
 jobs:
   deps:
     runs-on: ubuntu-latest
+    outputs:
+      preview: ${{ steps.version.outputs.preview }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Один номер Preview для всех пакетов и публикации
+        id: version
+        run: |
+          preview=$(python3 -B packaging/preview_notes.py --next "$GITHUB_SHA")
+          echo "Silqo Preview $preview"
+          echo "preview=$preview" >> "$GITHUB_OUTPUT"
       - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
         with:
           command: check advisories bans sources
           arguments: --locked
 
   windows:
+    needs: deps
     runs-on: windows-latest
     # SignPath скачивает файл для подписи из артефактов этого запуска: нужен actions: read.
     permissions:
       contents: read
       actions: read
     env:
+      SILQO_BETA_BUILD: ${{ needs.deps.outputs.preview }}
       # Подпись SignPath включается переменной репозитория SIGNPATH_ORGANIZATION_ID и
       # секретом SIGNPATH_API_TOKEN (packaging/signpath/README.md). Без них exe
       # выходит без подписи, как раньше. Бета-версии (beta.yml) не подписываются:
@@ -46,6 +57,8 @@ jobs:
       - run: cargo test --locked -- --skip adblock::tests::checks_take_microseconds
       - name: Скорость блокировщика без параллельных тестов
         run: cargo test --locked --bin silqo adblock::tests::checks_take_microseconds -- --exact --test-threads=1 --nocapture
+      - name: Синхронизация двух профилей через сервер на localhost
+        run: python -B server/silqo-sync/test_sync.py --client
       - run: cargo build --release --locked
       - name: Проверка зависимостей exe
         shell: pwsh
@@ -100,7 +113,7 @@ jobs:
             Copy-Item target/release/silqo.exe dist/Silqo-windows-x64.exe
           }
           $info = (Get-Item dist/Silqo-windows-x64.exe).VersionInfo
-          if ($info.ProductName -ne 'Silqo' -or $info.OriginalFilename -ne 'silqo.exe' -or $info.FilePrivatePart -ne [int]$env:GITHUB_RUN_NUMBER) {
+          if ($info.ProductName -ne 'Silqo' -or $info.OriginalFilename -ne 'silqo.exe' -or $info.FilePrivatePart -ne [int]$env:SILQO_BETA_BUILD) {
             throw 'Проверьте имя и номер сборки Silqo в ресурсах Windows'
           }
           Copy-Item dist/Silqo-windows-x64.exe zip/silqo.exe
@@ -111,6 +124,9 @@ jobs:
           path: dist/*
 
   debian:
+    needs: deps
+    env:
+      SILQO_BETA_BUILD: ${{ needs.deps.outputs.preview }}
     # Сборка на старейшей поддерживаемой базе: пакет ставится на Ubuntu 22.04+, Debian 12+ и Kali.
     runs-on: ubuntu-22.04
     steps:
@@ -124,6 +140,8 @@ jobs:
       - run: cargo test --locked -- --skip adblock::tests::checks_take_microseconds
       - name: Скорость блокировщика без параллельных тестов
         run: cargo test --locked --bin silqo adblock::tests::checks_take_microseconds -- --exact --test-threads=1 --nocapture
+      - name: Синхронизация двух профилей через сервер на localhost
+        run: python3 -B server/silqo-sync/test_sync.py --client
       - run: cargo build --release --locked
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
@@ -131,7 +149,7 @@ jobs:
       - name: Пакет .deb и архив
         run: |
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          PKGVER="$VER~beta.$GITHUB_RUN_NUMBER"
+          PKGVER="$VER~beta.$SILQO_BETA_BUILD"
           dpkg --compare-versions "$PKGVER" lt "$VER"
           cargo deb --no-build --deb-version "$PKGVER"
           mkdir -p dist stage/silqo
@@ -151,6 +169,9 @@ jobs:
           path: dist/*
 
   arch:
+    needs: deps
+    env:
+      SILQO_BETA_BUILD: ${{ needs.deps.outputs.preview }}
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -161,8 +182,8 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          test "$(vercmp "${VER}beta$GITHUB_RUN_NUMBER" "$VER")" -lt 0
-          VER="${VER}beta$GITHUB_RUN_NUMBER"
+          test "$(vercmp "${VER}beta$SILQO_BETA_BUILD" "$VER")" -lt 0
+          VER="${VER}beta$SILQO_BETA_BUILD"
           sed -i "s/^pkgver=.*/pkgver=$VER/;s/^pkgrel=.*/pkgrel=1/" packaging/arch/PKGBUILD
           git archive --format=tar.gz --prefix="silqo-$VER/" -o "packaging/arch/silqo-browser-$VER.tar.gz" HEAD
           useradd -m builder
@@ -181,7 +202,9 @@ jobs:
     # PKGBUILD для AUR (silqo-browser-bin) качает архив из релиза, а релиза ещё нет.
     # Поэтому подставляем архив, собранный выше в задаче debian, — его же и опубликуют.
     # Артефактов не выгружает: publish собирает в релиз все артефакты подряд.
-    needs: debian
+    needs: [debian, deps]
+    env:
+      SILQO_BETA_BUILD: ${{ needs.deps.outputs.preview }}
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -205,7 +228,7 @@ jobs:
           as_builder "makepkg --printsrcinfo" | diff -u "$AUR/.SRCINFO" -
           echo "::endgroup::"
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          VER="${VER}beta$GITHUB_RUN_NUMBER"
+          VER="${VER}beta$SILQO_BETA_BUILD"
           SUM=$(sha256sum dist/silqo-linux-x86_64.tar.gz | cut -d' ' -f1)
           sudo -u builder sh packaging/aur/bump.sh "$VER" "$SUM" "${GITHUB_SHA:0:7}"
           as_builder "makepkg --printsrcinfo" | diff -u "$AUR/.SRCINFO" -
@@ -224,6 +247,8 @@ jobs:
 
   publish:
     needs: [windows, debian, arch, aur, deps]
+    env:
+      SILQO_BETA_BUILD: ${{ needs.deps.outputs.preview }}
     if: inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

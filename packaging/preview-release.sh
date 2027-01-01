@@ -4,9 +4,11 @@ set -euo pipefail
 
 version=$(sed -n '/^\[package\]$/,/^\[dependencies\]$/s/^version = "\(.*\)"/\1/p' Cargo.toml)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-[[ $GITHUB_RUN_NUMBER =~ ^[1-9][0-9]{0,4}$ && $GITHUB_RUN_NUMBER -le 65535 ]]
+[[ $SILQO_BETA_BUILD =~ ^[1-9][0-9]{0,4}$ && $SILQO_BETA_BUILD -le 65535 ]]
 [[ $GITHUB_SHA =~ ^[0-9a-f]{40}$ ]]
-tag="preview-$version-$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:7}"
+# При параллельной публикации пересоберите пакеты с актуальным номером.
+[[ $(python3 -B packaging/preview_notes.py --next "$GITHUB_SHA") == "$SILQO_BETA_BUILD" ]]
+tag="preview-$version-$SILQO_BETA_BUILD-${GITHUB_SHA:0:7}"
 repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 url="$repo/releases/download/$tag"
 
@@ -26,8 +28,8 @@ unzip -tq Silqo-windows-x64.zip
 unzip -p Silqo-windows-x64.zip silqo.exe | cmp - Silqo-windows-x64.exe
 [[ $(dpkg-deb -f silqo_amd64.deb Package) == silqo-browser ]]
 [[ $(dpkg-deb -f silqo_amd64.deb Architecture) == amd64 ]]
-[[ $(dpkg-deb -f silqo_amd64.deb Version) == "$version~beta.$GITHUB_RUN_NUMBER" ]]
-tar --zstd -xOf silqo-x86_64.pkg.tar.zst .PKGINFO | grep -Fx "pkgver = ${version}beta$GITHUB_RUN_NUMBER-1"
+[[ $(dpkg-deb -f silqo_amd64.deb Version) == "$version~beta.$SILQO_BETA_BUILD" ]]
+tar --zstd -xOf silqo-x86_64.pkg.tar.zst .PKGINFO | grep -Fx "pkgver = ${version}beta$SILQO_BETA_BUILD-1"
 tar -tzf silqo-linux-x86_64.tar.gz silqo/silqo-browser silqo/silqo-browser.desktop
 tar -xOzf silqo-linux-x86_64.tar.gz silqo/icons/silqo-browser.svg | cmp - ../assets/logo.svg
 tar --zstd -tf silqo-x86_64.pkg.tar.zst usr/bin/silqo-browser usr/share/applications/silqo-browser.desktop
@@ -42,8 +44,11 @@ if grep -Eq '/axiom-browser([./]|$)' ../deb-files.txt; then
   exit 1
 fi
 cp ../LICENSE LICENSE.txt
+python3 -B -m zipfile -c silqo-sync-server.zip ../server/silqo-sync/silqo_sync.py ../server/silqo-sync/README.md ../server/silqo-sync/README.en.md LICENSE.txt
+unzip -tq silqo-sync-server.zip
+files+=(silqo-sync-server.zip)
 # Формат src/update/notes.rs. У каждого Preview неизменяемый файл своего тега.
-python3 ../packaging/preview_notes.py "$version" "$GITHUB_RUN_NUMBER" "$GITHUB_SHA"
+python3 ../packaging/preview_notes.py "$version" "$SILQO_BETA_BUILD" "$GITHUB_SHA"
 sha256sum "${files[@]}" LICENSE.txt NOTES.txt > SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
 
@@ -53,7 +58,7 @@ if [[ ${SIGNED:-false} != true ]]; then
 fi
 
 cat > ../notes.md <<EOF
-**Silqo $version-beta.$GITHUB_RUN_NUMBER · RU/EN · Windows & Linux x64**
+**Silqo $version-beta.$SILQO_BETA_BUILD · RU/EN · Windows & Linux x64**
 
 | Система / Platform | Скачать / Download |
 | --- | --- |
@@ -63,6 +68,8 @@ cat > ../notes.md <<EOF
 | Linux x86_64 · WebKitGTK 4.1 | [tar.gz]($url/silqo-linux-x86_64.tar.gz) |
 
 $signature
+
+[Silqo Sync · сервер для самостоятельного запуска / self-hosted server]($url/silqo-sync-server.zip) · [Инструкция / Setup]($repo/tree/$GITHUB_SHA/server/silqo-sync)
 
 $(cat ../changes.md)
 
@@ -83,5 +90,5 @@ fi
 
 gh release create "$tag" "${files[@]}" LICENSE.txt NOTES.txt SHA256SUMS.txt \
   --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-  --title "Silqo $version-beta.$GITHUB_RUN_NUMBER · Windows + Linux x64 · RU/EN · Preview $GITHUB_RUN_NUMBER" \
+  --title "Silqo $version-beta.$SILQO_BETA_BUILD · Windows + Linux x64 · RU/EN · Preview $SILQO_BETA_BUILD" \
   --notes-file ../notes.md

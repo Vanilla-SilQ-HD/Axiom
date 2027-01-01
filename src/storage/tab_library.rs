@@ -1,5 +1,5 @@
 //! Именованные сессии и коллекции принадлежат одному профилю. Автоматическая
-//! сессия при выходе из браузера не меняет этот файл.
+//! запись при выходе меняет только выбранную пользователем сессию.
 
 use std::collections::HashSet;
 
@@ -34,6 +34,16 @@ pub enum Error {
     Limit,
     #[error("вкладки или записи библиотеки изменились")]
     Changed,
+    #[error("выбранные страницы уже открыты")]
+    AlreadyOpen,
+    #[error("не удалось прочитать или сохранить историю сессий")]
+    Archive,
+    #[error("неверный файл резервной копии")]
+    Backup,
+    #[error("не удалось записать копию, выберите новое имя файла")]
+    SaveCopy,
+    #[error("не удалось сохранить все разделы, повторите импорт")]
+    Partial,
 }
 
 type Result<T> = std::result::Result<T, Error>;
@@ -46,6 +56,8 @@ pub struct Library {
     pub revision: u64,
     pub sessions: Vec<NamedSession>,
     pub collections: Vec<Collection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_session: Option<u64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -55,6 +67,15 @@ pub struct NamedSession {
     pub name: String,
     pub created: u64,
     pub favorite: bool,
+    pub session: Session,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<Version>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Version {
+    pub created: u64,
     pub session: Session,
 }
 
@@ -66,6 +87,7 @@ pub struct Card<'a> {
     favorite: bool,
     tabs: usize,
     windows: usize,
+    previous: Option<u64>,
 }
 
 impl NamedSession {
@@ -77,6 +99,7 @@ impl NamedSession {
             favorite: self.favorite,
             tabs: self.session.tabs.len(),
             windows: self.session.windows.len(),
+            previous: self.previous.as_ref().map(|p| p.created),
         }
     }
 }
@@ -104,7 +127,7 @@ pub fn eligible(url: &str) -> bool {
         && web_url(url).is_some()
 }
 
-fn name_ok(name: &str) -> bool {
+pub(super) fn name_ok(name: &str) -> bool {
     !name.is_empty()
         && name == name.trim()
         && name.chars().count() <= 64
@@ -123,7 +146,7 @@ fn check_name<'a>(name: &str, mut others: impl Iterator<Item = &'a str>) -> Resu
     Ok(name.to_owned())
 }
 
-fn valid_session(s: &Session) -> bool {
+pub(super) fn valid_session(s: &Session) -> bool {
     !s.tabs.is_empty()
         && s.tabs.len() <= MAX_TABS
         && !s.windows.is_empty()
@@ -136,7 +159,7 @@ fn valid_session(s: &Session) -> bool {
         && s.tabs.iter().all(|t| !t.ai && eligible(&t.url))
 }
 
-fn snapshot(mut s: Session) -> Result<Session> {
+pub fn snapshot(mut s: Session) -> Result<Session> {
     let mut count = 0;
     for tab in &mut s.tabs {
         if eligible(&tab.url) {
@@ -164,11 +187,51 @@ fn snapshot(mut s: Session) -> Result<Session> {
     Ok(s)
 }
 
+/// У открытых заново окон другие номера групп и пространств. Смена активной
+/// вкладки или заголовка страницы не должна расходовать единственную точку отката.
+pub(super) fn same_layout(a: &Session, b: &Session) -> bool {
+    if a.tabs.len() != b.tabs.len()
+        || a.windows.len() != b.windows.len()
+        || !a
+            .groups
+            .iter()
+            .map(|g| (&g.name, &g.color, g.collapsed))
+            .eq(b.groups.iter().map(|g| (&g.name, &g.color, g.collapsed)))
+    {
+        return false;
+    }
+    let group =
+        |s: &Session, id: Option<u64>| id.and_then(|id| s.groups.iter().position(|g| g.id == id));
+    let space = |w: &super::session::SavedWindow, id: Option<u64>| {
+        id.and_then(|id| w.spaces.iter().position(|p| p.id == id))
+            .unwrap_or(0)
+    };
+    a.windows().zip(b.windows()).all(|((x, left), (y, right))| {
+        x.tabs == y.tabs
+            && x.spaces
+                .iter()
+                .map(|p| (&p.name, &p.icon, &p.color))
+                .eq(y.spaces.iter().map(|p| (&p.name, &p.icon, &p.color)))
+            && left.iter().zip(right).all(|(l, r)| {
+                l.url == r.url
+                    && l.pinned == r.pinned
+                    && l.no_sleep == r.no_sleep
+                    && l.volume == r.volume
+                    && l.split == r.split
+                    && group(a, l.group) == group(b, r.group)
+                    && space(x, l.space) == space(y, r.space)
+            })
+    })
+}
+
 impl Library {
     fn valid(&self) -> bool {
         let mut ids = HashSet::new();
         let mut unique = |id| id > 0 && id <= self.revision && ids.insert(id);
         self.revision <= MAX_ID
+            && self
+                .auto_session
+                .is_none_or(|id| self.sessions.iter().any(|s| s.id == id))
             && self.sessions.len() <= MAX_SETS
             && self.collections.len() <= MAX_SETS
             && self
@@ -177,10 +240,14 @@ impl Library {
                 .map(|c| c.links.len())
                 .sum::<usize>()
                 <= MAX_LINKS
-            && self
-                .sessions
-                .iter()
-                .all(|s| unique(s.id) && name_ok(&s.name) && valid_session(&s.session))
+            && self.sessions.iter().all(|s| {
+                unique(s.id)
+                    && name_ok(&s.name)
+                    && valid_session(&s.session)
+                    && s.previous
+                        .as_ref()
+                        .is_none_or(|v| valid_session(&v.session))
+            })
             && self.collections.iter().all(|c| {
                 unique(c.id)
                     && name_ok(&c.name)
@@ -208,7 +275,7 @@ impl Library {
         Ok(())
     }
 
-    pub fn save(&self, paths: &Paths) -> Result<()> {
+    pub(super) fn encoded(&self) -> Result<Vec<u8>> {
         if !self.valid() {
             return Err(Error::Limit);
         }
@@ -216,7 +283,11 @@ impl Library {
         if bytes.len() as u64 > MAX_BYTES {
             return Err(Error::Limit);
         }
-        write_bytes(&paths.root.join(FILE), &bytes).map_err(|_| Error::Storage)
+        Ok(bytes)
+    }
+
+    pub fn save(&self, paths: &Paths) -> Result<()> {
+        write_bytes(&paths.root.join(FILE), &self.encoded()?).map_err(|_| Error::Storage)
     }
 
     pub fn save_session(&mut self, name: &str, favorite: bool, session: Session) -> Result<()> {
@@ -229,8 +300,56 @@ impl Library {
                 created: now_secs(),
                 favorite,
                 session: snapshot(session)?,
+                previous: None,
             },
         );
+        Ok(())
+    }
+
+    /// Не создаём пустую версию и не затираем точку отката при том же составе.
+    pub fn replace_session(&mut self, id: u64, session: Session) -> Result<bool> {
+        let saved = self
+            .sessions
+            .iter_mut()
+            .find(|s| s.id == id)
+            .ok_or(Error::Changed)?;
+        let next = snapshot(session)?;
+        if saved.session == next {
+            return Ok(false);
+        }
+        let previous = std::mem::replace(&mut saved.session, next);
+        if !same_layout(&previous, &saved.session) {
+            saved.previous = Some(Version {
+                created: saved.created,
+                session: previous,
+            });
+        }
+        saved.created = now_secs();
+        Ok(true)
+    }
+
+    pub fn set_auto(&mut self, id: u64, enabled: bool) -> Result<()> {
+        if !self.sessions.iter().any(|s| s.id == id) || (!enabled && self.auto_session != Some(id))
+        {
+            return Err(Error::Changed);
+        }
+        self.auto_session = enabled.then_some(id);
+        Ok(())
+    }
+
+    /// Обмен обратим. Следующая фоновая запись не должна отменить откат.
+    pub fn rollback(&mut self, id: u64) -> Result<()> {
+        let saved = self
+            .sessions
+            .iter_mut()
+            .find(|s| s.id == id)
+            .ok_or(Error::Changed)?;
+        let previous = saved.previous.as_mut().ok_or(Error::Changed)?;
+        std::mem::swap(&mut saved.session, &mut previous.session);
+        std::mem::swap(&mut saved.created, &mut previous.created);
+        if self.auto_session == Some(id) {
+            self.auto_session = None;
+        }
         Ok(())
     }
 
@@ -302,6 +421,9 @@ impl Library {
     pub fn remove(&mut self, id: u64) -> Result<()> {
         if let Some(i) = self.sessions.iter().position(|s| s.id == id) {
             self.sessions.remove(i);
+            if self.auto_session == Some(id) {
+                self.auto_session = None;
+            }
         } else if let Some(i) = self.collections.iter().position(|c| c.id == id) {
             self.collections.remove(i);
         } else {
@@ -404,6 +526,64 @@ mod tests {
         let library = snapshot(s)?;
         assert_eq!(library.windows.len(), MAX_WINDOWS);
         assert!(valid_session(&library));
+        Ok(())
+    }
+
+    #[test]
+    fn replacing_keeps_one_reversible_revision_and_preserves_identity() -> anyhow::Result<()> {
+        let mut lib = Library::default();
+        lib.begin(0)?;
+        lib.save_session("Work", true, sample()?)?;
+        let old = lib.sessions[0].session.clone();
+        let legacy = serde_json::to_value(&lib)?;
+        assert!(legacy.get("auto_session").is_none());
+        assert!(legacy["sessions"][0].get("previous").is_none());
+        let mut lib: Library = serde_json::from_value(legacy)?;
+        lib.set_auto(1, true)?;
+        assert!(lib.replace_session(1, Session::default()).is_err());
+        assert_eq!(lib.sessions[0].session, old);
+        let mut changed = sample()?;
+        changed.tabs[1].url = "https://new.test/".into();
+        assert!(lib.replace_session(1, changed.clone())?);
+        assert!(!lib.replace_session(1, changed.clone())?);
+        changed.tabs[1].title = "Изменилось количество уведомлений".into();
+        changed.windows[0].active = 1;
+        changed.groups[0].id = 92;
+        changed.windows[0].spaces[1].id = 58;
+        for t in &mut changed.tabs {
+            if t.group == Some(8) {
+                t.group = Some(92);
+            }
+            if t.space == Some(7) {
+                t.space = Some(58);
+            }
+        }
+        let reopened = snapshot(changed.clone())?;
+        assert!(same_layout(&lib.sessions[0].session, &reopened));
+        assert!(lib.replace_session(1, changed)?);
+        assert_eq!(lib.sessions[0].session, reopened);
+        let mut moved = reopened.clone();
+        moved.tabs[1].space = None;
+        assert!(!same_layout(&reopened, &moved));
+        let mut ungrouped = reopened.clone();
+        ungrouped.tabs[1].group = None;
+        assert!(!same_layout(&reopened, &ungrouped));
+        let d = tempfile::tempdir()?;
+        let p = Paths {
+            root: d.path().to_owned(),
+        };
+        lib.save(&p)?;
+        let mut lib = Library::load(&p)?;
+        assert_eq!(lib.auto_session, Some(1));
+        lib.rollback(1)?;
+        assert_eq!(lib.sessions[0].session, old);
+        assert_eq!(lib.auto_session, None);
+        assert!(lib.sessions[0].favorite);
+        lib.rollback(1)?;
+        assert_eq!(lib.sessions[0].session.tabs[0].url, "https://new.test/");
+        lib.set_auto(1, true)?;
+        lib.remove(1)?;
+        assert_eq!(lib.auto_session, None);
         Ok(())
     }
 

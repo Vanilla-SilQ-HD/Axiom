@@ -5,6 +5,28 @@ import preview_notes as notes
 
 
 class PreviewNotes(unittest.TestCase):
+    @patch.object(notes, "previews")
+    def test_preview_15_and_idempotent_rebuilds(self, history):
+        history.return_value = []
+        self.assertEqual(notes.next_number("HEAD"), 15)
+        history.return_value = [(11, "1.0.0", "previous")]
+        self.assertEqual(notes.next_number("HEAD"), 15)
+        history.return_value = [(15, "1.0.0", "new"), (11, "1.0.0", "old")]
+        self.assertEqual(notes.next_number("new"), 15)
+        self.assertEqual(notes.next_number("next"), 16)
+        history.return_value = [(65535, "1.0.0", "full")]
+        with self.assertRaises(ValueError):
+            notes.next_number("HEAD")
+
+    @patch.object(notes, "previews", return_value=[(11, "1.0.0", "previous")])
+    @patch.object(notes, "changes", side_effect=[[("Обмен", "Sync")], [("Вкладки", "Tabs")]])
+    def test_combined_release_follows_11(self, changes, history):
+        data, body = notes.render("1.0.0", 15, "new")
+        self.assertEqual(data, "1.0.0-beta.15\n15\tОбмен\nen\tSync\n11\tВкладки\nen\tTabs\n")
+        self.assertIn("- Sync", body)
+        self.assertNotIn("Tabs", body)
+        self.assertIn(call("previous", "new"), changes.call_args_list)
+
     def test_titles_translations_and_technical_commits(self):
         message = (
             "CI: package\n\nSilqo-RU: Экран\tданных\nSilqo-EN: Data screen\n"

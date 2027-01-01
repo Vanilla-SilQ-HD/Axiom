@@ -24,6 +24,8 @@ jobs:
       - run: cargo test --locked -- --skip adblock::tests::checks_take_microseconds
       - name: Скорость блокировщика без параллельных тестов
         run: cargo test --locked --bin silqo adblock::tests::checks_take_microseconds -- --exact --test-threads=1 --nocapture
+      - name: Синхронизация двух профилей через сервер на localhost
+        run: python -B server/silqo-sync/test_sync.py --client
 
   linux:
     runs-on: ubuntu-22.04
@@ -44,6 +46,8 @@ jobs:
       - run: cargo test --locked -- --skip adblock::tests::checks_take_microseconds
       - name: Скорость блокировщика без параллельных тестов
         run: cargo test --locked --bin silqo adblock::tests::checks_take_microseconds -- --exact --test-threads=1 --nocapture
+      - name: Синхронизация двух профилей через сервер на localhost
+        run: python3 -B server/silqo-sync/test_sync.py --client
       - name: Расширение WebKitGTK — правила локальной сети
         run: |
           flags=$(pkg-config --cflags --libs webkit2gtk-web-extension-4.1)

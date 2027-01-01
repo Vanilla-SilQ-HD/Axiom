@@ -1,0 +1,99 @@
+/* Вертикальные вкладки. На узком экране у страницы остаётся место. */
+.app[data-layout=side]{--side-w:min(var(--tab-width,228px),max(228px,42vw))}
+.app[data-layout=side] .side{position:relative}
+.app[data-layout=side][data-side=right] .side{order:5;margin-right:0;margin-left:var(--side-m)}
+.app.side-free[data-layout=side][data-side=right] .side{transition-property:width,margin-left,background-color,box-shadow}
+.app.side-free.peek[data-layout=side][data-side=right] .side{margin-left:calc(var(--side-m) + var(--strip-w) - var(--side-w));padding-right:0;padding-left:6px; margin-right:0}
+.app[data-layout=side][data-side=right] :is(.sheet,.bmbar){left:var(--gap);right:calc(var(--gap) + var(--side-at) + var(--side-m))}
+.app[data-layout=side][data-density=compact] .tab:not(.gx){height:27px}
+.app[data-layout=side][data-density=roomy] .tab:not(.gx){height:40px}
+#sideFind{display:flex;align-items:center;gap:7px;flex:none;height:31px;border-radius:calc(var(--r)*.8);padding:0 7px 0 10px;background:var(--s1);color:var(--t2);box-shadow:inset 0 0 0 1px var(--line)}
+#sideFind:focus-within{box-shadow:inset 0 0 0 1px var(--acc)}
+#sideFind .i{display:block;width:14px;height:14px}
+#sideQuery{flex:1;min-width:0;background:none;color:var(--t1);outline:none;border:none;padding:0}
+#sideQuery::placeholder{color:var(--t2)}
+#sideCount{font-size:11px;font-variant-numeric:tabular-nums}
+#sideFind:focus-within~.tabs .side-picked{box-shadow:inset 0 0 0 1px var(--acc)}
+#sideGrip{position:absolute;right:calc(-1 * var(--gap));width:max(5px,var(--gap));height:100%;z-index:5;cursor:col-resize;touch-action:none}
+[data-side=right] #sideGrip{left:calc(-1 * var(--gap));right:auto}
+#sideGrip:is(:focus-visible,:hover)::after,.resizing-tabs #sideGrip::after{content:'';position:absolute;top:43%;left:calc(50% - 1px);width:2px;height:14%;background:var(--acc);border-radius:8px}
+.resizing-tabs,.resizing-tabs *{cursor:col-resize!important}
+.side-free #sideGrip,.side-free:not(.peek) #sideFind{display:none}
+#deskBtn[aria-expanded=true]{background:var(--s2);color:var(--acc)}
+
+/* Инструменты справа. Ширину страницы передаёт обычный ResizeObserver. */
+.app{--desk-w:clamp(298px,26vw,380px);--right-tabs:0px;--right-tools:0px}
+.app[data-layout=side][data-side=right]{--right-tabs:calc(var(--side-at) + var(--side-m))}
+.app.desk-open:not(.desk-float){--right-tools:calc(var(--desk-w) + var(--gap))}
+.app.ai-open:not(.ai-closing){--right-tools:calc(min(var(--ai-w),65vw) + max(var(--gap),6px))}
+#app .sheet{right:calc(var(--gap) + var(--right-tabs) + var(--right-tools))}
+#desk{flex:0 0 var(--desk-w);width:var(--desk-w);display:flex;flex-direction:column;min-width:0;min-height:0;margin-left:var(--gap);background:var(--s1);border-radius:var(--r);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.app.desk-float #desk{position:absolute;inset:var(--gap) var(--gap) var(--gap) auto;width:min(350px,calc(100% - var(--gap)*2));box-shadow:var(--shadow);z-index:18}
+.app.desk-float[data-layout=side][data-side=right] #desk{right:auto;left:var(--gap)}
+.desk-heading,#deskNav,#deskFocus,.desk-tools,.desk-tools label,.desk-row,.desk-item,.desk-edit-bar,#noteLink,#desk button,#focusStrip{display:flex;align-items:center;gap:8px;min-width:0}
+.desk-heading{flex:none;padding:13px 13px 9px 16px;gap:4px}
+.desk-heading h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;font:650 calc(var(--fs) + 2.5px)/1.4 var(--font);letter-spacing:-.02em}
+#desk button{justify-content:center;transition:background-color var(--d1),color var(--d1)}
+#desk .i,#focusStrip .i{width:15px;height:15px;display:block;flex:none}
+#desk .ib{flex:none}
+#deskNav{flex:none;gap:3px;margin:0 11px 12px;padding:3px;background:var(--bg);border-radius:calc(var(--r)*.92)}
+#deskNav button{flex:1 1 0;padding:7px 1px;border-radius:calc(var(--r)*.72);color:var(--t2);gap:5px;font-weight:550;font-size:min(12px,var(--fs))}
+#deskNav button[aria-pressed=true]{color:var(--t1);background:var(--s3)}
+#deskNav button[aria-pressed=true] .i,.desk-icon.accent,#deskFocus .i{color:var(--acc)}
+#desk button:not(:disabled):hover,#focusStrip button:hover{background-color:var(--s3);color:var(--t1)}
+#desk button:disabled{opacity:.55}
+#desk :focus-visible,#focusStrip button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+#deskList,#deskEdit{display:flex;flex:1 1 0;min-height:0;flex-direction:column;padding:0 12px;gap:9px}
+.desk-tools{flex:none;gap:6px}
+.desk-tools label{flex:1;min-height:31px;border-radius:calc(var(--r)*.75);background:var(--bg);color:var(--t2);padding:0 9px}
+.desk-tools label:focus-within{box-shadow:inset 0 0 0 1px var(--acc)}
+#desk input,#desk textarea{min-width:0;width:100%;border:0;padding:0;background:transparent;color:var(--t1);user-select:text}
+#desk input::placeholder,#desk textarea::placeholder{color:var(--t2)}
+#desk select{background:var(--s2);color:var(--t1);border:1px solid var(--line);height:31px;border-radius:calc(var(--r)*.75);padding:0 5px;max-width:49%;min-width:0}
+#desk :is(#deskQuery,#noteTitle,#noteBody):focus{outline:none}
+#desk .desk-cta,#focusExit{flex:none;min-height:32px;border-radius:calc(var(--r)*.8);padding:5px 12px;font-weight:600;background:color-mix(in oklab,var(--acc) 18%,var(--s1));color:var(--t1)}
+#desk .desk-cta .i{color:var(--acc)}
+#deskRows{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0 -4px 0}
+#desk .desk-row{border-radius:calc(var(--r)*.75);padding-right:3px;gap:2px}
+#desk .desk-row:hover{background-color:var(--s2)}
+#desk .desk-item{justify-content:flex-start;flex:1;text-align:left;padding:9px 6px;border-radius:inherit;gap:10px}
+#desk .desk-item:hover{background-color:transparent}
+.desk-icon{color:var(--t2);flex:none}
+.desk-caption{display:flex;flex-direction:column;gap:2px;min-width:0}
+.desk-caption>*{font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.desk-caption small{font-weight:400;color:var(--t2);font-size:calc(var(--fs) - 1px)}
+.desk-empty{padding:10px 14px;text-align:center;color:var(--t2)}
+#deskMore{height:28px;flex:none;color:var(--acc);border-radius:var(--r)}
+.desk-edit-bar{flex:none}
+#deskSaved{flex:1;color:var(--t2);font-size:calc(var(--fs) - 1px)}
+#desk #noteTitle{flex:none;font-size:calc(var(--fs) + 4px);font-weight:600;padding:7px 2px}
+#desk #noteBody{flex:1;min-height:52px;padding:10px;resize:none;background:var(--bg);border-radius:calc(var(--r)*.75);line-height:1.55;scrollbar-width:thin}
+#desk #noteBody:focus{box-shadow:inset 0 0 0 1px var(--acc)}
+#noteLink{flex:none;min-height:25px;justify-content:space-between}
+#desk .desk-link{display:block;color:var(--acc);padding:4px 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:5px}
+#deskMessage{margin:8px 12px 0;padding:8px;font-size:calc(var(--fs) - .5px);color:var(--t1);background:var(--s3);border-radius:var(--r);max-height:30%;overflow:auto}
+#deskFocus{flex:none;padding:10px 12px;justify-content:space-between;border-top:1px solid var(--line);margin-top:9px}
+#focusStart{border-radius:calc(var(--r)*.8);padding:7px 5px;font-weight:550}
+#desk:has(#deskEdit:not([hidden])) :is(#deskFocus,#deskNav){display:none}
+#desk:has(#deskEdit:not([hidden])){padding-bottom:10px}
+@media(max-height:460px){
+  .desk-heading{padding:5px 10px 4px}
+  #deskNav{margin-bottom:5px}
+  #deskFocus{padding:4px 10px;margin-top:3px}
+  #deskList,#deskEdit{gap:4px}
+  #deskEdit{overflow:auto;scrollbar-width:thin}
+  #desk #noteTitle{padding-block:3px}
+  #desk #noteBody{min-height:36px;padding:6px 9px}
+  #desk #deskDiscard{min-height:26px;padding-block:3px}
+  #deskMessage{margin-top:5px;padding:5px 8px;max-height:22%}
+}
+@media(max-width:335px){#deskNav .i{display:none}}
+/* Концентрация не затрагивает сохранённую тему или полноэкранный режим ОС. */
+#app.focused-page{flex-direction:column}
+#app.focused-page :is(.bar,#bmbar,#side,.island){display:none!important}
+#app.focused-page .main{padding:0 var(--gap) var(--gap)}
+#focusStrip{height:38px;flex:none;padding:0 10px;color:var(--t2)}
+#focusStrip .i{color:var(--acc)}
+#focusTitle{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#focusTimer{font-variant-numeric:tabular-nums;color:var(--t1)}
+#focusExit{min-height:26px;padding:2px 10px}
