@@ -199,6 +199,7 @@ test('The shortcut editor preserves legacy letters, shows swaps and supports una
     });
     return controls.get(id);
   };
+  ui.features={active:{tabs:true,projects:true,tools:true}};
   const editor = vm.runInNewContext(read('ui/personal.js') + '\npersonal', ui);
   editor.configure({shortcuts:'GPBFA'});
   assert.equal(editor.keyboard('KeyG'), 'tab_library');
@@ -218,6 +219,9 @@ test('The shortcut editor preserves legacy letters, shows swaps and supports una
     assert.equal(editor.keyboard('KeyO'), 'calendar');
     assert.equal(editor.keyboard('KeyT'), undefined);
   }
+  ui.features.active={tabs:false,projects:false,tools:false};
+  for (const key of ['A','G','M','O']) assert.equal(editor.keyboard('Key'+key),null);
+  assert.equal(editor.keyboard('KeyP'),'palette');
 });
 
 test('Calendar groups deadlines by local day and skips archived projects and completed tasks', () => {
@@ -272,13 +276,13 @@ test('A 1000-tab chain remains iterable, collapses and restores in branch order'
 
 function address(privateMode=false,redraw=()=>{}) {
   const ctx = { TextEncoder, URL, uiLanguage:'en', clearTimeout:()=>{}, setTimeout:fn=>fn() };
-  const helper = read('ui/settings.js').match(/function searchTemplateOk\(t\) \{[\s\S]+?\n\}/);
+  const helper = read('ui/search.js').match(/function searchTemplateOk\(t\) \{[\s\S]+?\n\}/);
   assert.ok(helper);
   vm.runInNewContext(helper[0]+'\n'+read('ui/address.js'), ctx);
   const calls = [];
   const hub = {commands:()=>[{title:'Today',words:'Today',go(){}}]};
   const prefs = () => ({search_shortcuts:[{key:'gh',template:'https://github.com/search?q=%s'}]});
-  const bar = ctx.createAddressTools({privateMode,hub,prefs,send:m=>calls.push(m),redraw});
+  const bar = ctx.createAddressTools({privateMode,hub,prefs,modules:{projects:true,tools:true},send:m=>calls.push(m),redraw});
   return {ctx,bar,calls};
 }
 

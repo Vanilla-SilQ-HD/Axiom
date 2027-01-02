@@ -109,5 +109,5 @@ function createVerticalTabs(ax) {
     ax.renderTabs();
   });
   function chosen() { if (query.value) reset(); }
-  return { configure, filter, chosen, toggle: () => ax.setA('layout', app.dataset.layout === 'side' ? previous : 'side') };
+  return { configure, filter, filtering:()=>!!query.value, chosen, toggle: () => ax.setA('layout', app.dataset.layout === 'side' ? previous : 'side') };
 }

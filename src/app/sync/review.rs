@@ -364,7 +364,7 @@ impl App {
                     undo::restore(&self.paths, &mut self.bookmarks, &mut self.settings, &token)?;
                 self.sync.disconnect();
                 self.sync.journal.startup = false;
-                if restored.projects {
+                if self.modules.projects && restored.projects {
                     self.board = Some(Board::load(&self.paths).map_err(|_| Error::Storage)?);
                     self.board_changed();
                 }

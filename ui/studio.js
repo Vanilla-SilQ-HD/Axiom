@@ -29,6 +29,9 @@ function createStudio({hub,read,save,defaults,orderOf,setOverlay,advanced}) {
     palette:['command',t('Команды','Commands')],desk:['layers',t('Боковая панель','Side panel'),'showDesk'],
     library:['library',t('Библиотека','Library'),'showLibrary'],profiles:['profile',t('Профили','Profiles')],set:['sliders',t('Настройки','Settings')]
   };
+  const enabled=features.active;
+  const requires={today:'projects',project:'projects',later:'tabs',article:'tools',ai:'assistant',library:'tabs',sync:'sync'};
+  const available=id=>!requires[id]||enabled[requires[id]];
   const gallery=[
     [t('Полярная ночь','Polar night'),'dark',260,'#90cbff','#101c39','#23335a','#285d72'],
     [t('Сиреневый сад','Lilac garden'),'light',307,'#7244bd','#eadfff','#fff5fd','#f1e2fb'],
@@ -76,12 +79,14 @@ function createStudio({hub,read,save,defaults,orderOf,setOverlay,advanced}) {
   function reorder(key,names) {
     const list=node('div','studio-sort');
     list.dataset.sort=key;
-    const order=()=>orderOf(current(key),Object.keys(names));
+    const fullOrder=()=>orderOf(current(key),Object.keys(names));
+    const order=()=>fullOrder().filter(available);
     function move(id,to){
       const ids=order(),i=ids.indexOf(id);
       if(to<0||to>=ids.length||to===i)return;
       ids.splice(i,1);ids.splice(to,0,id);
-      apply(key,ids);
+      let next=0;
+      apply(key,fullOrder().map(id=>available(id)?ids[next++]:id));
       const children=[...list.children];
       list.insertBefore(children[i],children[i<to?to+1:to]||null);
       preview?.();
@@ -141,7 +146,7 @@ function createStudio({hub,read,save,defaults,orderOf,setOverlay,advanced}) {
     preview=()=>{
       sample.style.setProperty('--sample-scale',Number(scale.value)/100 || 1);
       sample.classList.toggle('tight',!!current('compactChrome'));
-      const icons=orderOf(current('actsOrder'),Object.keys(actions)).filter(id=>!actions[id][2]||current(actions[id][2]));
+      const icons=orderOf(current('actsOrder'),Object.keys(actions)).filter(available).filter(id=>!actions[id][2]||current(actions[id][2]));
       sample.replaceChildren(...icons.map(id=>{const el=glyph(actions[id][0]);el.title=actions[id][1];return el;}));
     };
     preview();
@@ -186,5 +191,5 @@ function createStudio({hub,read,save,defaults,orderOf,setOverlay,advanced}) {
     ({home,panel,themes})[page]();
     content.scrollTop=0;
   }
-  return {show,isOpen:()=>dialog.open};
+  return {open:show,isOpen:()=>dialog.open};
 }

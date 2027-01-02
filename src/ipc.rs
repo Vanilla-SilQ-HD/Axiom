@@ -769,6 +769,9 @@ pub struct LibraryTab<'a> {
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum UiCmd {
     Ready,
+    SetModules {
+        modules: crate::settings::Modules,
+    },
     Diagnostic,
     Layout {
         content: Rect,
@@ -2221,6 +2224,9 @@ pub struct DownloadView {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToUi<'a> {
+    TabUpdated {
+        tab: TabView<'a>,
+    },
     ClosedBranches {
         rows: Vec<crate::storage::tab_library::Card>,
     },
@@ -2265,6 +2271,9 @@ pub enum ToUi<'a> {
     },
     Settings {
         settings: &'a crate::settings::Settings,
+    },
+    ModuleSelection {
+        modules: crate::settings::Modules,
     },
     Recycle {
         items: Vec<crate::storage::trash::Row>,
@@ -2773,6 +2782,7 @@ impl ToUi<'_> {
     pub fn is_global(&self) -> bool {
         match self {
             Self::Settings { .. }
+            | Self::ModuleSelection { .. }
             | Self::Bookmarks { .. }
             | Self::NoSleepSites { .. }
             | Self::System { .. }
@@ -2849,6 +2859,8 @@ mod tests {
         assert_eq!(row["split"], 4);
         assert_eq!(row["muted"], true);
         assert!(row.get("sleeping").is_none());
+        let patch = serde_json::to_value(ToUi::TabUpdated { tab })?;
+        assert_eq!(patch, serde_json::json!({"type":"tab_updated","tab":row}));
         Ok(())
     }
 

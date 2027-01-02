@@ -18,48 +18,57 @@ pub(crate) struct Monitor {
     list: Option<Watches>,
     pending: Option<(TabId, Instant, Mode)>,
     next: Instant,
-    timer: Option<std::sync::mpsc::Sender<()>>,
+    timer: Option<(u64, std::sync::mpsc::Sender<()>)>,
 }
 
 impl Monitor {
-    pub(crate) fn new(paths: &Paths) -> Self {
+    pub(crate) fn new(paths: &Paths, enabled: bool) -> Self {
         Self {
-            list: Watches::load(paths).ok(),
+            list: if enabled {
+                Watches::load(paths).ok()
+            } else {
+                None
+            },
             pending: None,
             next: Instant::now(),
             timer: None,
         }
     }
-    // Обычный тик экономии памяти идёт раз в 30 с. Пока есть подписки,
-    // один прерываемый таймер обслуживает все страницы профиля.
-    pub(crate) fn schedule(&mut self, events: &tao::event_loop::EventLoopProxy<UserEvent>) {
-        if self
-            .list
-            .as_ref()
-            .is_none_or(|l| l.paused || l.sites.values().all(|s| s.paused))
-        {
+    // В фоне достаточно общего таймера приложения. Для видимых окон будим
+    // поток один раз в ближайший срок, только если он раньше общего тика.
+    fn schedule(
+        &mut self,
+        events: &tao::event_loop::EventLoopProxy<UserEvent>,
+        now: u64,
+        delay: Option<u64>,
+    ) {
+        let Some(delay) = delay.filter(|&d| d <= crate::events::TICK.as_secs()) else {
             self.timer = None;
             return;
-        }
-        if self.timer.is_some() {
+        };
+        let when = now.saturating_add(delay);
+        if self
+            .timer
+            .as_ref()
+            .is_some_and(|(target, _)| *target == when)
+        {
             return;
         }
+        self.timer = None;
         let (sender, stop) = std::sync::mpsc::channel::<()>();
         let events = events.clone();
         let timer = std::thread::Builder::new()
             .name("page-watch".into())
             .spawn(move || {
-                while matches!(
-                    stop.recv_timeout(Duration::from_secs(5)),
+                if matches!(
+                    stop.recv_timeout(Duration::from_secs(delay.max(3))),
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout)
                 ) {
-                    if events.send_event(UserEvent::WatchTick).is_err() {
-                        break;
-                    }
+                    let _ = events.send_event(UserEvent::WatchTick);
                 }
             });
         if timer.is_ok() {
-            self.timer = Some(sender);
+            self.timer = Some((when, sender));
         }
     }
 
@@ -112,15 +121,16 @@ impl App {
         }
         self.monitor.commit(&self.paths, next)?;
         self.monitor.pending = None;
-        self.monitor.schedule(&self.events);
+        self.monitor.timer = None;
+        self.monitor.next = Instant::now();
+        self.tick_watches();
         self.push_watches()
     }
 
     pub(crate) fn tick_watches(&mut self) {
-        if self.safe || self.monitor.next > Instant::now() {
+        if self.safe || !self.modules.tools || self.monitor.next > Instant::now() {
             return;
         }
-        self.monitor.schedule(&self.events);
         self.monitor.next = Instant::now() + Duration::from_secs(3);
         if self
             .monitor
@@ -135,22 +145,35 @@ impl App {
             .as_ref()
             .filter(|l| !l.paused && !l.sites.is_empty())
         else {
+            self.monitor.timer = None;
             return;
         };
         let now = now_secs();
+        let mut nearest = None;
         let due = self
             .tabs
             .iter()
-            .filter(|t| {
-                t.webview.is_some()
-                    && !t.loading
-                    && !t.is_waking()
-                    && !t.private
-                    && !t.ai
-                    && list.due(&t.url, now)
+            .filter(|t| t.webview.is_some() && !t.loading && !t.is_waking() && !t.private && !t.ai)
+            .filter_map(|t| match list.remaining(&t.url, now)? {
+                0 => Some((list.sites.get(&t.url)?.checked, t.id)),
+                wait => {
+                    nearest = Some(nearest.unwrap_or(u64::MAX).min(wait));
+                    None
+                }
             })
-            .min_by_key(|t| list.sites.get(&t.url).map(|w| w.checked))
-            .map(|t| t.id);
+            .min_by_key(|(checked, _)| *checked)
+            .map(|(_, id)| id);
+        let background = self.power.budget(&self.settings).energy
+            || self.wins.iter().filter(|w| !w.private).all(|w| w.minimized);
+        self.monitor.schedule(
+            &self.events,
+            now,
+            if background || due.is_some() {
+                None
+            } else {
+                nearest
+            },
+        );
         if let Some(id) = due
             && self.check_article(id, Mode::Poll).is_err()
         {
@@ -249,7 +272,6 @@ impl App {
                 self.monitor.next = Instant::now() + Duration::from_secs(60);
                 return Err(Error::Storage);
             }
-            self.monitor.schedule(&self.events);
             self.push_watches()?;
         }
         if poll {

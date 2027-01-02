@@ -86,7 +86,8 @@ function createTabMap({state,hub,send,local,submit}){
     const details=node('div','map-detail');
     saved=node('details','hub-saved');
     body.append(top,viewport,details,saved);
-    send({cmd:'work',action:{op:'branches'}});
+    if(features.active.tabs)send({cmd:'work',action:{op:'branches'}});
+    else saved.hidden=true;
     selected=anchor?.id||state.active;
     let graph,focus,chosen,lastTerm='',hits=[],hit=0;
     const canvas=node('div','map-layer');
@@ -180,7 +181,7 @@ function createTabMap({state,hub,send,local,submit}){
       const projectId=state.spaces.find(s=>s.id===state.space)?.project;
       const prefs=hub.prefs();
       const name=field(t('Название ветки','Branch name'),keepName&&previous?previous:Array.from(item.tab.title||new URL(item.tab.url).hostname).slice(0,40).join(''),60);
-      const project=select(t('Сохранить в','Save to'),[['',t('Библиотека','Library')],...(prefs.projects||[]).map(p=>[p.id,p.name])],keepName && previousProject!=null ? previousProject : projectId||'');
+      const project=select(t('Сохранить в','Save to'),[...features.active.tabs?[['',t('Библиотека','Library')]]:[],...(features.active.projects&&prefs.projects||[]).map(p=>[p.id,p.name])],keepName && previousProject!=null ? previousProject : projectId||'');
       if(project.selectedIndex<0)project.selectedIndex=0;
       const size=node('b','map-count',t('Ветка','Branch')+' · '+chosen.length);
       const active=button(t('Перейти','Go to tab'),()=>activate(item.tab),'arrowR');
@@ -215,7 +216,9 @@ function createTabMap({state,hub,send,local,submit}){
       project.onchange();
       group.disabled=tooLarge||chosen.some(tab=>tab.pinned);
       save.disabled=tooLarge;
-      const actions=row(size,active,group,name,project,save,park);
+      const actions=row(size,active,group,name);
+      if(project.options.length)actions.append(project,save);
+      if(features.active.tabs)actions.append(park);
       actions.classList.add('map-actions');
       details.append(actions,warn,preview);
       if(jump)center();else paint();

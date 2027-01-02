@@ -59,7 +59,7 @@
           </div>
           <div class="switcher" role="group" aria-label="$gallery" hidden>
             <button type="button" data-screen="${base}$lang-home.png" aria-pressed="true">$showHome</button>
-            <button type="button" data-screen="${base}$lang-today.png" aria-pressed="false">$showToday</button>
+            <button type="button" data-screen="${base}$lang-modes.png" aria-pressed="false">$showModes</button>
             <button type="button" data-screen="${base}$lang-map.png" aria-pressed="false">$showMap</button>
           </div>
         </div>
@@ -68,6 +68,14 @@
     <section class="wrap section work" id="features">
       <div class="heading"><h2>$workTitle</h2><p>$workLead</p></div>
       <div class="work-grid">
+        <article>
+          <a class="screen" href="${base}$lang-modes.png" data-view><img src="${base}$lang-modes.png" width="1726" height="1096" alt="$modesTitle" loading="lazy"></a>
+          <h3>$modesTitle</h3><p>$modesText</p>
+        </article>
+        <article>
+          <a class="screen" href="${base}$lang-memory.png" data-view><img src="${base}$lang-memory.png" width="1726" height="1096" alt="$memoryTitle" loading="lazy"></a>
+          <h3>$memoryTitle</h3><p>$memoryText</p>
+        </article>
         <article>
           <a class="screen" href="${base}$lang-today.png" data-view><img src="${base}$lang-today.png" width="1726" height="1096" alt="$todayTitle" loading="lazy"></a>
           <h3>$todayTitle</h3><p>$todayText</p>
@@ -162,6 +170,7 @@
     <section class="wrap section faq" id="faq">
       <h2>$questions</h2>
       <div>
+        <details><summary>$modesQ</summary><p>$modesA</p></details>
         <details><summary>$tourNew</summary><p>$tourTip</p></details>
         <details><summary>$move</summary><p>$moveText</p></details>
         <details><summary>$langQ</summary><p>$langA</p></details>

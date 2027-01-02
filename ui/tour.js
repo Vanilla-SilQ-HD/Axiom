@@ -15,6 +15,9 @@ function silqoTour(root) {
       'Save the highlighted sentence to the materials on the right.'),
     t('Отметьте задачу в плане, чтобы завершить подготовку к поездке.',
       'Check off the task in the plan to finish preparing for the trip.'),
+    !features.active.tools||!features.active.projects?
+      t('Готово! Для работы с проектами и цитатами включите их в разделе «Настройки → Возможности».',
+        'Ready! To use projects and quotes, enable them in Settings → Features.'):
     t('Готово! Открывайте проекты и материалы через кнопку «Поиск и команды».',
       'Ready! Find projects and materials under Search and commands.')
   ];

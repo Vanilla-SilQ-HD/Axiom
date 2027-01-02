@@ -10,23 +10,20 @@ function createSync({ send, setOverlay, copyText, incognito, review, projects })
   const kept = $('syncKept');
   const folder = $('syncFolder');
   const info = $('syncMessage');
-  const errors = {
-    upgrade:uiText("Обновите сервер Silqo Sync или отключите неподдерживаемые категории."),
-    storage: uiText('Не удалось прочитать или сохранить данные профиля. Проверьте свободное место и повторите обмен.'),
-    folder: uiText('Выберите доступную папку вне профиля Silqo.'),
-    address: uiText('Используйте HTTPS. HTTP доступен только на этом компьютере.'),
-    auth: uiText('Проверьте токен доступа к серверу.'),
-    network: uiText('Сервер не отвечает. Проверьте подключение и адрес.'),
-    format: uiText('Проверьте версию сервера и формат файлов Silqo.'),
-    key: uiText('Ключ не подходит или снимок повреждён. Проверьте ключ и место обмена.'),
-    limit: uiText('Превышен лимит данных или устройств.'),
-    changed: uiText('Во время обмена данные изменились. Повторите синхронизацию.'),
-    stopped: uiText('Синхронизация отключена'),
-    vault: uiText('Нет доступа к сохранённому подключению. Проверьте системную связку ключей или введите ключ вручную.'),
-  };
+  const errors=syncErrors();
   const action = (op, args = {}) => send({ cmd: 'sync', action: { op, ...args } });
   const parts = Array.from(dialog.querySelectorAll('[data-share]'));
   const advanced = Array.from(dialog.querySelectorAll('[data-device]'));
+  const required={sessions:'tabs',collections:'tabs',projects:'projects',boards:'projects',task_pages:'projects',
+    articles:'tools',quotes:'tools',comments:'tools',tags:'tools'};
+  for(const field of [...parts,...advanced]){
+    const module=required[field.dataset.share||field.dataset.device];
+    if(module && !features.active[module]){
+      field.checked=false;
+      field.disabled=true;
+      field.closest('label').hidden=true;
+    }
+  }
   let mode = 'folder';
   let connected = false;
   let busy = false;
@@ -139,8 +136,6 @@ function createSync({ send, setOverlay, copyText, incognito, review, projects })
   }
   function status(m) {
     if (incognito) return;
-    $('deskSync').classList.toggle('linked', !!m.mode);
-    $('deskSync').classList.toggle('warn', !!m.error);
     if (!dialog.open) return;
     busy = m.busy;
     if (connected && !m.mode) { wipe(); clearOptions(); }
@@ -163,8 +158,8 @@ function createSync({ send, setOverlay, copyText, incognito, review, projects })
       $('syncConnected').textContent = mode === 'folder' ? uiText('Общая папка') : uiText('Свой сервер');
       $('syncTarget').textContent = mode === 'folder' ? m.folder : m.base;
       $('syncLast').textContent = m.last ? uiText('Последний обмен') + ' · ' + new Date(m.last * 1000).toLocaleString(uiLanguage) : uiText('Первое подключение…');
-      $('syncInterval').textContent = m.automatic ? uiText('Каждые 5 минут до выхода из Silqo') : uiText('Синхронизация вручную');
-      for (const p of parts) p.checked = m.filter?.[p.dataset.share] !== false;
+      $('syncInterval').textContent = m.automatic ? uiText('Раз в 5 минут, при экономии энергии или свёрнутых окнах раз в 10 минут') : uiText('Синхронизация вручную');
+      for (const p of parts) p.checked = !p.disabled && m.filter?.[p.dataset.share] !== false;
       $('syncKinds').textContent = [...parts.filter(p=>p.checked),...advanced.filter(p=>m.devices?.[p.dataset.device])].map(p=>p.parentNode.textContent).join(' · ');
       if(Array.isArray(m.devices?.project_ids)){
         const ids=new Set(m.devices.project_ids);
@@ -200,7 +195,6 @@ function createSync({ send, setOverlay, copyText, incognito, review, projects })
     action('connect', { mode, devices, key: key.value.trim(), base: server ? base.value.trim() : '',
       token: server ? token.value.trim() : '', automatic: $('syncAuto').checked, filter, remember: $('syncStore').checked });
   }
-  $('deskSync').addEventListener('click', open);
   $('syncReview').onclick=()=>{close();review();};
   $('syncStore').addEventListener('change', () => {
     $('syncBootChoice').hidden=$('syncStoreHint').hidden = !$('syncStore').checked;
@@ -239,4 +233,22 @@ function createSync({ send, setOverlay, copyText, incognito, review, projects })
   go.addEventListener('click', run);
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   return { open, status, error:code=>errors[code]||errors.network, isOpen: () => dialog.open };
+}
+
+function syncErrors(){
+  return {
+    modules:features.translate('Включите нужные для сохранённого подключения функции в настройках профиля.','Enable the features required by this saved connection in profile settings.'),
+    upgrade:uiText("Обновите сервер Silqo Sync или отключите неподдерживаемые категории."),
+    storage: uiText('Не удалось прочитать или сохранить данные профиля. Проверьте свободное место и повторите обмен.'),
+    folder: uiText('Выберите доступную папку вне профиля Silqo.'),
+    address: uiText('Используйте HTTPS. HTTP доступен только на этом компьютере.'),
+    auth: uiText('Проверьте токен доступа к серверу.'),
+    network: uiText('Сервер не отвечает. Проверьте подключение и адрес.'),
+    format: uiText('Проверьте версию сервера и формат файлов Silqo.'),
+    key: uiText('Ключ не подходит или снимок повреждён. Проверьте ключ и место обмена.'),
+    limit: uiText('Превышен лимит данных или устройств.'),
+    changed: uiText('Во время обмена данные изменились. Повторите синхронизацию.'),
+    stopped: uiText('Синхронизация отключена'),
+    vault: uiText('Нет доступа к сохранённому подключению. Проверьте системную связку ключей или введите ключ вручную.'),
+  };
 }

@@ -29,6 +29,20 @@ use crate::{
 
 const INTERVAL: Duration = Duration::from_secs(300);
 
+// Никогда не сокращаем ранее подтверждённый набор обмена молча.
+// Проверим его до создания клиента и записи файла подключения.
+fn compatible(active: crate::settings::Modules, options: &Options, filter: Filter) -> bool {
+    active.sync
+        && (active.tabs || !(filter.sessions || filter.collections))
+        && (active.projects || !(options.projects || options.boards || options.task_pages))
+        && (active.tools
+            || !(options.articles || options.quotes || options.tags || options.comments))
+}
+
+fn due(now: Instant, next: Instant, background: bool) -> bool {
+    now >= next && (!background || now.duration_since(next) >= INTERVAL)
+}
+
 #[derive(Default)]
 pub(super) struct Sync {
     client: Option<Arc<Client>>,
@@ -243,6 +257,10 @@ impl App {
     }
 
     fn connect_sync(&mut self, data: Connection, remember: bool) {
+        if !compatible(self.modules, &data.devices, data.filter) {
+            self.sync.error = Some(Error::Modules);
+            return;
+        }
         match data.client(&self.paths) {
             Ok(client) => {
                 self.sync.client = Some(Arc::new(client));
@@ -328,7 +346,14 @@ impl App {
     pub(super) fn tick_sync(&mut self) {
         if self.sync.automatic
             && !self.sync.busy
-            && self.sync.next.is_some_and(|t| Instant::now() >= t)
+            && self.sync.next.is_some_and(|t| {
+                due(
+                    Instant::now(),
+                    t,
+                    self.power.budget(&self.settings).energy
+                        || self.wins.iter().filter(|w| !w.private).all(|w| w.minimized),
+                )
+            })
             && self.wins.iter().any(|w| !w.private)
         {
             self.exchange();
@@ -340,7 +365,12 @@ impl App {
         let Some(client) = self.sync.client.clone() else {
             return;
         };
-        let snapshot = match Snapshot::current(&self.paths, &self.bookmarks, &self.settings) {
+        let snapshot = match Snapshot::selected(
+            &self.paths,
+            &self.bookmarks,
+            &self.settings,
+            self.sync.filter,
+        ) {
             Ok(data) => data,
             Err(e) => {
                 self.sync.error = Some(e);
@@ -547,5 +577,49 @@ impl App {
             }
         }
         self.publish_sync();
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+    use crate::settings::Modules;
+    #[test]
+    fn background_wait_is_bounded_and_manual_sync_is_separate() {
+        let next = Instant::now();
+        assert!(!due(next, next + INTERVAL, false));
+        assert!(due(next, next, false));
+        assert!(!due(next + INTERVAL - Duration::from_secs(1), next, true));
+        assert!(due(next + INTERVAL, next, true));
+    }
+
+    #[test]
+    fn saved_connection_waits_for_disabled_modules() {
+        let mut active = Modules {
+            sync: true,
+            tabs: true,
+            ..Default::default()
+        };
+        let mut options = Options::default();
+        let filter = Filter::default();
+        assert!(compatible(active, &options, filter));
+        options.projects = true;
+        assert!(!compatible(active, &options, filter));
+        active.projects = true;
+        assert!(compatible(active, &options, filter));
+        options.articles = true;
+        assert!(!compatible(active, &options, filter));
+        active.tools = true;
+        assert!(compatible(active, &options, filter));
+        active.tabs = false;
+        assert!(!compatible(active, &options, filter));
+        let basic = Filter {
+            collections: false,
+            sessions: false,
+            ..filter
+        };
+        assert!(compatible(active, &options, basic));
+        active.sync = false;
+        assert!(!compatible(active, &options, basic));
     }
 }

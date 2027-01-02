@@ -244,6 +244,19 @@ fn project_space(tabs: &mut TabStore, win: WinId, p: &Project) -> SpaceId {
     id
 }
 
+pub(super) fn restore_binding(space: &mut tabs::Space, id: Option<&str>, board: Option<&Board>) {
+    let Some(id) = id else { return };
+    if let Some(project) = board.and_then(|b| b.get(id)) {
+        space.project = Some(project.id.clone());
+        space.name = project.name.clone();
+        space.icon = project.icon.clone();
+        space.color = tabs::group_color(&project.color).unwrap_or("blue");
+    } else if board.is_none() && projects::key_ok(id) {
+        // Без модуля проектов не читаем доску, но сохраняем связь в сессии.
+        space.project = Some(id.to_owned());
+    }
+}
+
 pub(super) fn apply_style(tabs: &mut TabStore, win: WinId, board: &Board) {
     let ids: Vec<_> = tabs
         .spaces_in(win)
@@ -473,7 +486,7 @@ impl App {
     }
 
     fn record_event(&self, kind: Notice, alarm: Option<u64>) {
-        if self.safe {
+        if self.safe || !self.modules.projects {
             return;
         }
         if let Ok(mut h) = Notices::load(&self.paths)
@@ -717,8 +730,12 @@ impl App {
             LocalIndex::new(Notebook::default(), self.board.as_ref())
         } else {
             let notes = Notebook::load(&self.paths).unwrap_or_default();
-            let study = Study::load(&self.paths).unwrap_or_default();
-            let articles = if scope.is_none() {
+            let study = if self.modules.tools {
+                Study::load(&self.paths).unwrap_or_default()
+            } else {
+                Study::default()
+            };
+            let articles = if self.modules.tools && scope.is_none() {
                 offline::load(&self.paths).unwrap_or_default()
             } else {
                 Vec::new()
@@ -953,6 +970,25 @@ mod tests {
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].kind, "note");
         assert_eq!(index.matches(&q, Some(WorkScope::Project)).count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn disabled_projects_keep_session_binding_without_loading_board() -> anyhow::Result<()> {
+        let mut tabs = TabStore::default();
+        let id = tabs.make_space(1, "Local".into(), String::new(), "blue");
+        let s = tabs
+            .space_mut(id)
+            .ok_or_else(|| anyhow::anyhow!("unknown space"))?;
+        restore_binding(s, Some("bad"), None);
+        assert!(s.project.is_none());
+        let project = "0123456789abcdef01234567";
+        restore_binding(s, Some(project), Some(&Board::default()));
+        assert!(s.project.is_none());
+        restore_binding(s, Some(project), None);
+        assert_eq!(s.project.as_deref(), Some(project));
+        assert_eq!(s.name, "Local");
+        assert!(!s.is_default());
         Ok(())
     }
 

@@ -92,7 +92,12 @@ impl App {
             return;
         };
         if let Some(id) = &space.project {
-            let Some(board) = &self.board else { return };
+            let Some(board) = &self.board else {
+                if !self.modules.projects {
+                    self.module_disabled();
+                }
+                return;
+            };
             let edit = crate::storage::projects::Edit::Style {
                 id: id.clone(),
                 name: name.map(group_name).unwrap_or_else(|| space.name.clone()),

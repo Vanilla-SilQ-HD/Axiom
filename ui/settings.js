@@ -1,140 +1,28 @@
 'use strict';
-// Меню настроек (полноэкранный лист) и экран первого запуска.
-// Вся логика темы живёт в app.js: сюда передаётся объект `ax` с доступом к ней.
-
-// ---------- поисковые системы (те же, что в src/tabs/omnibox.rs) ----------
-const SEARCH_ENGINES = [
-  { id: 'duckduckgo', name: 'DuckDuckGo', note: uiText('Без слежки и персональной выдачи') },
-  { id: 'google', name: 'Google', note: uiText('Самая полная выдача, но с персональной подборкой') },
-  { id: 'yandex', name: uiText('Яндекс'), note: uiText('Лучше всех ищет по рунету') },
-  { id: 'bing', name: 'Bing', note: uiText('Поиск Microsoft') },
-  { id: 'brave', name: 'Brave Search', note: uiText('Собственный индекс, без слежки') },
-  { id: 'startpage', name: 'Startpage', note: uiText('Выдача Google без слежки') },
-  { id: 'ecosia', name: 'Ecosia', note: uiText('На доход от рекламы сажают деревья') },
-  { id: 'custom', name: uiText('Свой адрес'), note: uiText('Адрес страницы результатов, %s — место запроса') },
-];
-
-// ---------- подмена для сайтов (те же, что в src/tabs/identity.rs) ----------
-const AGENTS = [
-  { id: 'default', name: uiText('Как есть'), note: uiText('Silqo использует стандартный User-Agent') },
-  { id: 'chrome', name: 'Chrome', note: uiText('Google Chrome на Windows — самый частый браузер') },
-  { id: 'firefox', name: 'Firefox', note: uiText('Firefox на Windows') },
-  { id: 'safari', name: 'Safari', note: uiText('Safari на Mac') },
-  { id: 'android', name: 'Android', note: uiText('Chrome на телефоне: сайты покажут мобильную версию') },
-  { id: 'iphone', name: 'iPhone', note: uiText('Safari на iPhone: сайты покажут мобильную версию') },
-  { id: 'custom', name: uiText('Свой'), note: uiText('Любая строка латиницей, до 512 знаков') },
-];
-const REFERERS = [
-  { id: 'default', name: uiText('Как есть'), note: uiText('Как в Chrome: другим сайтам — только адрес сайта, без страницы') },
-  { id: 'off', name: uiText('Не отправлять'), note: uiText('Сайты не узнают, откуда вы пришли') },
-  { id: 'site', name: uiText('С того же сайта'), note: uiText('Каждый сайт думает, что вы пришли с него самого. Выручает, когда картинка или файл не открываются по прямой ссылке') },
-  { id: 'custom', name: uiText('Свой адрес'), note: uiText('Все запросы будто идут с этого адреса') },
-];
-// Свой User-Agent: печатная латиница до 512 знаков (как valid_agent в Rust).
-const agentOk = (v) => !!v && v.length <= 512 && /^[\x20-\x7e]+$/.test(v);
-// Свой Referer: адрес http(s), без схемы — https:// (как clean_referer в Rust).
-function refererOk(v) {
-  v = String(v || '').trim();
-  if (!v || v.length > 2048) return false;
-  try { const u = new URL(v.includes('://') ? v : `https://${v}`); return /^https?:$/.test(u.protocol) && !!u.hostname; } catch { return false; }
-}
-
-// ---------- сайты, которые не усыпляем (как в src/tabs/sleep.rs) ----------
-const MAX_SLEEP_SITES = 200;
-// Что браузер отправляет сам и как это выключить (её же показывает приветствие).
-const PRIVACY_URL = 'https://github.com/Vanilla-SilQ-HD/Silqo/blob/main/PRIVACY.md';
-// Сайт для списка «не усыплять» (как sleep::site в Rust): https://www.YouTube.com/watch → youtube.com.
-// Без схемы — тоже адрес, «*.» в начале — то же, что без него; одно слово (кроме localhost) — не сайт.
-function sleepSite(v) {
-  let s = String(v || '').trim().toLowerCase();
-  if (!s || s.length > 2048 || /\s/.test(s)) return null;
-  s = s.replace(/^(\*\.)+/, '').replace(/^\.+/, '');
-  let u;
-  try { u = new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(s) ? s : `https://${s}`); } catch { return null; }
-  if (!/^https?:$/.test(u.protocol) || !u.hostname) return null;
-  let h = u.hostname;
-  if (h.startsWith('[') || /^\d+(\.\d+){3}$/.test(h)) return h;
-  h = h.replace(/\.$/, '');
-  const label = /^[a-z0-9_-]{1,63}$/;
-  if (h.length > 253 || !(h.includes('.') || h === 'localhost') || !h.split('.').every((l) => label.test(l))) return null;
-  // www.com — сайт, а не «все сайты в .com».
-  return h.startsWith('www.') && h.slice(4).includes('.') ? h.slice(4) : h;
-}
-const sleepSites = (b) => (Array.isArray(b?.no_sleep_sites) ? b.no_sleep_sites : []);
-
-// Свой адрес: http(s), с %s, и запрос не может поменять сайт (как valid_template в Rust).
-function searchTemplateOk(t) {
-  t = String(t || '').trim();
-  if (!t.includes('%s') || t.length > 1024) return false;
-  const host = (fill) => {
-    try { const u = new URL(t.replaceAll('%s', fill)); return /^https?:$/.test(u.protocol) ? u.hostname : null; } catch { return null; }
-  };
-  const a = host('a');
-  return !!a && a === host('b');
-}
-
-// Как называть выбранную систему в подписях: «Запрос уходит в …».
-function searchEngineName(b) {
-  if (b?.search_engine === 'custom' && searchTemplateOk(b.search_custom)) {
-    return new URL(b.search_custom.trim().replaceAll('%s', 'q')).hostname.replace(/^www\./, '');
-  }
-  return (SEARCH_ENGINES.find((e) => e.id === b?.search_engine) || SEARCH_ENGINES[0]).name;
-}
-
-// Запрос со страницы результатов любой системы или своего адреса (как search_query в Rust).
-function searchQueryOf(href, custom) {
-  let u;
-  try { u = new URL(href); } catch { return null; }
-  if (!/^https?:$/.test(u.protocol)) return null;
-  const host = u.hostname.replace(/^www\./, '');
-  const search = u.pathname.replace(/\/+$/, '') === '/search';
-  const p = (k) => u.searchParams.get(k);
-  const clean = (q) => (q && q.trim()) || null;
-  const domain = (d) => host === d || host.endsWith('.' + d);
-  const brand = (b) => new RegExp(`^${b}\\.[a-z]+(\\.[a-z]+)?$`).test(host) && host.length - b.length <= 7;
-  if (domain('duckduckgo.com')) return clean(p('q'));
-  if (search && brand('google')) return p('udm') === '50' ? null : clean(p('q'));
-  if (search && (brand('yandex') || host === 'ya.ru')) return clean(p('text'));
-  if (search && (domain('bing.com') || domain('ecosia.org') || host === 'search.brave.com')) return clean(p('q'));
-  if (domain('startpage.com') && (search || /^\/(sp\/search|do\/d?search)$/.test(u.pathname))) return clean(p('query') || p('q'));
-  if (!searchTemplateOk(custom)) return null;
-  const MARK = 'silqoquerymark';
-  const t = new URL(String(custom).trim().replaceAll('%s', MARK));
-  if (t.hostname !== u.hostname) return null;
-  const cut = (s, tpl) => {
-    const i = tpl.indexOf(MARK);
-    const pre = tpl.slice(0, i), post = tpl.slice(i + MARK.length);
-    return s.length >= pre.length + post.length && s.startsWith(pre) && s.endsWith(post) ? s.slice(pre.length, s.length - post.length) : null;
-  };
-  for (const [k, v] of t.searchParams) {
-    if (v.includes(MARK)) return t.pathname === u.pathname && p(k) != null ? clean(cut(p(k), v)) : null;
-  }
-  if (!t.pathname.includes(MARK)) return null;
-  const mid = cut(u.pathname, t.pathname);
-  try { return mid == null ? null : clean(decodeURIComponent(mid)); } catch { return null; }
-}
 
 function createPanels(ax) {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const { esc } = ax;
 
+  const allowed=features.active, translate=features.translate;
   const SECTIONS = [
+    { id:'features', icon:'layers', title:translate('Возможности','Features'), desc: translate('Выберите набор функций для этого профиля.','Choose the features for this profile.') },
     { id: 'helper', icon: 'chat', title: uiText('Помощник'), desc: uiText('Скажите своими словами — открою сайт, разберусь с вкладками, найду и поменяю настройку.') },
     { id: 'look', icon: 'palette', title: uiText('Внешний вид'), desc: uiText('Тема, цвета и шрифт. Всё меняется сразу.') },
     { id: 'home', icon: 'home', title: uiText('Главная'), desc: uiText('Что открывается в новой вкладке или окне.') },
     { id: 'layout', icon: 'layout', title: uiText('Раскладка'), desc: uiText('Где живут вкладки и сколько воздуха вокруг.') },
-    { id: 'search', icon: 'sparkles', title: uiText('Поиск и ИИ'), desc: uiText('Поисковая система, помощник Silqo и Google AI Mode.') },
+    { id: 'search', icon: 'sparkles', title: allowed.assistant?uiText('Поиск и ИИ'):translate('Поиск','Search'), desc: uiText('Поисковая система, помощник Silqo и Google AI Mode.') },
     { id: 'translate', icon: 'translate', title: uiText('Перевод'), desc: uiText('Страницы на других языках — в пару кликов.') },
-    { id: 'memory', icon: 'cpu', title: uiText('Память'), desc: uiText('Спящие вкладки не занимают ни мегабайта.') },
+    { id: 'memory', icon: 'cpu', title: uiText('Память'), desc:translate('Правила сна и расход ресурсов.','Tab sleep and resource usage.') },
     { id: 'passwords', icon: 'key', title: uiText('Пароли'), desc: uiText('Локальное хранилище, автозаполнение и генератор паролей.') },
     { id: 'data', icon: 'database', title: uiText('Данные'), desc: uiText('Импорт из Axiom, Chrome, Edge, Firefox и других браузеров.') },
     { id: 'proxy', icon: 'net', title: uiText('WARP и прокси'), desc: uiText('Вкладки и панель ИИ — через Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.') },
     { id: 'extensions', icon: 'puzzle', title: uiText('Расширения'), desc: uiText('Установка и управление расширениями Chrome и Firefox.') },
     { id: 'security', icon: 'shield', title: uiText('Безопасность'), desc: uiText('Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.') },
     { id: 'system', icon: 'monitor', title: uiText('Система'), desc: uiText('Установка, обновления и браузер по умолчанию.') },
-    { id: 'keys', icon: 'keyboard', title: uiText('Клавиши'), desc: uiText('Найдите сочетание по команде или клавишам. Девять команд можно переназначить.') },
-  ];
+    { id: 'keys', icon: 'keyboard', title: uiText('Клавиши'), desc: translate('Найдите команду по названию или сочетанию клавиш.','Find a command by name or keyboard shortcut.') },
+  ].filter(s=>s.id!=='helper'||allowed.assistant);
   const LAYOUTS = [
     { v: 'one', name: uiText('Одна строка'), note: uiText('Вкладки и адрес рядом. Максимум места.') },
     { v: 'two', name: uiText('Две строки'), note: uiText('Классика: вкладки сверху, адрес под ними.') },
@@ -143,7 +31,7 @@ function createPanels(ax) {
   const KEYS = [
     ['Ctrl T', uiText('Новая вкладка')], ['Ctrl W', uiText('Закрыть вкладку')], ['Ctrl Shift T', uiText('Вернуть закрытую')],
     ['Ctrl Tab', uiText('Следующая вкладка')], ['Ctrl 1…9', uiText('Вкладка по номеру')], ['Ctrl Alt ← →', uiText('Соседнее рабочее пространство')], ['Ctrl L', uiText('Адресная строка')],
-    ['Ctrl K', uiText('Панель ИИ')], ['Ctrl Enter', uiText('Спросить ИИ из адресной строки')], ['Alt Enter', uiText('Открыть в новой вкладке')],
+    ...allowed.assistant?[['Ctrl K', uiText('Панель ИИ')], ['Ctrl Enter', uiText('Спросить ИИ из адресной строки')]]:[], ['Alt Enter', uiText('Открыть в новой вкладке')],
     ['Ctrl D', uiText('Закладка')], ['Ctrl H', uiText('История')], ['Ctrl J', uiText('Загрузки')], ['Ctrl F', uiText('Найти на странице')], ['F5', uiText('Обновить')], ['Alt ← →', uiText('Назад, вперёд')], ['Ctrl ,', uiText('Настройки')],
     ['Ctrl Shift R', uiText('Обновить без кэша')], ['Ctrl + −', uiText('Масштаб')], ['Ctrl 0', uiText('Обычный масштаб')], ['Ctrl M', uiText('Выключить звук вкладки')],
     [uiText('Колесо'), uiText('Громкость вкладки — над её значком звука')],
@@ -154,10 +42,11 @@ function createPanels(ax) {
   const sheet = $('#sheet');
   const onb = $('#onb');
   let built = false;
-  let section = uiLanguage === 'en' ? 'look' : 'helper';
+  let section = uiLanguage==='en'||!allowed.assistant?'look':'helper';
+  const modulePanel=createFeaturePanel(ax,sheet);
   // Помощник: вопрос обычными словами — ответ с самой настройкой (ui/helper.js).
-  const provider = createAssistantSettings(ax);
-  const helper = createHelper(ax, { sheet, provider, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
+  const provider = allowed.assistant && createAssistantSettings(ax);
+  const helper = allowed.assistant && createHelper(ax, { sheet, provider, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
   // Строка помощника в панели ИИ: ответы — копии строк листа, поэтому лист строится сразу.
   function helperPanel(box, opt) {
     if (!built) build();
@@ -324,7 +213,7 @@ function createPanels(ax) {
         </div>
         <h4>${uiText('Элементы')}</h4><div class="card">
           ${row(uiText('Кнопки навигации'), uiText('Назад, вперёд, обновить'), toggle('data-key', 'showNav'))}
-          ${row(uiText('Кнопка ИИ'), uiText('Панель открывается и по Ctrl+K'), toggle('data-key', 'showAiBtn'))}
+          ${allowed.assistant?row(uiText('Кнопка ИИ'), uiText('Панель открывается и по Ctrl+K'), toggle('data-key', 'showAiBtn')):''}
           ${row(uiText('Панель закладок'), uiText('Под адресной строкой, видна, когда есть закладки. Ctrl+Shift+B').replace('Ctrl+Shift+B', '<span data-keyhint="B"></span>'), toggle('data-key', 'bookmarksBar'), 'data-kw="закладки избранное bookmarks панель закладок"')}
           ${row(uiText('Кнопка прокси'), uiText('Щит рядом с кнопкой ИИ: виден при своём прокси и при включённом WARP. Выключили WARP щитом — щит остаётся'), toggle('data-key', 'showNetBtn'), 'data-kw="прокси proxy warp vpn впн cloudflare щит обход блокировок"')}
           ${row(uiText('Островок'), uiText('Чёлка сверху: видео на других вкладках и загрузки. Выключите — чёлки не будет совсем'), toggle('data-key', 'island'), 'id="islRow" data-kw="островок чёлка челка вырез dynamic island notch"')}
@@ -354,10 +243,10 @@ function createPanels(ax) {
           ${row(uiText('Одна пустая вкладка'), uiText('Новая пустая вкладка закрывает прежнюю пустую: сколько ни нажимай Ctrl+T, пустая вкладка одна. Закреплённые и вкладки в группах не закрываются'), toggle('data-bkey', 'newtab_single'), 'data-kw="новая вкладка пустая пустые закрывать закрывает предыдущую дубли ctrl+t"')}
         </div>
         <h4>${uiText('Кнопки панели')}</h4><div class="card">
-          ${row(uiText('Библиотека вкладок'), '', toggle('data-key', 'showLibrary'))}
+          ${allowed.tabs ? row(uiText('Библиотека вкладок'), '', toggle('data-key', 'showLibrary')) : ''}
           ${row(uiText('История'), '', toggle('data-key', 'showHistory'))}
           ${row(uiText('Диспетчер задач'), '', toggle('data-key', 'showTasks'))}
-          ${row(uiText('Синхронизация Silqo'), '', toggle('data-key', 'showSync'))}
+          ${allowed.sync ? row(uiText('Синхронизация Silqo'), '', toggle('data-key', 'showSync')) : ''}
         </div>
         <h4>${uiText('Порядок')}</h4><div class="card">
           <div class="srow col" data-kw="порядок расположение кнопки переставить переместить перетащить панель вкладки адресная строка"><span class="sl"><b>${uiText('Части панели')}</b><small>${uiText('Перетащите, чтобы поменять местами. Стрелки ← → двигают выбранную')}</small></span><div class="ord" data-order="barOrder" role="list" aria-label="${uiText('Порядок частей панели')}"></div></div>
@@ -405,19 +294,19 @@ function createPanels(ax) {
             <input id="prefixURL" aria-label="${uiLanguage==='en'?'Search template':'Шаблон поиска'}" spellcheck="false" maxlength="1024" placeholder="https://github.com/search?q=%s">
             <button type="button" class="btn primary" id="prefixSave">${uiText('Сохранить')}</button></div>
           </div>
-          ${row(uiText('Двойной поиск'), `${uiText('Запрос уходит в')} <span class="se-name">DuckDuckGo</span> ${uiText('и сразу в AI Mode — и из адресной строки, и из поиска на странице')}`, toggle('data-bkey', 'double_search'))}
+          ${allowed.assistant?row(uiText('Двойной поиск'), `${uiText('Запрос уходит в')} <span class="se-name">DuckDuckGo</span> ${uiText('и сразу в AI Mode — и из адресной строки, и из поиска на странице')}`, toggle('data-bkey', 'double_search')):''}
           ${row(uiText('Подсказки поисковой системы'), `${uiText('Набрали «пр» — под строкой «привет», «прогноз погоды»… Для этого набранное уходит в')} <span class="se-name">DuckDuckGo</span> ${uiText('ещё до Enter. Адреса сайтов не отправляются. Свои прошлые запросы из истории подсказываются и без этого')}`, toggle('data-bkey', 'search_suggest'), 'data-kw="подсказки автодополнение предложения запросы дополнение популярные"')}
         </div>
-        ${ax.incognito ? '' : `<h4>${uiText('Помощник')}</h4><div class="card agent-card">
+        ${ax.incognito || !provider ? '' : `<h4>${uiText('Помощник')}</h4><div class="card agent-card">
           ${row(uiText('Свой ИИ-помощник'), uiText('Текст получит выбранная модель. Разрешайте управление браузером только сервису, которому доверяете.'), toggle('data-bkey', 'helper_ai'), 'data-kw="api ключ нейросеть модель помощник openai ollama chat completions assistant provider key model"')}
           ${provider.html()}
         </div>`}
-        <h4>${uiText('Панель ИИ')}</h4><div class="card">
+        ${allowed.assistant?`<h4>${uiText('Панель ИИ')}</h4><div class="card">
           ${row(uiText('Ширина панели'), uiText('Или потяните за край панели'), `${range('min="280" max="900" step="10" data-key="aiWidth"')}<output data-out="aiWidth"></output>`)}
           ${row(uiText('Новый разговор при каждом открытии'), uiText('Закрыли панель — в следующий раз AI Mode начнёт с чистого листа. Выключите, чтобы панель помнила прежний разговор'), toggle('data-bkey', 'ai_new_chat'), 'data-kw="разговор чат контекст история очищать сбрасывать новый"')}
           ${row(uiText('Шапка Google'), uiText('Значки Google над ответом — «Войти», история и новый разговор — и вкладки «Режим ИИ», «Все», «Картинки». Включите, чтобы войти в аккаунт Google в панели'), toggle('data-bkey', 'ai_google_header'), 'data-kw="шапка google войти вход аккаунт значки вкладки картинки история верх"')}
         </div>
-        <div class="note">${icon('sparkles')}<span>${uiText('Без своего API на общие вопросы в панели отвечает Google AI Mode. Если вы приложили фото, оно и вопрос отправляются в Google.')}</span></div>`,
+        <div class="note">${icon('sparkles')}<span>${uiText('Без своего API на общие вопросы в панели отвечает Google AI Mode. Если вы приложили фото, оно и вопрос отправляются в Google.')}</span></div>`:''}`,
       translate: ax.translate.sectionHtml(),
       passwords: ax.passwords.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
@@ -486,13 +375,13 @@ function createPanels(ax) {
           <div class="imp-head"><div class="hero-ic">${icon('download')}</div>
             <div class="hero-t"><b>${uiText('Перенести из другого браузера')}</b><small>${uiText('Выберите данные из основного профиля. Silqo сохранит ваши закладки и историю, пропуская дубликаты.')}</small></div></div>
           <div id="impList"></div></div>
-        ${ax.incognito ? '' : `<div class="card">${row(uiText('Синхронизация Silqo'), uiText('Объедините сохранённые данные через общую папку или собственный сервер.'), `<button class="btn" data-act="sync" aria-label="${uiText('Синхронизация Silqo')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="синхронизация устройства сервер папка sync devices server folder"')}</div>`}
+        ${ax.incognito || !allowed.sync ? '' : `<div class="card">${row(uiText('Синхронизация Silqo'), uiText('Объедините сохранённые данные через общую папку или собственный сервер.'), `<button class="btn" data-act="sync" aria-label="${uiText('Синхронизация Silqo')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="синхронизация устройства сервер папка sync devices server folder"')}</div>`}
         ${ax.incognito ? '' : `<div class="card">
           ${row(uiText('Защищённая копия'), uiText('Зашифруйте личные данные парольной фразой или восстановите выбранные категории.'), `<button class="btn" data-act="archive" aria-label="${uiText('Защищённая копия')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="защита архив шифрование восстановление backup archive encrypted"')}
           ${row(uiText('Корзина'), uiText('Верните закладку, заметку, ссылку, коллекцию или сессию.'), `<button class="btn" data-act="trash" aria-label="${uiText('Корзина')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="удаленные корзина восстановление trash restore"')}
           ${row(uiText('Диагностика'), uiText('Версия Silqo, память, обновления и сведения о сбоях.'), `<button class="btn" data-act="diagnostics" aria-label="${uiText('Диагностика')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="диагностика отчёт diagnostics crash"')}
         </div>`}
-        ${ax.incognito ? '' : `<div class="card">${row(uiText('Резервная копия'), uiText('Перенесите закладки, коллекции, сессии и настройки Silqo в другой профиль или на другой компьютер.'), `<button class="btn" data-act="backup" aria-label="${uiText('Резервная копия')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="резервная копия сохранить импорт экспорт восстановить профиль backup restore export"')}</div>`}
+        ${ax.incognito || !allowed.tabs ? '' : `<div class="card">${row(uiText('Резервная копия'), uiText('Перенесите закладки, коллекции, сессии и настройки Silqo в другой профиль или на другой компьютер.'), `<button class="btn" data-act="backup" aria-label="${uiText('Резервная копия')} · ${uiText('Открыть')}">${uiText('Открыть')}</button>`, 'data-kw="резервная копия сохранить импорт экспорт восстановить профиль backup restore export"')}</div>`}
         <div class="card">
           ${row(uiText('История'), `${uiText('Все страницы, которые вы открывали, с поиском и удалением. Из неё берутся подсказки адресной строки и плитки новой вкладки')}<span id="histExt"></span>`, `<button class="btn" data-act="history">${uiText('Открыть историю')}</button>`, 'data-kw="история посещений журнал удалить очистить ctrl+h"')}
           ${row(uiText('Загрузки'), uiText('Все скачанные файлы с поиском: открыть, показать в папке, скачать заново, убрать из списка или удалить в корзину'), `<button class="btn" data-act="downloads">${uiText('Открыть загрузки')}</button>`, 'data-kw="загрузки скачанные файлы скачивания download корзина удалить ctrl+j"')}
@@ -534,7 +423,8 @@ function createPanels(ax) {
         </div>
         <div class="note">${icon('monitor')}<span id="sysNote"></span></div>
         <div class="about" data-kw="silqo силко версия о программе"><span class="about-logo">${logoSvg(44)}</span><span class="about-t"><b>Silqo</b><small id="verNote"></small></span></div>`,
-      helper: helper.sectionHtml(),
+      features:modulePanel.html(),
+      helper: helper?helper.sectionHtml():'',
       keys: `<div id="keyEditor"></div>
         <div class="srow"><small>${uiText('Если сочетание занято, команды поменяются клавишами.')}</small><button class="btn" id="keyReset">${uiText('Вернуть сочетания')}</button></div><div class="card keys">${KEYS.map(([k, v]) => `<div class="krow"><span>${v}</span><span>${kbd(k)}</span></div>`).join('')}</div>`,
     };
@@ -550,12 +440,13 @@ function createPanels(ax) {
       <div class="sbody">
         <header class="shead"><span><h2 id="secTitle"></h2><p id="secDesc"></p></span><button class="ib" data-act="close" title="${uiText('Закрыть (Esc)')}">${icon('x')}</button></header>
         <div class="sscroll" id="sscroll">${[...SECTIONS.slice(1), SECTIONS[0]].map((s) => `<section class="ssec" data-sec="${s.id}"><h3 class="ssec-t">${s.title}</h3>${S[s.id]}</section>`).join('')}
-          <div class="nothing" id="nothing">${uiText('Ничего не нашлось. Нажмите Enter — помощник поищет по смыслу')}</div></div>
+          <div class="nothing" id="nothing">${helper?uiText('Ничего не нашлось. Нажмите Enter — помощник поищет по смыслу'):translate('Ничего не нашлось','No matches')}</div></div>
       </div></div>`;
     built = true;
     bindSheet();
-    provider.bind();
-    helper.bind();
+    modulePanel.bind();
+    if(provider)provider.bind();
+    if(helper)helper.bind();
     show(section);
     sync();
   }
@@ -563,6 +454,7 @@ function createPanels(ax) {
   function show(id) {
     // Прежний раздел «WARP» теперь часть «WARP и прокси»: старые ссылки ведут туда.
     if (id === 'warp') id = 'proxy';
+    if(id==='helper'&&!helper) id='features';
     section = id;
     const s = SECTIONS.find((x) => x.id === id) || SECTIONS[0];
     $$('.snav-b', sheet).forEach((b) => b.classList.toggle('on', b.dataset.sec === s.id));
@@ -597,7 +489,7 @@ function createPanels(ax) {
       if (sec.dataset.sec === 'helper') { sec.hidden = true; return; }
       let hit = false;
       // Кроме точного куска текста — по смыслу: «реклама», «тёмную тему», «вкладки сбоку».
-      $$('.srow,.krow,.about', sec).forEach((r) => { const m = text(r).includes(q) || helper.fits(r, q); r.classList.toggle('miss', !m); hit ||= m && !r.hidden; });
+      $$('.srow,.krow,.about', sec).forEach((r) => { const m = text(r).includes(q) || (helper&&helper.fits(r, q)); r.classList.toggle('miss', !m); hit ||= m && !r.hidden; });
       $$('.card', sec).forEach((c) => c.classList.toggle('miss', !$$('.srow:not(.miss),.krow:not(.miss)', c).length && !c.textContent.toLowerCase().includes(q)));
       $$('h4,.lcards,.presets,.pvw,.note', sec).forEach((e) => e.classList.add('miss'));
       if (!hit && sec.querySelector('.hero-card')?.textContent.toLowerCase().includes(q)) { hit = true; sec.querySelector('.hero-card').classList.remove('miss'); }
@@ -612,15 +504,21 @@ function createPanels(ax) {
     effectivePower = value;
     const target = $('#powerBudget', sheet);
     if (!target || !value) return;
-    target.hidden = !value.energy && !value.memory;
-    target.querySelector('small').textContent = [value.energy ? uiText('Энергосбережение') : uiText('Экономия памяти'),
-      value.keep + ' ' + uiPlural(value.keep, 'вкладка', 'вкладки', 'вкладок'), value.minutes + ' ' + uiText('мин')].join(' · ');
+    const low=value.pressure==='low'||value.pressure==='critical';
+    target.hidden=!value.energy&&!value.memory&&!low;
+    const text=[];
+    if(value.energy)text.push(uiText('Энергосбережение'));
+    else if(value.memory)text.push(uiText('Экономия памяти'));
+    if(low)text.push(translate('Мало свободной памяти','Low available memory'));
+    if(value.keep)text.push(value.keep+' '+uiPlural(value.keep,'вкладка','вкладки','вкладок'));
+    if(value.minutes)text.push(value.pressure==='critical'?translate('30 секунд','30 seconds'):value.minutes+' '+uiText('мин'));
+    target.querySelector('small').textContent=text.join(' · ');
   }
   function sync() {
-    if (built) { personal.sync(ax); syncScope(sheet); provider.sync(); setPower(effectivePower); }
+    if (built) { personal.sync(ax); modulePanel.sync(); syncScope(sheet); if(provider)provider.sync(); setPower(effectivePower); }
     if (onb.classList.contains('on')) syncScope(onb);
     const ds = document.getElementById('dsBtn');
-    if (ds) {
+    if (ds && allowed.assistant) {
       const name = searchEngineName(ax.B);
       ds.title = ax.B.double_search ? `${uiText('Двойной поиск включён:')} ${name} ${uiText('+ ИИ')}` : `${uiText('Двойной поиск выключен: только')} ${name}`;
     }
@@ -664,7 +562,7 @@ function createPanels(ax) {
       ax.adblock.syncSheet();
       ax.perms.syncSheet();
       ax.passwords.syncSheet();
-      helper.mirror();
+      if(helper)helper.mirror();
     }
   }
 
@@ -1587,7 +1485,7 @@ function createPanels(ax) {
       if (e.target.id === 'seCustomIn' && e.key === 'Enter') applyCustomSearch();
       if (e.target.id === 'homeUrl' && e.key === 'Enter' && !e.isComposing) applyHome(e.target);
       // Enter в «Найти настройку» — тот же вопрос помощнику.
-      if (e.target.id === 'setFind' && e.key === 'Enter' && e.target.value.trim()) {
+      if (helper && e.target.id === 'setFind' && e.key === 'Enter' && e.target.value.trim()) {
         const q = e.target.value;
         e.target.value = '';
         filter('');
@@ -1716,7 +1614,7 @@ function createPanels(ax) {
     requestAnimationFrame(() => (section === 'helper' ? $('#hpIn') : $('#setFind'))?.focus({ preventScroll: true }));
   }
   function drop() {
-    provider.restore();
+    if(provider)provider.restore();
     sheet.inert = false;
     sheet.classList.remove('on');
     $('#setBtn').classList.remove('on');
@@ -1752,7 +1650,7 @@ function createPanels(ax) {
   const isOpen = () => sheet.classList.contains('on') && !leaving;
 
   // ---------- первый запуск ----------
-  const STEPS = ['hello', 'look', 'tour', 'data', 'ai', 'system', 'privacy', 'done'];
+  const STEPS = ['hello', 'look', 'tour', 'data', ...(allowed.assistant?['ai']:[]), 'system', 'privacy', 'done'];
   let step = 0;
   let onbBuilt = false;
 
@@ -1766,7 +1664,7 @@ function createPanels(ax) {
         <section class="step" data-step="hello">
           <div class="onb-logo">${logoSvg(112, true)}</div>
           <h1>Silqo</h1>
-          <p class="lead">${uiText('Лёгкий браузер. Минимум памяти, никакого лишнего шума')}<br>${uiText('и ИИ на расстоянии одного сочетания клавиш.')}</p>
+          <p class="lead">${translate('Лёгкий браузер с экономией памяти.','A lightweight browser that helps save memory.')}<br>${translate('Активный набор','Active features')} · ${features.name(allowed)||translate('Свой набор','Custom')}</p>
           <div class="onb-actions">${languageButtons()}<button class="btn primary big" data-onb="next">${uiText('Начать')} ${icon('arrowR')}</button></div>
         </section>
         <section class="step" data-step="look">
@@ -1789,7 +1687,7 @@ function createPanels(ax) {
           <h2>${uiText('Поиск и ИИ')}</h2>
           <p class="lead">${uiText('Запрос из адресной строки уходит в')} <span class="se-name">DuckDuckGo</span>${uiText(', а рядом сразу отвечает Google AI Mode. Поисковую систему можно сменить в настройках.')}</p>
           <div class="card onb-cardw">
-            ${row(uiText('Двойной поиск'), uiText('Можно переключать кнопкой ✦ в адресной строке'), toggle('data-bkey', 'double_search'))}
+            ${allowed.assistant?row(uiText('Двойной поиск'), uiText('Можно переключать кнопкой ✦ в адресной строке'), toggle('data-bkey', 'double_search')):''}
           </div>
         </section>
         <section class="step" data-step="system">
@@ -1815,7 +1713,7 @@ function createPanels(ax) {
         <section class="step" data-step="done">
           <div class="done-mark">${icon('check')}</div>
           <h2>${uiText('Готово')}</h2>
-          <p class="lead"><kbd>Ctrl</kbd><kbd>K</kbd> ${uiText('— панель ИИ,')} <kbd>Ctrl</kbd><kbd>,</kbd> ${uiText('— настройки.')}<br>${uiText('Приятного сёрфинга.')}</p>
+          <p class="lead">${allowed.assistant?`<kbd>Ctrl</kbd><kbd>K</kbd> ${uiText('— панель ИИ,')} `:''}<kbd>Ctrl</kbd><kbd>,</kbd> ${uiText('— настройки.')}<br>${translate('Набор функций можно изменить в разделе «Возможности».','Choose which tools to use in Settings → Features.')}</p>
           <div class="onb-actions"><button class="btn primary big" data-onb="finish">${uiText('Начать пользоваться')}</button></div>
         </section>
       </div>
@@ -1942,7 +1840,72 @@ function createPanels(ax) {
       pendingImport = '';
     }
   }
-  return { open, hide, leave, close, isOpen, setPower, currentSection: () => section, sync, helperPanel,
+  return { open, hide, leave, close, isOpen, setPower, currentSection: () => section, sync, syncModules:modulePanel.sync, helperPanel,
     agentConfig(m) { provider.configure(m); helper.refreshGreeting(); },
-    agentReply: provider.reply, assistantEnabled: provider.enabled, onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onWallpaper, bugSoon };
+    agentReply: provider.reply, assistantEnabled: ()=>!!provider && provider.enabled(), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onWallpaper, bugSoon };
+}
+
+// Изменение набора не меняет открытые окна и не перезаписывает данные инструментов.
+function createFeaturePanel(ax,root) {
+  const {keys,equal,presets,active,translate:t,name}=features;
+  const labels={
+    Lite:t('Браузер и основные функции','Core browsing features'),
+    Standard:t('Lite, помощник, Sync и библиотека','Lite, assistant, Sync and library'),
+    Pro:t('Все шесть модулей','All six modules'),
+  };
+  const names={
+    assistant:[t('Панель ИИ','AI panel'),t('Помощник, свой API и двойной поиск','Assistant, custom API and dual search')],
+    sync:['Silqo Sync',t('Обмен через папку или сервер. Подключение настраивается отдельно.','Folder or server sync. Set up a connection separately.')],
+    tabs:[t('Расширенные вкладки','Advanced tabs'),t('Библиотека, снимки сеанса, отложенные вкладки и групповые действия','Library, session snapshots, reminders and bulk actions')],
+    projects:[t('Проекты и планировщик','Projects and planner'),t('Доски, «Сегодня», задачи, уведомления и правила сайтов','Boards, Today, tasks, notifications and site rules')],
+    map:[t('Карта вкладок','Tab map'),t('Дерево переходов. Для сохранения ветки включите проекты или библиотеку.','Browse the page tree. To save a branch, enable projects or the library.')],
+    tools:[t('Инструменты страниц','Page tools'),t('Чтение, материалы, снимки страниц и отслеживание изменений','Reader, materials, screenshots and page monitoring')],
+  };
+  function html(){
+    const choices=Object.entries(labels).map(([id,label])=>`<button type="button" class="feature-preset" data-preset-mode="${id}"><b>${id}</b><small>${label}</small></button>`).join('');
+    const rows=keys.map(k=>`<label class="srow"><span class="sl"><b>${names[k][0]}</b><small>${names[k][1]}</small></span><span class="sc"><input type="checkbox" class="tg" data-feature="${k}"></span></label>`).join('');
+    return `<div id="featurePanel">
+      <p class="feature-info">${t('Все наборы бесплатны. Профили, закладки, пароли, блокировка рекламы, экономия ресурсов и расширения доступны в каждом.','All presets are free. Every preset includes profiles, bookmarks, passwords, ad blocking, resource saving and extensions.')}</p>
+      <div class="feature-presets">${choices}</div>
+      <div class="feature-foot" role="status"><div><b id="featureStatus"></b><span id="featureNote"></span></div>
+        <button type="button" class="btn" id="featureUndo">${t('Отменить выбор','Undo selection')}</button></div>
+      <div class="card">${rows}</div>
+      <p class="feature-info">${t('Выключенные инструменты сохраняют данные. Напоминания, наблюдение за страницами и фоновый обмен возобновятся после включения соответствующих модулей.','Disabled tools keep their data. Reminders, page monitoring and background sync resume when their modules are enabled.')}</p>
+    </div>`;
+  }
+  let box, selected;
+  function paint(value){
+    if(!box)return;
+    const label=v=>name(v)||t('Свой набор','Custom');
+    const changed=!equal(value,active);
+    const locked=ax.incognito||ax.safe;
+    selected=value;
+    box.querySelectorAll('[data-feature]').forEach(x=>{x.checked=!!value[x.dataset.feature];x.disabled=locked;});
+    box.querySelectorAll('[data-preset-mode]').forEach(b=>{b.setAttribute('aria-pressed',String(name(value)===b.dataset.presetMode));b.disabled=locked;});
+    box.querySelector('#featureStatus').textContent=t('Сейчас используется · ','Active now · ')+label(active);
+    box.querySelector('#featureNote').textContent=locked?t('Выберите набор в обычном окне профиля.','Choose features in a regular profile window.'):
+      changed?t('После перезапуска · ','After restart · ')+label(value)+t('. Закройте все окна этого профиля и снова откройте Silqo.','. Close all windows for this profile and reopen Silqo.'):
+      t('Изменения вступят в силу при следующем запуске профиля.','Changes take effect the next time this profile starts.');
+    box.querySelector('#featureUndo').hidden=locked||!changed;
+  }
+  function save(value){
+    if(ax.incognito||ax.safe||equal(value,selected))return;
+    paint(value);
+    ax.send({cmd:'set_modules',modules:value});
+  }
+  function bind(){
+    box=root.querySelector('#featurePanel');
+    box.addEventListener('change',e=>{
+      const key=e.target.dataset.feature;
+      if(keys.includes(key))save({...selected,[key]:e.target.checked});
+    });
+    box.addEventListener('click',e=>{
+      const key=e.target.closest('[data-preset-mode]')?.dataset.presetMode;
+      if(key&&Object.hasOwn(presets,key))save(presets[key]);
+    });
+    box.querySelector('#featureUndo').onclick=()=>save(active);
+    sync();
+  }
+  function sync(){paint(ax.B.modules||active);}
+  return {html,bind,sync};
 }

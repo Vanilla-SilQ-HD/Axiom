@@ -1,6 +1,9 @@
 //! Настройки браузера. Внешний вид хранится как JSON. Из него Rust читает
 //! только настройки, нужные и вне интерфейса (значок окна и показ плиток).
 
+mod modules;
+pub use modules::Modules;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -53,6 +56,9 @@ impl ThemeColors {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
+    /// Профили до Preview 45 при первом запуске сохраняют весь прежний набор.
+    #[serde(default = "Modules::pro", deserialize_with = "identity::lenient")]
+    pub modules: Modules,
     /// Тема, раскладка, шрифты, свой CSS — всё, что настраивает интерфейс.
     pub appearance: Map<String, Value>,
     #[serde(deserialize_with = "identity::lenient")]
@@ -126,7 +132,7 @@ pub struct Settings {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub pane_presets: Vec<crate::tabs::split::Preset>,
-    #[serde(deserialize_with = "identity::lenient")]
+    #[serde(default, deserialize_with = "identity::lenient")]
     pub energy_saver: crate::system::power::Energy,
     /// Сайты, вкладки которых не засыпают, как с «не усыплять»: `youtube.com` —
     /// это и `www.youtube.com`, и `m.youtube.com` (см. `tabs::sleep::site`).
@@ -189,6 +195,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            modules: Modules::default(),
             appearance: Map::new(),
             ui_language: crate::ui::Language::default(),
             search_engine: Engine::DuckDuckGo,
@@ -216,7 +223,7 @@ impl Default for Settings {
             live_tabs: 3,
             memory_saver: false,
             pane_presets: Vec::new(),
-            energy_saver: Default::default(),
+            energy_saver: crate::system::power::Energy::Battery,
             no_sleep_sites: Vec::new(),
             colors: ThemeColors::default(),
             onboarded: false,

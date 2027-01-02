@@ -8,24 +8,12 @@
 //
 // Тот же замер показывает и плашка во вкладке под курсором (createTabMem ниже).
 
-const TK_MB = 1024 * 1024;
-const TK_GB = TK_MB * 1024;
-const tkNum = (n, digits) => n.toLocaleString(uiLocale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-// Число и единица отдельно: крупная цифра и мелкая единица в сводке.
-function tkMemParts(bytes) {
-  const b = Math.max(0, +bytes || 0);
-  if (b >= TK_GB) return [tkNum(b / TK_GB, b >= 10 * TK_GB ? 1 : 2), uiText('ГБ')];
-  const mb = b / TK_MB;
-  return [mb < 10 ? tkNum(mb, 1) : tkNum(Math.round(mb), 0), uiText('МБ')];
-}
-const tkMem = (bytes) => tkMemParts(bytes).join(' ');
 function tkCpu(p) {
   const v = Math.max(0, +p || 0);
   if (v < 0.05) return '0 %';
   return `${v < 10 ? tkNum(v, 1) : tkNum(Math.round(v), 0)} %`;
 }
 const tkHost = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
-const tkInternal = (t) => String(t?.url || '').startsWith('silqo://');
 
 function createTasks(ax) {
   const $ = (s, r = document) => r.querySelector(s);
@@ -107,6 +95,7 @@ function createTasks(ax) {
       </div>
       <div class="tk-sec"><h4>${uiText('Вкладки этого окна')}</h4><span class="tk-sort" role="radiogroup" aria-label="${uiText('Порядок')}">${Object.entries(SORTS).map(([k, v]) => `<button role="radio" data-sort="${k}">${v}</button>`).join('')}</span></div>
       <div class="tk-card" id="tkList" role="list"></div>
+      <button class="btn" type="button" id="tkMore" aria-controls="tkList" hidden></button>
       <div class="tk-linux" id="tkLinux" hidden>${icon('cpu')}<span>${uiText('Движок не сообщил расход по вкладкам. Общая память страниц показана в строке «Страницы сайтов».')}</span></div>
       <div class="tk-sec"><h4>${uiText('Браузер и другие окна')}</h4></div>
       <div class="tk-card" id="tkParts" role="list"></div>
@@ -115,6 +104,10 @@ function createTasks(ax) {
   $('#content').append(page);
 
   const list = $('#tkList', page);
+  const more = $('#tkMore', page);
+  const chunk = 80;
+  let limit = chunk;
+  const painted = new WeakMap();
   const partsEl = $('#tkParts', page);
   const tip = document.createElement('div');
   tip.className = 'tk-tip';
@@ -215,7 +208,7 @@ function createTasks(ax) {
     // Процессор — с заливкой от нуля, память — одной линией (её шкала не от нуля).
     box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none">`
       + (kind === 'cpu' ? `<polygon class="sp-a" points="${first},${h} ${line} ${w},${h}"/>` : '')
-      + `<polyline class="sp-l" points="${line}"/>`
+      + `<polyline class="tk-line" points="${line}"/>`
       + `<circle class="sp-d" cx="${w}" cy="${sc.y(sc.vals[sc.vals.length - 1]).toFixed(1)}" r="3"/>`
       + `<line class="sp-x" x1="0" x2="0" y1="0" y2="${h}" hidden/><circle class="sp-h" r="4" hidden/></svg>`;
   }
@@ -257,9 +250,9 @@ function createTasks(ax) {
   }
 
   // ---------- строки вкладок ----------
-  function makeRow(t) {
+  function makeRow(t, animate) {
     const el = document.createElement('div');
-    el.className = 'tk-row in';
+    el.className = animate ? 'tk-row in' : 'tk-row';
     el.tabIndex = 0;
     el.setAttribute('role', 'listitem');
     el.dataset.id = t.id;
@@ -269,7 +262,7 @@ function createTasks(ax) {
       + '<span class="tk-cpu"></span>'
       + `<span class="tk-act"><button class="ib sm" data-k="keep">${icon('cup')}</button><button class="ib sm" data-k="sleep" title="${uiText('Усыпить — выгрузить из памяти, вкладка останется')}">${icon('moon')}</button>`
       + `<button class="ib sm" data-k="close" title="${uiText('Закрыть вкладку')}">${icon('x')}</button></span>`;
-    el.addEventListener('animationend', () => el.classList.remove('in'), { once: true });
+    if (animate) el.addEventListener('animationend', () => el.classList.remove('in'), { once: true });
     return el;
   }
   function tagsHtml(t, use) {
@@ -283,9 +276,10 @@ function createTasks(ax) {
   const query = $('#tkQuery', page), filter = $('#tkFilter', page);
   function renderTabs(v) {
     const needle = query.value.trim().toLocaleLowerCase();
+    const state = filter.value;
     const tabs = ax_tabs().filter(item => {
-      if (tkInternal(item) || !((item.title || '') + ' ' + item.url).toLocaleLowerCase().includes(needle)) return false;
-      switch (filter.value) {
+      if (tkInternal(item) || needle && !((item.title || '') + ' ' + item.url).toLocaleLowerCase().includes(needle)) return false;
+      switch (state) {
         case 'live': return !item.sleeping;
         case 'sleep': return item.sleeping;
         case 'keep': return item.no_sleep || item.site_no_sleep;
@@ -303,19 +297,40 @@ function createTasks(ax) {
     const cpuOf = (o) => (o.t.sleeping ? -1 : o.u ? o.u.cpu : 0);
     if (sort === 'mem') order.sort((a, b) => memOf(b) - memOf(a) || a.i - b.i);
     else if (sort === 'cpu') order.sort((a, b) => cpuOf(b) - cpuOf(a) || memOf(b) - memOf(a) || a.i - b.i);
-    // Ушедшие вкладки плавно схлопываются.
-    const ids = new Set(tabs.map((t) => t.id));
+    // Сортировка и фильтры работают по всем вкладкам. Большой список
+    // раскрываем по частям, не создавая тысячи невидимых строк на старте.
+    const remaining = Math.max(0, order.length - limit);
+    more.hidden = !remaining;
+    if (remaining) {
+      const label = t('Показать ещё', 'Show more') + ' · ' + limit + ' / ' + order.length;
+      if (more.textContent !== label) more.textContent = label;
+      order.length = limit;
+    }
+    const ids = new Set(order.map(({t}) => t.id));
+    const animate = Math.max(rows.size, order.length) <= 40 && !!ax.speed() && !energy;
     for (const [id, el] of rows) {
       if (ids.has(id)) continue;
       rows.delete(id);
-      collapse(el);
+      if (animate) collapse(el); else el.remove();
     }
     const before = new Map();
-    if (ax.speed()) for (const [id, el] of rows) before.set(id, el.getBoundingClientRect().top);
+    if (animate && order.some(({t},i) => list.children[i] !== rows.get(t.id))) for (const [id, el] of rows) before.set(id, el.getBoundingClientRect().top);
     let prev = null;
     for (const { t, u } of order) {
       let el = rows.get(t.id);
-      if (!el) { el = makeRow(t); rows.set(t.id, el); }
+      if (!el) { el = makeRow(t, animate); rows.set(t.id, el); }
+      const want = prev ? prev.nextElementSibling : list.firstElementChild;
+      if (el !== want) list.insertBefore(el, want);
+      prev = el;
+      const zz = !!t.sleeping;
+      const going = !zz && sleeping.has(t.id);
+      if (zz) sleeping.delete(t.id);
+      const old = painted.get(el);
+      if (old?.tab === t && old.going === going && old.shared === u?.shared &&
+          (zz || (old.memory === u?.memory && old.cpu === u?.cpu && old.maxMem === maxMem &&
+                  old.perTab === v.per_tab && old.cpuReady === v.cpu_ready))) continue;
+      painted.set(el, {tab:t, going, shared:u?.shared, memory:u?.memory, cpu:u?.cpu,
+                       maxMem, perTab:v.per_tab, cpuReady:v.cpu_ready});
       const title = t.title || t.url;
       ax.paintTabIcon(el.querySelector('.tk-fav'), t);
       el.querySelector('.tk-title').textContent = title;
@@ -324,9 +339,6 @@ function createTasks(ax) {
       const tagsEl = el.querySelector('.tk-tags');
       if (tagsEl.dataset.v !== tags) { tagsEl.dataset.v = tags; tagsEl.innerHTML = tags; }
       el.title = `${title}\n${t.url}`;
-      const zz = !!t.sleeping;
-      const going = !zz && sleeping.has(t.id);
-      if (zz) sleeping.delete(t.id);
       el.classList.toggle('zz', zz);
       el.classList.toggle('going', going);
       const memB = el.querySelector('.tk-mem b');
@@ -344,10 +356,6 @@ function createTasks(ax) {
       keep.setAttribute('aria-pressed', String(!!t.site_no_sleep));
       const sleepBtn = el.querySelector('[data-k=sleep]');
       sleepBtn.hidden = zz || going;
-      // Строка на своём месте: двигаем, только если она стоит не там.
-      const want = prev ? prev.nextElementSibling : list.firstElementChild;
-      if (el !== want) list.insertBefore(el, want);
-      prev = el;
     }
     // Строки сменили места — переезжают плавно, а не прыгают (FLIP).
     if (before.size) {
@@ -407,9 +415,8 @@ function createTasks(ax) {
 
   // ---------- ответ Rust ----------
   function onData(m) {
-    if (paused || !m || typeof m !== 'object' || !m.total) return;
+    if (!shown || paused || !activity.visible() || !m || typeof m !== 'object' || !m.total) return;
     last = m;
-    if (!shown) return;
     const now = Date.now();
     hist.push({ at: now, mem: m.total.memory, cpu: m.cpu_ready ? m.total.cpu : null });
     hist = hist.filter((h) => now - h.at <= MAX_SPAN * 1000 + 1500).slice(-1800);
@@ -419,9 +426,17 @@ function createTasks(ax) {
     renderParts(m);
   }
   // Вкладки поменялись (усыпили, закрыли, сменился заголовок) — строки сразу, не ждём замера.
-  function sync() { if (shown && last) { renderTabs(last); renderSummary(last); } }
+  function sync() { if (shown && activity.visible() && last) { renderTabs(last); renderSummary(last); } }
 
   // ---------- действия ----------
+  function revealMore() {
+    if (!last || more.hidden) return;
+    const start = limit;
+    limit += chunk;
+    renderTabs(last);
+    list.querySelectorAll('.tk-row:not(.out)')[start]?.focus();
+  }
+  more.onclick = revealMore;
   function rowOf(e) { return e.target.closest('.tk-row:not(.part)'); }
   list.addEventListener('click', (e) => {
     const row = rowOf(e);
@@ -439,7 +454,7 @@ function createTasks(ax) {
     const all = [...list.querySelectorAll('.tk-row:not(.out)')];
     const i = all.indexOf(row);
     if (e.key === 'Enter') { e.preventDefault(); ax.send({ cmd: 'activate_tab', id: +row.dataset.id }); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); all[Math.min(i + 1, all.length - 1)]?.focus(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (i === all.length - 1) revealMore(); else all[i + 1]?.focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); all[Math.max(i - 1, 0)]?.focus(); }
   });
   function sleepTab(id) {
@@ -467,19 +482,18 @@ function createTasks(ax) {
   syncSort();
 
   // ---------- снаружи ----------
-  function ask() { if (!paused && document.visibilityState === 'visible') ax.send({ cmd: 'tasks' }); }
+  function ask() { if (shown && !paused && activity.visible()) ax.send({ cmd: 'tasks' }); }
   function schedule() {
     clearInterval(poll);
-    if (!shown || paused) return;
+    if (!shown || paused || !activity.visible()) return;
     ask();
     poll = setInterval(ask, energy ? 3000 : 1000);
   }
+  activity.watch(schedule);
   function power(budget) {
-    const changed = energy !== budget.energy;
     energy = budget.energy;
     const label = energy ? t('Энергосбережение', 'Energy saver') : budget.memory ? t('Экономия памяти', 'Memory saver') : t('Обычный режим', 'Normal mode');
     $('#tkPower', page).textContent = label + ' · ' + (energy ? t('Замер раз в 3 секунды', 'Samples every 3 seconds') : t('Замер каждую секунду', 'Samples every second'));
-    if (changed) schedule();
   }
   $('#tkPause', page).onclick = e => {
     paused = !paused;
@@ -490,7 +504,7 @@ function createTasks(ax) {
     period = Number(e.target.value);
     if (last) renderSummary(last);
   };
-  query.oninput = filter.onchange = () => { if (last) renderTabs(last); };
+  query.oninput = filter.onchange = () => { limit = chunk; if (last) renderTabs(last); };
   // `on` — активна вкладка диспетчера. Пока она на экране — замер раз в секунду.
   function render(on) {
     if (on === shown) { if (on) sync(); return; }
@@ -502,86 +516,20 @@ function createTasks(ax) {
     if (last) { renderTabs(last); }
   }
 
-  return { render, onData, sync, power, isShown: () => shown, last: () => last };
-}
+  function release() {
+    last = null;
+    rows.clear();
+    partRows.clear();
+    sleeping.clear();
+    list.replaceChildren();
+    partsEl.replaceChildren();
+    hist = [];
+    limit = chunk;
+    more.hidden = true;
+    page.classList.remove('ready');
+    paused = false;
+    $('#tkPause', page).textContent = t('Пауза', 'Pause');
+  }
 
-// Плашка памяти во вкладке под курсором: навели на вкладку — через секунду в ней
-// появляется, сколько она занимает. Карточку поверх страницы не рисуем: страница —
-// отдельное окно над интерфейсом, под карточкой её пришлось бы подменять снимком.
-function createTabMem(ax) {
-  const DELAY = 900;
-  // Пробежали мышью по вкладкам — не спрашиваем: замер просим, только задержавшись.
-  const PREFETCH = 250;
-  const strip = document.getElementById('tablist');
-  let el = null;
-  let id = null;
-  let showTimer = 0;
-  let askTimer = 0;
-  let poll = 0;
-  let on = false;
-
-  function tabOf(tid) { return (ax.tabs() || []).find((t) => t.id === tid); }
-  function text() {
-    const t = tabOf(id);
-    const v = ax.last();
-    if (!t || tkInternal(t)) return null;
-    if (t.sleeping) return uiText('спит');
-    if (!v) return '…';
-    if (!v.per_tab) return null;
-    const u = (v.tabs || []).find((x) => x.id === id);
-    return u ? tkMem(u.memory) : '…';
-  }
-  function paint() {
-    if (!el || !on) return;
-    const s = text();
-    const pill = el.querySelector('.tmem');
-    if (!pill) return;
-    if (s == null) { el.classList.remove('mem'); return; }
-    if (pill.textContent !== s) pill.textContent = s;
-    pill.classList.toggle('wait', s === '…');
-    el.classList.add('mem');
-  }
-  function ask() { ax.send({ cmd: 'tasks' }); }
-  function show() {
-    on = true;
-    paint();
-    clearInterval(poll);
-    poll = setInterval(ask, 1000);
-  }
-  function hide() {
-    clearTimeout(showTimer);
-    clearTimeout(askTimer);
-    clearInterval(poll);
-    on = false;
-    if (el) el.classList.remove('mem');
-    el = null;
-    id = null;
-  }
-  function enter(tabEl) {
-    if (tabEl === el) return;
-    const was = on;
-    if (el) el.classList.remove('mem');
-    el = tabEl;
-    id = +tabEl.dataset.id;
-    clearTimeout(showTimer);
-    clearTimeout(askTimer);
-    // Плашка уже на соседней вкладке — переезжает сразу, без новой задержки.
-    if (was) { ask(); show(); return; }
-    on = false;
-    askTimer = setTimeout(ask, PREFETCH);
-    showTimer = setTimeout(show, DELAY);
-  }
-  strip.addEventListener('pointerover', (e) => {
-    const t = e.target.closest('.tab');
-    if (t && !t.classList.contains('out') && e.pointerType !== 'touch') enter(t);
-  });
-  strip.addEventListener('pointerout', (e) => {
-    const to = e.relatedTarget?.closest?.('.tab');
-    if (!to || !strip.contains(to)) hide();
-  });
-  // Клик, перетаскивание и колесо — не до плашки.
-  strip.addEventListener('pointerdown', hide);
-  addEventListener('blur', hide);
-
-  return { onData: paint, sync: paint };
+  return { render, release, onData, sync, power, isShown: () => shown };
 }

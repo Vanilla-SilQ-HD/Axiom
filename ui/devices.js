@@ -335,14 +335,7 @@ function createDevices({hub,send,sync,activeTab,incognito,toast}){
     if(v.error)body.append(desc(sync.error(v.error)));
     ({peers,changes,history})[section](v);
   }
-  hub.bind('devices',title,{render:show,leave:reset,commands:()=>[
-    ['windows','Передать окно на устройство','Send window to another device',()=>navigateTo('peers')],
-    ['swap','Отправить вкладку на устройство','Send tab to another device',()=>navigateTo('peers')],
-    ['monitor','Вкладки с других устройств','Tabs from other devices',()=>navigateTo('peers')],
-    ['check','Изменения и конфликты','Review changes and conflicts',()=>navigateTo('changes')],
-    ['clock','Журнал обмена','Sync history',()=>navigateTo('history')]
-  ]});
-  return {update,refresh,sendTabs,diff,
+  return {show,reset,navigateTo,update,refresh,sendTabs,diff,
     preview(v){
       if(!isHere()||section!=='peers')return;
       reviewing=true;

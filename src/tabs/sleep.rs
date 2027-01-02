@@ -16,7 +16,7 @@
 //! в обычном режиме, ни одного дольше 50 мс). Спрятанную страницу Chromium и так
 //! притормаживает сам.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde::{Deserialize, Deserializer};
 use url::{Host, Url};
@@ -26,45 +26,68 @@ use super::TabId;
 /// Сколько сайтов можно держать в списке «не усыплять».
 pub const MAX_SITES: usize = 200;
 
-/// Когда системе не хватает памяти, фоновые вкладки засыпают уже через минуту.
-pub const LOW_MEMORY_IDLE: Duration = Duration::from_secs(60);
-
-/// Скрипт в каждой странице вкладки: запоминает поле, в которое человек печатал.
-/// Флаг выставляют только настоящие нажатия (`isTrusted`), не скрипты сайта.
+/// После доверенного события запоминаем только слабую ссылку на поле.
+/// При переполнении не выгружаем страницу. Значения не копируются и остаются
+/// на странице, интерфейс получает только признак несохранённого ввода.
 pub const DRAFT_TRACKER: &str = r"(() => {
-  let field = null;
-  const skip = /^(checkbox|radio|range|color|file|submit|button|reset|image|hidden|select-one|select-multiple)$/;
+  let inputs, tracked, focused, uncertain = false;
+  // Не читаем содержимое чужого фрейма. Если он получал фокус и проверка
+  // недоступна, оставляем его страницу в памяти и после возврата фокуса.
+  addEventListener('blur', () => {
+    const frame = document.activeElement?.contentWindow;
+    if (frame) (focused ||= new WeakSet()).add(frame);
+  });
+  const skip = /^(checkbox|radio|range|color|submit|button|reset|image|hidden|select-one|select-multiple)$/;
   addEventListener('input', (e) => {
+    if (!e.isTrusted || uncertain) return;
     const t = e.composedPath()[0];
-    if (e.isTrusted && t && !skip.test(t.type || '')) field = t;
+    if (!t || skip.test(t.type || '') || tracked?.has(t)) return;
+    if (typeof WeakRef !== 'function') { uncertain = true; return; }
+    inputs ||= [];
+    if (inputs.length === 64) {
+      inputs = inputs.filter(ref => ref.deref());
+      if (inputs.length === 64) { uncertain = true; return; }
+    }
+    inputs.push(new WeakRef(t));
+    (tracked ||= new WeakSet()).add(t);
   }, true);
   Object.defineProperty(window, '__silqoDraft', {
     value: () => {
-      const f = field;
-      if (!f || !f.isConnected) return false;
-      const text = typeof f.value === 'string' ? f.value : f.textContent;
-      return (text || '').trim() !== '';
+      if (uncertain) return true;
+      if (inputs) for (const ref of inputs) {
+        const f = ref.deref();
+        if (f?.isConnected && (typeof f.value === 'string' ? f.value : f.textContent)) return true;
+      }
+      for (let i=0; i<window.frames.length; i++) {
+        const frame = window.frames[i];
+        try {
+          if (typeof frame.__silqoDraft === 'function') {
+            if (frame.__silqoDraft()) return true;
+            continue;
+          }
+        } catch {}
+        if (focused?.has(frame) || document.activeElement?.contentWindow === frame) return true;
+      }
+      return false;
     },
   });
 })();";
 
-/// Вопрос странице перед усыплением: место прокрутки и остался ли недописанный текст.
+/// Без подтверждения от страницы не рискуем потерять черновик.
 pub const PROBE: &str = "(() => ({ y: window.scrollY, \
-    keep: typeof window.__silqoDraft === 'function' && window.__silqoDraft() }))()";
+    keep: typeof window.__silqoDraft !== 'function' || window.__silqoDraft() }))()";
 
 /// Ответ страницы на [`PROBE`].
-#[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct PageState {
     pub y: f64,
-    /// В поле остался текст, который человек начал печатать.
+    /// Есть несохранённый ввод или страница не смогла подтвердить, что его нет.
     pub keep: bool,
 }
 
 impl PageState {
-    /// Ответ скрипта приходит в JSON. Невнятный ответ — усыпляем как обычно.
     pub fn parse(raw: &str) -> Self {
-        serde_json::from_str(raw.trim()).unwrap_or_default()
+        serde_json::from_str(raw.trim()).unwrap_or(Self { y: 0., keep: true })
     }
 }
 
@@ -86,7 +109,7 @@ pub fn room(limit: usize, live: usize, candidates: usize) -> usize {
 /// `https://www.YouTube.com:443/watch?v=1` → `youtube.com`. Без схемы — тоже адрес
 /// (`m.youtube.com/feed`), `*.` в начале — то же, что без него. Не сайт (пусто,
 /// пробелы, не http(s), одно слово, кроме `localhost`) — `None`.
-/// Как `sleepSite` в ui/settings.js.
+/// Как `sleepSite` в ui/search.js.
 pub fn site(input: &str) -> Option<String> {
     let s = input.trim().to_lowercase();
     if s.is_empty() || s.len() > 2048 || s.chars().any(char::is_whitespace) {
@@ -497,8 +520,12 @@ mod tests {
                 keep: true
             }
         );
-        assert_eq!(PageState::parse(r#"{"y":0}"#), PageState::default());
-        assert_eq!(PageState::parse("null"), PageState::default());
-        assert_eq!(PageState::parse("oops"), PageState::default());
+        assert_eq!(
+            PageState::parse(r#"{"y":0,"keep":false}"#),
+            PageState { y: 0., keep: false }
+        );
+        for raw in ["null", "oops", "{}", r#"{"y":0}"#, r#"{"keep":false}"#] {
+            assert!(PageState::parse(raw).keep);
+        }
     }
 }

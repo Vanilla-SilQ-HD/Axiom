@@ -42,7 +42,9 @@ impl App {
     }
 
     pub(super) fn refresh_data(&mut self, settings: bool) {
-        if let Ok(lib) = Library::load(&self.paths) {
+        if self.modules.tabs
+            && let Ok(lib) = Library::load(&self.paths)
+        {
             self.publish_library(&lib);
         }
         self.invalidate_search();
@@ -86,7 +88,8 @@ impl App {
                 let enabled = |k: &str| {
                     self.settings.appearance.get(k).and_then(|v| v.as_bool()) == Some(true)
                 };
-                if !enabled("homeNotes") && !enabled("homeReading") && !enabled("homeArticle") {
+                let article = self.modules.tools && enabled("homeArticle");
+                if !enabled("homeNotes") && !enabled("homeReading") && !article {
                     return Ok(());
                 }
                 let book = Notebook::load(&self.paths).map_err(|_| Error::Storage)?;
@@ -97,7 +100,7 @@ impl App {
                 let reading = book.entries.iter().filter(|e| {
                     enabled("homeReading") && !e.archived && !e.read && e.body.is_none()
                 });
-                let recent = if enabled("homeArticle") {
+                let recent = if article {
                     let articles = crate::storage::offline::load(&self.paths)?;
                     let study = crate::storage::study::Study::load(&self.paths)?;
                     study
@@ -205,6 +208,7 @@ impl App {
                 self.center.owner = None;
                 let changes = archive.import(self.profile_data(), parts);
                 if parts.projects
+                    && self.modules.projects
                     && let Ok(board) = crate::storage::projects::Board::load(&self.paths)
                 {
                     self.board = Some(board);

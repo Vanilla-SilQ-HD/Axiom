@@ -111,7 +111,7 @@ pub enum UserEvent {
     /// Мышь ушла с чёлки и острова (или показ остановили).
     MiniEnded(TabId),
     /// Страница ответила перед усыплением: позиция прокрутки и нет ли недописанного текста.
-    SleepChecked(TabId, PageState),
+    SleepChecked(TabId, std::time::Instant, bool, PageState),
     FindResult(bool),
     /// Страница развернула элемент на весь экран (видео) или свернула его.
     Fullscreen {

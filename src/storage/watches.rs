@@ -60,13 +60,16 @@ impl Watches {
         }
         write_bytes(&paths.root.join(FILE), &data).map_err(|_| Error::Storage)
     }
+    pub fn remaining(&self, url: &str, now: u64) -> Option<u64> {
+        let site = self.sites.get(url)?;
+        if self.paused || site.paused {
+            return None;
+        }
+        let elapsed = now.checked_sub(site.checked).unwrap_or(u64::MAX);
+        Some((u64::from(site.minutes) * 60).saturating_sub(elapsed))
+    }
     pub fn due(&self, url: &str, now: u64) -> bool {
-        !self.paused
-            && self.sites.get(url).is_some_and(|v| {
-                !v.paused
-                    && (v.checked > now
-                        || now.saturating_sub(v.checked) >= u64::from(v.minutes) * 60)
-            })
+        self.remaining(url, now) == Some(0)
     }
 }
 
@@ -90,12 +93,15 @@ mod tests {
                 ..Default::default()
             },
         );
+        assert_eq!(w.remaining(url, 1299), Some(1));
+        assert_eq!(w.remaining(url, 999), Some(0));
         assert!(!w.due(url, 1299));
         assert!(w.due(url, 1300));
         assert!(!w.due("https://example.test/guide?draft", 1300));
         w.save(&paths)?;
         assert_eq!(w, Watches::load(&paths)?);
         w.paused = true;
+        assert_eq!(w.remaining(url, 1500), None);
         assert!(!w.due(url, 2000));
         w.paused = false;
         if let Some(v) = w.sites.get_mut(url) {

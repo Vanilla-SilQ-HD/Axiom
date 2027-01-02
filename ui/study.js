@@ -137,7 +137,7 @@ function createStudy({ax,hub,send,view,tool}) {
           }),'arrowR');
           if(q)go.lastChild.textContent=t('К фрагменту','Show passage');
           const controls=row(go);
-          if(item.url&&!hub.isSafe())controls.prepend(button(t('Сохранить в проект','Save to project'),()=>hub.keep(item,q?item.text:''),'work'));
+          if(features.active.projects&&item.url&&!hub.isSafe())controls.prepend(button(t('Сохранить в проект','Save to project'),()=>hub.keep(item,q?item.text:''),'work'));
           if(q)controls.prepend(button(t('Копировать','Copy'),()=>ax.copyText(item.text),'copy'));
           card.append(row(chips,controls));
           list.append(card);
@@ -211,13 +211,7 @@ function createStudy({ax,hub,send,view,tool}) {
     library=targeted=pending=lastDraft=null;
     items=[];tags.clear();search='';kind='quote';
   }
-  hub.bind('study',title,{render:panel,leave,commands:()=>[
-    ['compose','Цитаты, теги и комментарии','Quotes, tags and comments',()=>navigate('study')],
-    ['compose','Сохранить цитату из выделения','Save quote from selection',()=>tool('select_quote')]
-  ]});
 
-  // Сопоставление только в текстовой копии. Навигация сайта не раскрывает
-  // странице, какие отрывки пользователь сохранил.
   function paint(blocks,quotes) {
     const index=[];
     let text='';
@@ -346,6 +340,6 @@ function createStudy({ax,hub,send,view,tool}) {
   function done(){
     finish?.();finish=redraw=pending=sheet=null;
   }
-  return {reader,done,changed,failed,update,openQuote,
+  return {panel,leave,reader,done,changed,failed,update,openQuote,
     draft:m=>hub.open('study',{draft:m})};
 }

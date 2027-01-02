@@ -3,6 +3,8 @@
 const personal = (() => {
   const keys = 'AYEFBPGMO', letters = keys + 'HLUS';
   const actions = ['tab_library', 'vertical_tabs', 'desk', 'focus_mode', 'bookmarks_bar','palette','projects','materials','calendar'];
+  const requires={tab_library:'tabs',projects:'projects',calendar:'projects',materials:'tools'};
+  const available=action=>!requires[action]||features.active[requires[action]];
   const labels = ['Библиотека вкладок', 'Вертикальные вкладки', 'Боковая панель', 'Режим концентрации', 'Панель закладок','Поиск и команды','Проекты','Материалы','Календарь задач'];
   const palette = ['mode','hue','tint','accent','oled','radius','gap','font','fontSize',
     'bgKind','bgColor','bgFrom','bgVia','bgTo','bgAngle','bgDim','bgNewtab','wallFit','wallX','wallY',
@@ -26,7 +28,8 @@ const personal = (() => {
   }
   function keyboard(code) {
     if (!/^Key[A-Z]$/.test(code) || !letters.includes(code[3])) return undefined;
-    return actions[liveMap.indexOf(code[3])] || null;
+    const action=actions[liveMap.indexOf(code[3])];
+    return action&&available(action)?action:null;
   }
   function configure(a) {
     liveMap = mapping(a.shortcuts);
@@ -116,7 +119,7 @@ const personal = (() => {
       reset.setAttribute('aria-label',reset.title);
       reset.onclick=()=>choose(i,keys[i]);
       line.append(text,box,reset);
-      table.append(line);
+      if(available(actions[i]))table.append(line);
       return box;
     });
     find.oninput=filter;
@@ -216,8 +219,28 @@ function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf })
     if (action) node.onclick = action;
     return node;
   }
+  let previous='';
   function draw() {
-    if (!visible || incognito) { root.hidden = true; return; }
+    clearTimeout(timer);
+    if (!visible || incognito) { root.hidden = true; previous=''; return; }
+    if(!activity.visible())return;
+    if((settings.homeArticle||settings.homeNotes||settings.homeReading)&&!requested){
+      requested=true;
+      send({cmd:'center', action:{op:'widgets'}});
+    }
+    const due=settings.homeToday&&hub.prefs().deadlines;
+    const project=settings.homeProject&&hub.prefs().projects?.[0];
+    const rows=settings.homeLater&&batch.rows();
+    const clock=settings.homeZone||due?.length;
+    if(clock)timer=setTimeout(draw,60050-Date.now()%60000);
+    let count=0,sleeping=0;
+    if(settings.homeResources)for(const tab of tabs()){
+      if(/^https?:/.test(tab.url)){count++;if(tab.sleeping)sleeping++;}
+    }
+    const stamp=JSON.stringify([settings,stats,clock&&Math.floor(Date.now()/60000),due,project,
+      rows?.length,rows?.[0],count,sleeping]);
+    if(previous===stamp)return;
+    previous=stamp;
     const out = [];
     const en = uiLanguage === 'en';
     if (settings.homeZone && personal.zones.includes(settings.homeZone)) {
@@ -227,13 +250,11 @@ function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf })
       } catch { /* Нет данных о часовом поясе. */ }
     }
     if (settings.homeResources) {
-      const web = tabs().filter(t => /^https?:/.test(t.url));
-      out.push(card('tasks', uiText('Вкладки'), web.length, (en ? 'Sleeping' : 'Спят') + ' · ' + web.filter(t => t.sleeping).length, () => send({cmd:'center', action:{op:'tasks'}})));
+      out.push(card('tasks', uiText('Вкладки'), count, (en ? 'Sleeping' : 'Спят') + ' · ' + sleeping, () => send({cmd:'center', action:{op:'tasks'}})));
     }
     if (settings.homeReading) out.push(card('reading', en ? 'Unread' : 'Не прочитано', stats?.reading ?? '—', stats?.article || uiText('Список чтения'), () => desk.reveal('reading')));
     if (settings.homeNotes) out.push(card('notes', uiText('Заметки'), stats?.notes ?? '—', stats?.pinned || uiText('Боковая панель'), () => desk.reveal('notes')));
-    const due=hub.prefs().deadlines;
-    if(settings.homeToday && due?.length) {
+    if(due?.length) {
       const now=Date.now(),tomorrow=new Date(now);
       tomorrow.setHours(24,0,0,0);
       const late=due.filter(at=>at*1000<now).length;
@@ -242,8 +263,7 @@ function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf })
       const line=late?(en?'Overdue':'Просрочено')+' · '+late:(en?'Next':'Ближайшая')+' · '+when;
       out.push(card('today',en?'Today':'Сегодня',count,line,()=>hub.showWork()));
     }
-    const project=hub.prefs().projects?.[0];
-    if(settings.homeProject && project) {
+    if(project) {
       const summary=(en?'Tabs':'Вкладки')+' · '+project.tabs+'   '+(en?'Notes':'Заметки')+' · '+project.notes;
       const tile=card('project',en?'Continue project':'Продолжить проект',project.name,summary,()=>send({cmd:'work',action:{op:'resume',id:project.id}}));
       tile.title=project.name;
@@ -256,8 +276,7 @@ function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf })
       tile.title=recent[1];tile.style.setProperty('--reading',Math.round(recent[2]/100)+'%');
       out.push(tile);
     }
-    if(settings.homeLater && batch.rows().length){
-      const rows=batch.rows();
+    if(rows?.length){
       out.push(card('later',en?'Snoozed':'Отложено',rows.length,rows[0].title||rows[0].url,()=>batch.open('list')));
     }
     const order=orderOf(settings.widgetOrder,['today','project','article','later','tasks','reading','notes','zone']);
@@ -265,22 +284,23 @@ function createHomeWidgets({ send, desk, tabs, incognito, hub, batch, orderOf })
     root.replaceChildren(...out);
     root.hidden = !out.length;
   }
+  activity.watch(draw);
   function render(on, a) {
-    visible = on && !incognito;
-    if (a.homeArticle !== settings.homeArticle || a.homeNotes !== settings.homeNotes || a.homeReading !== settings.homeReading || !visible) { stats = null; requested = false; }
-    settings = {homeToday:a.homeToday,homeArticle:a.homeArticle,homeLater:a.homeLater,homeProject:a.homeProject,widgetOrder:a.widgetOrder, homeZone: a.homeZone, homeNotes: a.homeNotes, homeReading: a.homeReading, homeResources: a.homeResources };
-    if (visible && (a.homeArticle || a.homeNotes || a.homeReading) && !requested) {
-      requested = true;
-      send({cmd:'center', action:{op:'widgets'}});
+    const flags=features.active;
+    visible=on&&!incognito;
+    const homeArticle=flags.tools&&a.homeArticle;
+    if(homeArticle!==settings.homeArticle||a.homeNotes!==settings.homeNotes||a.homeReading!==settings.homeReading||!visible){
+      stats=null;
+      requested=false;
     }
-    clearInterval(timer);
-    if (visible && (a.homeZone || a.homeToday)) timer = setInterval(()=>{if(a.homeZone || hub.prefs().deadlines?.length)draw();}, a.homeZone ? 15000 : 60000);
+    settings={homeToday:flags.projects&&a.homeToday,homeArticle,homeLater:flags.tabs&&a.homeLater,
+      homeProject:flags.projects&&a.homeProject,widgetOrder:a.widgetOrder,homeZone:a.homeZone,
+      homeNotes:a.homeNotes,homeReading:a.homeReading,homeResources:a.homeResources};
     draw();
   }
-  function refresh() {
-    if (visible && (settings.homeArticle || settings.homeReading || settings.homeNotes)) {
-      send({cmd:'center', action:{op:'widgets'}});
-    }
+  function refresh(){
+    requested=false;
+    if(visible)draw();
   }
   return { draw, render, refresh, result(m) { if (visible) { stats = m; draw(); } } };
 }

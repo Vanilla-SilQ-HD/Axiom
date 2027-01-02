@@ -620,6 +620,7 @@ function createDlPage(ax) {
 
   // ---------- сообщения из Rust ----------
   function onList(m) {
+    if (tabId == null) return;
     items = Array.isArray(m.items) ? m.items : [];
     byId = new Map(items.map((d) => [d.id, d]));
     canDrag = !!m.can_drag;
@@ -675,13 +676,24 @@ function createDlPage(ax) {
     render();
     refreshed = performance.now();
     ax.send({ cmd: 'downloads_list' });
-    requestAnimationFrame(() => focus());
+    requestAnimationFrame(() => { if(shown&&tabId===id)focus(); });
   }
   function focus() {
     input.focus({ preventScroll: true });
     input.select();
   }
 
-  return { project:id=>{input.value='';syncFind();filters.project(id);},
+  function release() {
+    clearTimeout(searchTimer);
+    tabId = anchor = null;
+    selected.clear();
+    items = [];
+    visible = [];
+    byId.clear();
+    drawn = 0;
+    list.replaceChildren();
+  }
+
+  return { release, project:id=>{input.value='';syncFind();filters.project(id);},
     projects:()=>{filters.options();if(shown)render();}, render: show, focus, onList, onProgress, onTrashed, isShown: () => shown };
 }

@@ -114,16 +114,17 @@ function shortcutSettings(box,ax) {
   };
 }
 
-function createAddressTools({hub,send,privateMode,prefs,redraw}) {
+function createAddressTools({hub,send,privateMode,prefs,redraw,modules}) {
   const t=(ru,en)=>uiLanguage==='en'?en:ru;
   const scopes=[
     ['tabs','вкладки','tab','windows',t('Вкладки','Tabs')],
     ['bookmarks','закладки','bookmark','star',t('Закладки','Bookmarks')],
     ['history','история','history','clock',t('История','History')],
     ['notes','заметки','note','compose',t('Заметки','Notes')],
+    ...modules.projects?[
     ['tasks','задачи','task','layout',t('Задачи','Tasks')],
-    ['projects','проекты','project','work',t('Проекты','Projects')],
-    ['quotes','цитаты','quote','compose',t('Цитаты','Quotes')]
+    ['projects','проекты','project','work',t('Проекты','Projects')]]:[],
+    ...modules.tools?[['quotes','цитаты','quote','compose',t('Цитаты','Quotes')]]:[]
   ];
   const lookup=createLookupDelay(45);
   let request=2147483648, active=null,entries=[],used=false;

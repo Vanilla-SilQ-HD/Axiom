@@ -17,11 +17,14 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
   const countText = n => t('Выбрано', 'Selected') + ' · ' + n;
   const title = t('Вкладки', 'Tabs');
 
-  const map=createTabMap({state,hub,send,local,submit});
+  const enabled=features.active;
+  const canMap=()=>enabled.map&&regular();
+  const map=features.lazy(['tab-map.js','tab-map.css'],()=>createTabMap({state,hub,send,local,submit}),toast);
   const panes=createPaneManager({state,hub,send,regular,open});
   function refresh() {
     panes.update();
-    map.refresh();
+    map.peek()?.refresh();
+    if(!enabled.tabs&&!enabled.projects)return;
     if (picked.size) {
       const allowed = new Set(local().map(t => t.id));
       for (const id of picked) if (!allowed.has(id)) picked.delete(id);
@@ -57,7 +60,7 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
       }
       layout();
     }
-    if (picked.size || strip.querySelector('.batch-picked')) {
+    if (enabled.tabs&&(picked.size || strip.querySelector('.batch-picked'))) {
       for (const el of strip.querySelectorAll('.tab')) {
         const id=+el.dataset.id, on=picked.has(id);
         el.classList.toggle('batch-picked', on);
@@ -69,8 +72,8 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
 
   function clear() { picked.clear(); anchor = null; refresh(); }
   function pointer(e, id) {
-    if (e.button !== 0 || e.target.closest('.tx,.ta')) return false;
-    if (!e.ctrlKey && !e.shiftKey && !e.metaKey) { clear(); return false; }
+    if (!enabled.tabs || e.button !== 0 || e.target.closest('.tx,.ta')) return false;
+    if (!e.ctrlKey && !e.shiftKey && !e.metaKey) { if(picked.size)clear(); return false; }
     e.preventDefault();
     const ids = [...strip.querySelectorAll('.tab:not(.gx):not(.wsx):not(.out)')].map(el => +el.dataset.id);
     const valid = new Set(local().map(tab => tab.id));
@@ -89,7 +92,7 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
     return true;
   }
   strip.setAttribute('aria-multiselectable','true');
-  document.addEventListener('keydown', e => {
+  if(enabled.tabs)document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && picked.size && !document.querySelector('dialog[open]')) clear();
   });
 
@@ -107,11 +110,11 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
     const nextTask = agenda.find(r=>r.at*1000>now);
     const wake = Math.min(future?.when * 1000 || Infinity, nextTask?.at * 1000 || Infinity,
       hiddenUntil > now ? hiddenUntil : Infinity);
-    if (rows.length || agenda.length) timer = setTimeout(alarm, Math.max(50, Math.min(60000, wake - now + 50)));
+    if (Number.isFinite(wake)) timer = setTimeout(alarm, Math.max(50, Math.min(2147483647, wake - now + 50)));
     refresh();
   }
   function reminders(entries) {
-    if (!regular()) return;
+    if (!enabled.tabs||!regular()) return;
     rows = [...entries].sort((a,b) => a.when - b.when);
     alarm();
     if (hub.current()==='tabs' && mode==='list') render();
@@ -197,13 +200,17 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
       mode = context?.mode;
     }
     const n = targets.length;
-    const nav = row(button(title,()=>switchTo(null),'layers'));
-    if (regular()) nav.append(button(t('Отложенные','Snoozed')+' · '+rows.length,()=>switchTo('list'),'clock'));
-    if(regular())nav.append(button(map.label,()=>switchTo('map'),'grp'));
+    if(!enabled.tabs&&!(mode==='map'&&canMap()))mode='panes';
+    const nav=row();
+    if(enabled.tabs)nav.append(button(title,()=>switchTo(null),'layers'));
+    if (enabled.tabs&&regular()) nav.append(button(t('Отложенные','Snoozed')+' · '+rows.length,()=>switchTo('list'),'clock'));
+    if(canMap())nav.append(button(t('Карта вкладок','Tab map'),()=>switchTo('map'),'grp'));
     nav.append(button(panes.label,()=>switchTo('panes'),'split'));
     body.append(nav);
-    if(mode==='map'&&regular())return map.view(context?.mapTab);
-    map.leave();
+    if(mode==='map'&&canMap())return map.use(view=>{
+      if(nav.isConnected&&mode==='map'&&hub.current()==='tabs')view.view(context?.mapTab);
+    });
+    map.peek()?.leave();
     if (mode==='panes') return panes.view();
     if (mode==='list' && regular()) return list();
     if (!n) {
@@ -254,9 +261,9 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
   }
   function commands() {
     const command = next => () => { lastContext = null; mode=next; navigate('tabs'); switchTo(next); };
-    const result = [['layers','Действия с вкладками','Tab actions',command(null)]];
-    if (regular()) {
-      result.push(['grp','Карта вкладок','Tab map',command('map')]);
+    const result = enabled.tabs?[['layers','Действия с вкладками','Tab actions',command(null)]]:[];
+    if(canMap())result.push(['grp','Карта вкладок','Tab map',command('map')]);
+    if (enabled.tabs&&regular()) {
       result.push(['clock','Отложенные вкладки','Snoozed tabs',command('list')]);
       if (current()) result.push(['clock','Отложить вкладку','Snooze tab',command('later')]);
     }
@@ -264,12 +271,12 @@ function createTabBatch({state, private:incognito, send, hub, inSpace, spacesOn,
     if (panes.allowed()) result.push(['split','Следующая ссылка рядом','Next link beside this page',panes.next,'Alt + Click']);
     if (state.split) result.push(state.split.focus?['split','Вернуть сетку','Restore grid',panes.focus]:
       ['split','Развернуть страницу','Expand page',panes.focus]);
-    if (current()) result.push(['edit','Переименовать вкладку','Rename tab',()=>{clear();command('rename')();}]);
+    if (enabled.tabs&&current()) result.push(['edit','Переименовать вкладку','Rename tab',()=>{clear();command('rename')();}]);
     return result;
   }
-  hub.bind('tabs', title, {render:view,commands,leave:()=>{map.leave();panes.leave();lastContext=null;targets=[];}});
+  hub.bind('tabs', title, {render:view,commands,leave:()=>{map.peek()?.leave();panes.leave();lastContext=null;targets=[];}});
   function setAgenda(entries) {
-    if(!regular())return;
+    if(!enabled.projects||!regular())return;
     agenda=entries||[];
     alarm();
   }

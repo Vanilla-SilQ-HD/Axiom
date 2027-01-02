@@ -246,9 +246,11 @@ mod tests {
         // Вызывающие понимают пустой ответ как «не знаю».
         assert!(!crate::tabs::waking::parse(""));
         assert!(!crate::tabs::links::answer(""));
-        assert_eq!(
-            crate::tabs::sleep::PageState::parse(""),
-            crate::tabs::sleep::PageState::default()
-        );
+        // Даже при исключении в скрипте не выгружаем возможный черновик.
+        let unknown = crate::tabs::sleep::PageState::parse(&answer(thrown));
+        assert_eq!(unknown.y, 0.);
+        assert!(unknown.keep);
+        let empty = answer(r#"{"result":{"type":"object","value":{"y":0,"keep":false}}}"#);
+        assert!(!crate::tabs::sleep::PageState::parse(&empty).keep);
     }
 }

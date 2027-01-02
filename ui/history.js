@@ -392,7 +392,7 @@ function createHistory(ax) {
     // Вернулись на ту же вкладку: освежаем то, что уже было показано, не теряя места.
     refresh = items.length > 0;
     ask(0, Math.min(MAX, Math.max(PAGE, next)));
-    requestAnimationFrame(() => focus());
+    requestAnimationFrame(() => { if(shown&&tabId===id)focus(); });
   }
   function focus(text) {
     if (typeof text === 'string' && text) { input.value = text; syncFind(); search(); }
@@ -400,5 +400,13 @@ function createHistory(ax) {
     input.select();
   }
 
-  return { render, focus, onPage, onCount, isShown: () => shown };
+  function release() {
+    clearTimeout(searchTimer);
+    waiting = tabId = null;
+    q = input.value = '';
+    words = [];
+    resetList();
+  }
+
+  return { render, release, focus, onPage, onCount, isShown: () => shown };
 }

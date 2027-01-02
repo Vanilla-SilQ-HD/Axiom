@@ -230,6 +230,9 @@ impl App {
     }
 
     pub(super) fn publish_library(&mut self, library: &Library) {
+        if !self.modules.tabs {
+            return;
+        }
         self.recovery.track(library.auto_session);
         self.recovery.favorites = library.favorites();
         for win in self.wins.iter().filter(|w| !w.private) {

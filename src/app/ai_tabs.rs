@@ -182,6 +182,9 @@ impl App {
 
     /// Двойной поиск: вкладка `id` перешла на выдачу с запросом `query`.
     pub(super) fn ai_search(&mut self, id: TabId, query: &str) {
+        if !self.modules.assistant {
+            return;
+        }
         // Двойного поиска в окне инкогнито нет: запрос ушёл бы в обычный профиль.
         if self.tabs.is_private(id) {
             return;
@@ -205,7 +208,7 @@ impl App {
     /// Поиск из адресной строки в новой вкладке (Alt+Enter). Запрос — до открытия
     /// вкладки: панель сразу покажет его, не прячась на миг.
     pub(super) fn ai_search_new_tab(&mut self, id: TabId, input: Option<&str>) {
-        if !self.settings.double_search {
+        if !self.modules.assistant || !self.settings.double_search {
             return;
         }
         if let Some(omnibox::Target::Search(query)) = input.and_then(omnibox::resolve) {

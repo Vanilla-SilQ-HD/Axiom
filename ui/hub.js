@@ -20,9 +20,15 @@ function createHub(ax) {
   const colors = ['purple','blue','cyan','green','yellow','orange','red','pink','grey'];
   const colorNames = t(['Фиолетовый','Синий','Голубой','Зелёный','Жёлтый','Оранжевый','Красный','Розовый','Серый'],
     ['Purple','Blue','Cyan','Green','Yellow','Orange','Red','Pink','Grey']);
+  const enabled=features.active;
   const pages = { search: t('Поиск', 'Search'), today:t('Сегодня','Today'), projects: t('Проекты', 'Projects'), rules: t('Правила', 'Rules') };
   const names = {task:t('Задачи','Tasks'),article:t('Статьи','Articles'),quote:t('Цитаты','Quotes'),tab:t('Вкладки','Tabs'),bookmark:t('Закладки','Bookmarks'),note:t('Заметки','Notes'),
     reading:t('Чтение','Reading list'),history:t('История','History'),project:t('Проекты','Projects'),cmd:t('Команды','Commands')};
+  if(!enabled.projects){
+    for(const key of ['today','projects','rules'])delete pages[key];
+    delete names.project;delete names.task;
+  }
+  if(!enabled.tools){delete names.article;delete names.quote;}
   const lookup=createLookupDelay(140);
   let page = 'search', board, selected, editing, pending, discard, request = 0, wanted = null;
   let input, matches = [], filter = '', cursor = 0, choices = [], buttons = [];
@@ -114,8 +120,9 @@ function createHub(ax) {
     dialog.close();
     ax.setOverlay('hub',false);
     if (!ax.private) send('dismiss');
-    bench.reset();
-    bench.noticesChanged({});
+    ++navigation;
+    bench?.reset();
+    bench?.noticesChanged({});
     body.replaceChildren();
     info();
     editing = board = selected = pending = input = wanted = null;
@@ -123,7 +130,7 @@ function createHub(ax) {
   }
   function run(fn) { close(); if (!dialog.open) fn(); }
   function open(next='search', context) {
-    if (dialog.open || document.querySelector('dialog[open]')) return;
+    if (!Object.hasOwn(pages,next) || dialog.open || document.querySelector('dialog[open]')) return;
     if ((ax.private && !['search','tabs'].includes(next)) || (safe && next==='devices')) return;
     wanted=context || null;
     selected=context?.all?null:context?.project || state.spaces.find(s=>s.id===state.space)?.project || null;
@@ -132,9 +139,16 @@ function createHub(ax) {
     navigate(next,next==='today'?context?.work:context?.planner);
   }
   function navigate(next,plan) {
-    if (!canLeave()) return;
-    if(next==='today'||page==='today')bench.reset(next==='today'?plan:null);
-    planner.reset(next==='projects'?plan:null);
+    if (!Object.hasOwn(pages,next) || !canLeave()) return;
+    const target=++navigation;
+    if((next==='projects'||next==='today')&&!bench){
+      workspace.use(()=>{
+        if(target===navigation&&dialog.open)navigate(next,plan);
+      });
+      return;
+    }
+    if(next==='today'||page==='today')bench?.reset(next==='today'?plan:null);
+    planner?.reset(next==='projects'?plan:null);
     if(next==='projects' && plan==='calendar' && page==='search' && !wanted?.project)selected=null;
     editing=false;
     info();
@@ -182,17 +196,18 @@ function createHub(ax) {
       ['layout','Настроить главную и виджеты','Customise home and widgets',()=>run(()=>ax.customize('home'))],
       ['sliders','Редактор панели и компактный режим','Toolbar editor and compact mode',()=>run(()=>ax.customize('panel'))],
       ['palette','Галерея тем','Theme gallery',()=>run(()=>ax.customize('themes'))],
+      ...enabled.projects?[
       ['clock','Сегодня и ближайшие сроки','Today and upcoming deadlines',()=>navigate('today')],
       ['layers','Входящие материалы','Materials inbox',()=>navigate('today',{view:'inbox'})],
       ['clock','Центр уведомлений','Notification centre',()=>navigate('today',{view:'notices'})],
-      ...webLink()&&!safe?[['work','Сохранить в проект','Save to project',()=>bench.take(webLink())]]:[],
+      ...webLink()&&!safe?[['work','Сохранить в проект','Save to project',()=>keep(webLink())]]:[],
       ['work','Проекты и закладки','Projects and saved links',()=>navigate('projects'),personal.label('G')],
       ['clock','Календарь задач и напоминаний','Task calendar and reminders',()=>navigate('projects','calendar'),personal.label('O')],
-      ['grp','Группировка вкладок и жесты','Tab grouping and gestures',()=>navigate('rules')],
-      ['library','Библиотека вкладок','Tab library','tab_library',personal.label('A')],
+      ['grp','Группировка вкладок и жесты','Tab grouping and gestures',()=>navigate('rules')]]:[],
+      ...enabled.tabs?[['library','Библиотека вкладок','Tab library','tab_library',personal.label('A')]]:[],
       ['layers','Заметки и чтение','Notes and reading list','desk',personal.label('E')],
       ['cpu','Диспетчер задач','Task manager','task_manager','Shift+Esc'],
-      ...safe?[]:[['swap','Синхронизация Silqo','Silqo Sync',()=>run(ax.sync)]],
+      ...safe||!enabled.sync?[]:[['swap','Синхронизация Silqo','Silqo Sync',()=>run(ax.sync)]],
       ['clock','История','History','history','Ctrl+H'],
       ['download','Загрузки','Downloads','downloads','Ctrl+J'],
       ['star','Закладка для текущей страницы','Toggle bookmark','bookmark','Ctrl+D'],
@@ -323,7 +338,7 @@ function createHub(ax) {
   let pickerKey='';
   function picker(){
     const projects=prefs.projects || [];
-    pickerBox.hidden=ax.private || !projects.length || !ax.spacesOn();
+    pickerBox.hidden=!enabled.projects || ax.private || !projects.length || !ax.spacesOn();
     if (pickerBox.hidden) return;
     const project=projects.find(p=>p.id===state.spaces.find(s=>s.id===state.space)?.project);
     const key=[prefs.revision,project?.id].join('|');
@@ -573,7 +588,7 @@ function createHub(ax) {
       change({kind:'rules',rules,by_site:bySite.firstChild.checked,previews:previews.firstChild.checked,gestures:gestures.firstChild.checked},
         ()=>{render();info(t('Настройки сохранены.','Settings saved.'));});
     },'check','hub-btn hub-primary');
-    card.append(heading(t('Вкладки и навигация','Tabs and navigation')),previews,gestures,
+    card.append(heading(t('Вкладки и навигация','Tabs and navigation')),...enabled.tools?[previews]:[],gestures,
       desc(t('Проведите мышью по странице с зажатым колёсиком или с Alt и левой кнопкой. Влево и вправо — назад и вперёд. Вверх и вниз — к началу и концу страницы.',
         'Drag with the middle mouse button, or with Alt and the left button. Go left or right for back and forward, up or down for the top and bottom.')),
       bySite,heading(t('Правила для сайтов','Site rules')),
@@ -609,14 +624,22 @@ function createHub(ax) {
   }
   function showWork(mode){
     if(ax.private)return;
+    if(!enabled.projects)return;
     if(dialog.open)navigate('today',mode);else open('today',{work:mode});
   }
-  const bench=createWorkbench({ax,t,node,body,row,heading,field,desc,select,button,mark,info,change,send,run,webLink,linkRow,navigate,
-    goProject(id,plan){selected=id;navigate('projects',plan);},show:showWork});
-  const planner=createPlanner({work:bench.task,body,button,row,heading,desc,info,field,node,mark,select,watchEdits,
-    linkRow,webLink,change,render,canLeave,dirty:()=>{editing=true;discard=false;},t});
+  let bench,planner,navigation=0;
+  const workspace=features.lazy(['workbench.js','workbench.css','planner.js','planner.css'],()=>{
+    bench=createWorkbench({ax,t,node,body,row,heading,field,desc,select,button,mark,info,change,send,run,webLink,linkRow,navigate,
+      goProject(id,plan){selected=id;navigate('projects',plan);},show:showWork});
+    planner=createPlanner({work:bench.task,body,button,row,heading,desc,info,field,node,mark,select,watchEdits,
+      linkRow,webLink,change,render,canLeave,dirty:()=>{editing=true;discard=false;},t});
+    return bench;
+  },ax.toast);
+  function keep(item,quote=''){
+    if(!safe&&item?.url)showWork({view:'keep',item,quote});
+  }
   return {open,close,bind,visit,commands,showWork,
-    keep:(item,quote)=>{if(!safe&&item?.url)bench.take(item,quote);},
+    keep,
     notices(m){
       if(!dialog.open||page!=='today')return;
       bench.noticesChanged(m);

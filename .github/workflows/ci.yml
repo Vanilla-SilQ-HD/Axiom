@@ -73,6 +73,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Проверка описаний, состава выпуска и сайта Preview
         run: python3 -B -m unittest discover -s packaging -p 'test_*.py'
+      - name: Старт интерфейса, 2 000 вкладок и защита черновиков
+        run: |
+          chrome="$(command -v google-chrome || command -v chromium)"
+          test -x "$chrome"
+          CHROME_BIN="$chrome" node --test packaging/test_performance.cjs
       - run: |
           bash -n packaging/preview-release.sh
           bash -n packaging/windows/build-setup.sh

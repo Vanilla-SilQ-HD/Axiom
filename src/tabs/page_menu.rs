@@ -40,7 +40,13 @@ impl Item {
     }
 }
 
+// Меню создаются в потоке интерфейса. Все окна процесса относятся к одному профилю.
+pub fn allow_projects(allowed: bool) {
+    PROJECTS.set(allowed);
+}
+
 thread_local! {
+    static PROJECTS: std::cell::Cell<bool> = const {std::cell::Cell::new(false)};
     /// Пункт перевода по вкладкам. Нет записи — пункта нет. Меню движка и главный
     /// цикл живут в одном потоке.
     static ITEMS: RefCell<HashMap<TabId, Item>> = RefCell::new(HashMap::new());
@@ -160,7 +166,7 @@ pub fn install(webview: &WebView, tab: TabId, private: bool, events: EventLoopPr
             target.PageUri(&mut uri)?;
         }
         let uri = take_pwstr(uri);
-        let save = !private && crate::storage::tab_library::eligible(&uri);
+        let save = PROJECTS.get() && !private && crate::storage::tab_library::eligible(&uri);
         if kind != COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_PAGE
             || editable.as_bool()
             || link.as_bool()
@@ -239,7 +245,8 @@ pub fn install(webview: &WebView, tab: TabId, private: bool, events: EventLoopPr
     webview
         .webview()
         .connect_context_menu(move |view, menu, _, hit| {
-            let save = !private
+            let save = PROJECTS.get()
+                && !private
                 && view
                     .uri()
                     .is_some_and(|url| crate::storage::tab_library::eligible(&url));

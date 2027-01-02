@@ -109,7 +109,11 @@ function createIsland(ax) {
         if (!since.has(t.id)) { since.set(t.id, now); ask(t.id); }
       } else since.delete(t.id);
     }
-    for (const id of since.keys()) if (!tabs.some((t) => t.id === id)) since.delete(id);
+    for (const id of since.keys()) if (!ax.tabById(id)) since.delete(id);
+    for (const id of media.keys()) {
+      const t=ax.tabById(id);
+      if(!t||t.sleeping||t.loading)media.delete(id);
+    }
     let best = null;
     for (const t of tabs) {
       if (t.id === ax.active() || !since.has(t.id) || !isVideo(t.id)) continue;
@@ -381,8 +385,8 @@ function createIsland(ax) {
   // Пока островок показывает вкладку — раз в 3 с, раскрытый — чаще.
   function poll() {
     clearTimeout(pollTimer);
-    if (!shown || asked == null) return;
-    pollTimer = setTimeout(() => { ask(); poll(); }, opened || wide ? 1500 : 3000);
+    if (!shown || asked == null || !activity.visible()) return;
+    pollTimer = setTimeout(() => { ask(); poll(); }, (opened || wide ? 1500 : 3000)*(activity.saving()?2:1));
   }
   function press(id, action) {
     ax.send({ cmd: 'media', id, action });
@@ -594,6 +598,17 @@ function createIsland(ax) {
     return rects.some(hit) || hit(plus) || plus.right > $('#tabs').getBoundingClientRect().right + 1
       || (rects.length > 0 && rects[rects.length - 1].right > plus.left + 1);
   }
+  function scheduleGap(){
+    clearInterval(gapPoll);
+    gapPoll=0;
+    if(shown&&activity.visible()&&!collapsed&&lastZone?.mode==='bar'){
+      gapPoll=setInterval(fixGap,activity.saving()?2000:500);
+    }
+  }
+  activity.watch(visible=>{
+    if(visible&&shown){ask();sync();}
+    poll();scheduleGap();
+  });
   function fixGap() {
     if (!shown || collapsed || !lastZone || lastZone.mode !== 'bar' || $('#tablist .tab.drag')) return;
     if (overlaps(lastZone)) placeGap(lastZone);
@@ -677,8 +692,8 @@ function createIsland(ax) {
     const m = model();
     // Место под чёлку; пока из неё выехало видео, чёлка шириной с него, и вкладки
     // расступаются шире (а потом смыкаются обратно).
-    const z = place(m);
-    const want = enabled && !!z && busy(m);
+    const z = busy(m) ? place(m) : null;
+    const want = enabled && !!z;
     const vid = want && m.video && !collapsed;
     // Надпись в чёлке с видео — слева, без него — посередине: где она сейчас (до смены).
     const slide = vid !== el.classList.contains('vid') && shown ? titleX() : null;
@@ -720,7 +735,9 @@ function createIsland(ax) {
     if (want) {
       // Свёрнутый — тонкая полоска поверх вкладок, расступаться им не нужно.
       // Не во время перетаскивания вкладки: промежуток перестроим, когда её отпустят.
+      const wasBar=lastZone?.mode==='bar';
       lastZone = z;
+      if(shown&&(wasBar!==(z.mode==='bar')||!!gapPoll!==(!collapsed&&z.mode==='bar'&&activity.visible())))scheduleGap();
       el.style.setProperty('--iw', `${z.iw || W}px`);
       if (z.mode === 'bar') {
         if (collapsed) closeGap();
@@ -749,7 +766,7 @@ function createIsland(ax) {
         // Сначала вкладки расступаются, потом выезжает чёлка.
         showTimer = setTimeout(() => el.classList.add('on'), ax.ms(160));
         poll();
-        if (!gapPoll) gapPoll = setInterval(fixGap, 500);
+        scheduleGap();
       }
       if (opened) {
         renderOpen(m);
@@ -907,6 +924,7 @@ function createIsland(ax) {
   function onMedia(m) {
     if (!enabled) return; // ответ на вопрос, заданный до выключения
     const id = +m.id;
+    if(!ax.tabById(id))return;
     if (m.info && typeof m.info === 'object') media.set(id, m.info); else media.delete(id);
     // Видео в островке встало на паузу (кликом по нему или кнопкой) — держим вкладку,
     // чтобы из островка можно было продолжить.

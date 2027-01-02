@@ -1832,3 +1832,106 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 #prefixKey{width:65px}
 #prefixURL{flex:1 1 190px}
 .planner-card:focus-within{outline:2px solid var(--acc)}
+
+/* Отключённые функции не участвуют и в расчёте места на панели. */
+.without-assistant :is(#dsBtn,#aiBtn,#ntHelp,.ai-model),
+.without-sync :is(#toolsSync,#deskSync),
+.without-tabs :is(#libraryBtn,#deskLibrary,#favoriteSessions) {display:none!important}
+
+.window-hidden *, .window-hidden *::after, .window-hidden *::before {animation-play-state:paused!important}
+.power-saving :is(.isl-eq i,.nt-imp.busy .i,.wk-note,.ai-skel i,.upd.busy .i,.dl-comet),
+.power-saving :is(.net.wait,.net.down)::after {animation:none!important}
+
+/* ---------- плашка памяти во вкладке под курсором (createTabMem) ---------- */
+.tab .tmem{display:none}
+.tab.mem .tmem{display:inline-flex;align-items:center;flex:none;height:18px;padding:0 7px;margin-left:2px;border-radius:999px;background:color-mix(in oklab,var(--acc) 20%,transparent);color:var(--t1);font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;animation:tmemIn var(--d2) var(--e) both}
+.tab.mem .tmem.wait{color:var(--t3);animation:tmemIn var(--d2) var(--e) both,pulse calc(1200ms*max(var(--k),.5)) ease-in-out infinite}
+/* Узкой вкладке плашка нужнее названия: та раздаётся, пока на ней курсор
+   (в раскладке «в одну строку» неактивные вкладки — только значок). */
+.tab.mem{min-width:144px}
+@keyframes tmemIn{from{opacity:0;transform:translateX(6px) scale(.9)}}
+
+.power-saving :is(.tk-row,.tab,.desk-row,.nt-tile,.tk-hero,.tk-sum,.tk-tile){animation:none!important;transition:none!important}
+
+.app.compact-chrome .bar{height:calc(34px * var(--ctl,1));gap:3px}
+.app.compact-chrome .nav,.app.compact-chrome .acts{gap:1px}
+.app.compact-chrome :is(.nav,.acts,.tabs,.omni) .ib{width:calc(25px * var(--ctl,1));height:calc(25px * var(--ctl,1))}
+.app.compact-chrome .omni{height:calc(27px * var(--ctl,1))}
+.app.compact-chrome .tab:not(.gx){height:calc(26px * var(--ctl,1))}
+.app.compact-chrome .bmbar{min-height:24px;padding-top:1px;padding-bottom:1px}
+.app.compact-chrome #sideFind{height:calc(27px * var(--ctl,1))}
+.app.compact-chrome .clock{font-size:clamp(38px,8cqw,65px)}
+.app.compact-chrome .nt-search{height:42px;margin-top:18px}
+.app.compact-chrome .home-widget{padding:10px 12px}
+.app.compact-chrome .side-top{min-height:30px}
+
+#homeWordmark{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:650;letter-spacing:-.04em;margin-bottom:clamp(10px,2.4cqh,24px);color:var(--t1)}
+[data-incognito] #homeWordmark{display:none}
+.newtab #homeWidgets:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));width:min(760px,100%);gap:10px;justify-content:center;max-width:100%}
+#homeWidgets .home-widget{position:relative;max-width:none;min-height:110px;box-shadow:0 6px 20px -17px rgb(0 0 0 / .38);isolation:isolate;text-shadow:none;overflow:hidden;padding:15px;justify-content:flex-start;gap:6px;transition:box-shadow var(--d1),background-color var(--d1),border-color var(--d1)}
+#homeWidgets .home-widget>.hub-glyph{display:flex;position:absolute;align-items:center;justify-content:center;right:12px;top:11px;width:25px;height:25px;border-radius:8px;color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+#homeWidgets .home-widget svg{width:15px;height:15px}
+#homeWidgets .home-widget span:not(.hub-glyph){width:calc(100% - 25px);text-align:left;line-height:18px;font-size:.96em}
+#homeWidgets .home-widget small{margin-top:auto}
+#homeWidgets .home-widget[data-widget=project]{background:linear-gradient(125deg,color-mix(in srgb,var(--acc) 14%,var(--s1)),var(--s1));border-color:color-mix(in srgb,var(--acc) 32%,var(--line))}
+#homeWidgets .home-widget[data-widget=project]:hover{border-color:var(--acc)}
+#homeWidgets .home-widget:is([data-widget=project],[data-widget=article]) b{font-size:1.32em;line-height:1.55}
+#homeWidgets [data-widget=article]:after{content:"";position:absolute;bottom:0;left:0;height:3px;width:var(--reading);background:var(--acc)}
+@container nt (min-width:500px){
+  #homeWidgets:not([hidden]):has(.home-widget:only-child){max-width:365px}
+  #homeWidgets:not([hidden]):has(.home-widget:nth-child(2):last-child){max-width:566px}
+  #homeWidgets:not([hidden]):has(.home-widget:nth-child(3)):not(:has(.home-widget:nth-child(5))) .home-widget:first-child[data-widget=project]{grid-column:span 2}
+}
+@container nt (max-height:430px){
+  #homeWordmark{display:none}
+  #homeWidgets .home-widget{min-height:82px;padding:10px;gap:3px}
+}
+
+/* На широком экране две крупные карточки над тремя малыми. На телефоне
+   кнопка настройки следует за содержимым, сохраняя доступ к каждой карточке. */
+@container nt (min-width:600px){
+  .newtab #homeWidgets:not([hidden]):has(.home-widget:nth-child(5):last-child){grid-template-columns:repeat(6,minmax(0,1fr))}
+  #homeWidgets:has(.home-widget:nth-child(5):last-child) .home-widget{grid-column:span 2}
+  #homeWidgets:has(.home-widget:nth-child(5):last-child) .home-widget:nth-child(-n+2){grid-column:span 3}
+}
+@container nt (min-width:720px){
+  .newtab #homeWidgets:not([hidden]):has(.home-widget:nth-child(6):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+  #homeWidgets:has(.home-widget:nth-child(7):last-child) .home-widget:first-child{grid-column:span 2}
+}
+@container nt (max-width:599px){
+  #homeWidgets:has(.home-widget:nth-child(odd):last-child) .home-widget:first-child{grid-column:1/-1}
+}
+@container nt (max-width:830px) or (max-height:480px){
+  .newtab:has(#homeWidgets:not([hidden])) .nt-customize{position:relative;right:auto;bottom:auto;align-self:flex-end;margin-top:8px;display:grid;flex:none}
+}
+@container nt (max-width:490px) {
+  .newtab .nt-help span,.newtab .nt-hist span{display:none}
+}
+
+#desk #deskSync.linked{color:var(--acc)}
+#desk #deskSync.warn{color:#e8a43a}
+
+/* Общая шапка библиотеки и Sync. Оба окна загружаются независимо. */
+.lib-head{display:flex;align-items:center;padding:18px var(--lib-pad) 16px;gap:4px}
+.lib-head h2{font-size:1.48em;margin:0;flex:1;min-width:0;font-weight:600;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lib-mark{margin-right:7px;color:var(--acc)}
+.lib-mark .i{width:23px;height:23px}
+@media (max-width:490px){
+  .lib-head{padding-block:11px}
+  .lib-head h2{font-size:1.25em}
+}
+@media (max-height:430px){
+  .lib-head{padding-block:6px}
+}
+
+/* ---------- новая вкладка: ссылка «История» в углу ---------- */
+.nt-hist{position:absolute;top:12px;right:12px;z-index:1;display:flex;align-items:center;gap:7px;height:30px;padding:0 12px 0 10px;border-radius:999px;color:var(--t3);font-size:12px;transition:background-color var(--d1),color var(--d1);animation:fade var(--d3) var(--e) both}
+.nt-hist:hover{background:var(--nt-field);box-shadow:var(--nt-field-sh);color:var(--t1)}
+.nt-hist:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.nt-hist .i{width:15px;height:15px}
+/* Помощник по настройкам — в левом углу, напротив «Истории» (панель выезжает слева). */
+.nt-help{position:absolute;top:12px;left:12px;z-index:1;display:flex;align-items:center;gap:7px;height:30px;padding:0 12px 0 10px;border-radius:999px;color:var(--t3);font-size:12px;transition:background-color var(--d1),color var(--d1);animation:fade var(--d3) var(--e)}
+.nt-help:hover{background:var(--nt-field);box-shadow:var(--nt-field-sh);color:var(--t1)}
+.nt-help.on{color:var(--acc)}
+.nt-help:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.nt-help .i{width:15px;height:15px}

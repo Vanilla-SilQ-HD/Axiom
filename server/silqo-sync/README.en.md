@@ -27,10 +27,12 @@ Use `--init` once. It creates `server-token` and refuses to overwrite an existin
 
 ## Connect a browser
 
+In Preview 45, enable Silqo Sync in **Settings → Features** on each device. If you change the selection, close all windows for this profile and open it again.
+
 1. In a regular window, open **Settings → Data → Silqo Sync → Custom server**. Use `http://127.0.0.1:8787` on the same machine or your HTTPS address on other devices.
 2. Open `server-token` locally. Copy its contents into **Server token**. This token authorizes reads and writes of encrypted files. Keep it private and out of the URL.
 3. On the first device, select **Generate key**. Store this separate key in a password manager. Enter the same key on your other devices. On restart, you will need it unless you saved the connection. The browser uses it to decrypt your data. The server cannot recover the key.
-4. Select **Connect and sync**. To verify the setup, save a note on the first device. Sync that device, then the second one. Check the device count and the note. Optionally repeat every five minutes until you quit Silqo.
+4. Select **Connect and sync**. To verify the setup, save a note on the first device. Sync that device, then the second one. Check the device count and the note. Optional automatic sync in Preview 45 runs every five minutes, or every ten minutes in energy saver or when all regular windows are minimized.
 
 Starting with Preview 20, choose categories before connecting. This selection controls sending and receiving on the current device. Other devices keep their own settings. On a personal computer, you can select **Save connection using system encryption**. Reconnect in the sync panel after restarting Silqo. Preview 25 can also reconnect at startup if you explicitly enable it. The server receives a token for each request. The decryption key stays in the browser. Store a separate copy of the key for recovery.
 

@@ -7,13 +7,7 @@ function createPageTools(ax){
   const send=(op,data={})=>ax.send({cmd:'page_tool',action:{op,...data}});
   const title=t('Инструменты','Tools'),readerTitle=t('Режим чтения','Reader mode'),qrTitle=t('QR-код страницы','Page QR code');
   const pages=t('Страницы без сети','Offline pages'),barTitle=t('Плавающая панель','Floating sidebar');
-  const actions=[
-    ['reader','layers','Режим чтения','Reader mode'],
-    ['capture','frame','Снимок страницы','Screenshot'],
-    ['full','frame','Снимок всей страницы','Full page screenshot'],
-    ['edit','pen','Снимок с правками','Capture and edit'],
-    ['qr','qr','QR-код страницы','Page QR code']
-  ];
+  const actions=ax.actions;
   let shelf, offlineItems=[], readerSize=19, theme='', savedButton, controls;
   const view=node('dialog');
   view.id='pageView';
@@ -25,10 +19,10 @@ function createPageTools(ax){
   let searchTimer,searchRequest=0,displayMatches;
   const study=createStudy({ax,hub,send,view,tool});
   const versions=createVersions({ax,hub,send,view,show,tool,t});
-  const photo=createPhoto({hub,view,show,send,t});
+  const photo=features.lazy(['photo.js','photo.css'],()=>createPhoto({hub,view,show,send,t}),ax.toast);
   function close(){
     if(!view.open)return;
-    photo.clear();
+    photo.peek()?.clear();
     study.done();
     view.close();
     view.replaceChildren();
@@ -142,9 +136,9 @@ function createPageTools(ax){
       storage:t('Не удалось прочитать или сохранить файл.','Could not read or save the file.')
     };
     const text=labels[status]||labels.storage;
-    if(photo.active()){
-      if(status==='limit')photo.message(t('Слишком большой снимок. Попробуйте обрезать его.','This image is too large. Try cropping it.'));
-      else photo.message(status==='cancel'?'':text);
+    if(photo.peek()?.active()){
+      if(status==='limit')photo.peek().message(t('Слишком большой снимок. Попробуйте обрезать его.','This image is too large. Try cropping it.'));
+      else photo.peek().message(status==='cancel'?'':text);
       return;
     }
     if(study.failed(text))return;
@@ -207,29 +201,23 @@ function createPageTools(ax){
         'Screenshot saves the visible area directly. Full page opens the editor. Up to 24 MP and 16,384 pixels per side.'):
       t('Для действий со страницей откройте обычный сайт.','Open a regular website to use page actions.')));
     versions.setup();
-    const pins=hub.prefs().pins, pin=button(t('Закрепить сайт','Pin this site'),()=>{
-      if(link)change({kind:'pin',link},()=>{folded=false;render();dockReady();});
-    },'tack');
-    pin.disabled=!available||pins.some(p=>link.url===p.url)||pins.length>=12;
-    body.append(row(heading(barTitle),pin));
-    if(pins.length){
-      for(const item of pins){
-        const line=row(linkRow(item),button(t('Открепить','Unpin'),()=>change({kind:'unpin',url:item.url}),'untack'));
-        line.classList.add('pv-item');body.append(line);
-      }
-    }else body.append(desc(t('До 12 сайтов на краю окна. Перетащите панель за верхнюю кнопку.','Keep up to 12 sites at the edge of the window. Drag the top button to move the sidebar.')));
+    if(features.active.projects){
+      const pins=hub.prefs().pins, pin=button(t('Закрепить сайт','Pin this site'),()=>{
+        if(link)change({kind:'pin',link},()=>{folded=false;render();dockReady();});
+      },'tack');
+      pin.disabled=!available||pins.some(p=>link.url===p.url)||pins.length>=12;
+      body.append(row(heading(barTitle),pin));
+      if(pins.length){
+        for(const item of pins){
+          const line=row(linkRow(item),button(t('Открепить','Unpin'),()=>change({kind:'unpin',url:item.url}),'untack'));
+          line.classList.add('pv-item');body.append(line);
+        }
+      }else body.append(desc(t('До 12 сайтов на краю окна. Перетащите панель за верхнюю кнопку.','Keep up to 12 sites at the edge of the window. Drag the top button to move the sidebar.')));
+    }
     shelf=node('div','hub-form');
     body.append(heading(pages),shelf);send('list');
     group.append(button(t('Сохранить цитату','Save quote'),()=>tool('select_quote'),'compose'));
   }
-  hub.bind('tools',title,{render:tools,commands:()=>[
-    ...actions.map(([op,ic,ru,en])=>[ic,ru,en,()=>tool(op)]),
-    ['clock','Версии и изменения страницы','Versions and changes',versions.open],
-    ['plus','Сохранить версию страницы','Save page version',()=>tool('version')],
-    ['tack','Закреплённые сайты на панели','Pinned websites on sidebar',()=>navigate('tools')],
-    ['file','Страницы без сети','Offline pages',()=>navigate('tools')]
-  ]});
-
 let folded=false,side='right',y=138,hover,hoverId,hoverEl;
   const cache=new Map();
   function place(){
@@ -333,12 +321,22 @@ let folded=false,side='right',y=138,hover,hoverId,hoverEl;
     };
     img.src='data:image/jpeg;base64,'+jpeg;
   }
+  let showingPreviews=false;
   function ready(){
     sync();dockReady();
+    if(showingPreviews===!!hub.prefs().previews)return;
+    showingPreviews=!!hub.prefs().previews;
     for(const tab of document.querySelectorAll('.tab[data-id]')){
       if(tab.title)tab.dataset.label=tab.title;
       tab.title=hub.prefs().previews?'':tab.dataset.label||'';
     }
   }
-  return {study,photo,versions,matches:({request,ids})=>{if(request===searchRequest)displayMatches?.(ids);},sync,preview,read,qr,result,list,ready,isOpen:()=>view.open,close};
+  function leave(){
+    clearTimeout(searchTimer);
+    ++searchRequest;
+    displayMatches=shelf=null;
+    offlineItems=[];
+    versions.leave();
+  }
+  return {tool,tools,leave,study,photo,versions,matches:({request,ids})=>{if(request===searchRequest)displayMatches?.(ids);},sync,preview,read,qr,result,list,ready,isOpen:()=>view.open,close};
 }

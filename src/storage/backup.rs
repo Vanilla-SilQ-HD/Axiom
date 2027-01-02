@@ -265,8 +265,16 @@ impl Backup {
 
     /// Обмен использует только явно сохранённые наборы. Параметры, откат,
     /// автоматически обновляемую сессию и историю окон не отправляем.
-    pub(super) fn exchange(lib: &Library, marks: &Bookmarks, settings: &Settings) -> Self {
-        let mut data = Self::collect(Self::EXCHANGE, lib, marks, settings);
+    pub(super) fn exchange(
+        lib: &Library,
+        marks: &Bookmarks,
+        settings: &Settings,
+        mut parts: Parts,
+    ) -> Self {
+        parts.settings = false;
+        let mut data = Self::collect(parts, lib, marks, settings);
+        // Пустые списки сохраняют совместимость со старыми клиентами.
+        data.restrict(parts);
         data.created = 0;
         if let Some(id) = lib.auto_session
             && let Some(i) = lib.sessions.iter().position(|s| s.id == id)

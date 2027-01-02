@@ -38,7 +38,7 @@
 .tk-spark.sm{position:absolute;right:14px;bottom:12px;width:44%;height:40px;flex:none}
 .tk-spark svg{display:block;overflow:visible}
 .sp-a{fill:color-mix(in oklab,var(--acc) 12%,transparent);stroke:none}
-.sp-l{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.tk-line{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .sp-d{fill:var(--acc);stroke:var(--tc);stroke-width:2}
 .sp-x{stroke:var(--t3);stroke-width:1;stroke-dasharray:2 3}
 .sp-h{fill:var(--tc);stroke:var(--acc);stroke-width:2}
@@ -48,7 +48,7 @@
 
 /* Оперативная память компьютера: Silqo, другие программы и свободное — одна полоса. */
 .tk-meter{position:relative;display:flex;gap:2px;height:8px;margin-top:auto;border-radius:999px;background:var(--tk-track);overflow:hidden}
-.tk-meter i{height:100%;border-radius:999px;transition:width calc(600ms*var(--k)) var(--e)}
+.tk-meter i{height:100%;border-radius:999px;transition:none}
 .tk-meter .m-ax{width:var(--ax,0%);min-width:6px;background:var(--acc)}
 .tk-meter .m-oth{width:var(--oth,0%);background:var(--tk-oth)}
 .tk-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:9px;color:var(--t3);font-size:12px}
@@ -75,6 +75,7 @@
 [data-mode=light] .tk-sort button.on{background:var(--bg)}
 .tk-sort button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .tk-card{display:flex;flex-direction:column;gap:1px;padding:4px;border-radius:calc(var(--r) + 2px);background:var(--tc);box-shadow:var(--tc-sh);animation:rise var(--d3) var(--e) 80ms both}
+#tkMore{display:block;margin:10px auto 0}
 .tk-card.empty::before{content:attr(data-empty);padding:14px 12px;color:var(--t3)}
 .tk-row{display:grid;grid-template-columns:28px minmax(0,1fr) 150px 64px 94px;align-items:center;gap:12px;min-height:46px;padding:4px 8px 4px 12px;border-radius:calc(var(--r)*.75);color:var(--t2);outline:0;overflow:hidden;transition:background-color var(--d1),opacity var(--d2)}
 .tk-row:not(.part){cursor:pointer}
@@ -98,7 +99,7 @@
 .tk-mem{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0}
 .tk-mem b{font-weight:500;color:var(--t1);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tk-bar{display:block;height:4px;border-radius:999px;background:var(--tk-track);overflow:hidden}
-.tk-bar>i{display:block;height:100%;width:0;border-radius:999px;background:var(--acc);transition:width calc(600ms*var(--k)) var(--e)}
+.tk-bar>i{display:block;height:100%;width:0;border-radius:999px;background:var(--acc);transition:none}
 .tk-cpu{text-align:right;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tk-act{display:flex;justify-content:flex-end;gap:2px}
 .tk-act .ib{color:var(--t3);opacity:0;transition:opacity var(--d1),background-color var(--d1),color var(--d1)}
@@ -130,15 +131,6 @@
   .tk-big b{font-size:40px}
 }
 
-/* ---------- плашка памяти во вкладке под курсором (createTabMem) ---------- */
-.tab .tmem{display:none}
-.tab.mem .tmem{display:inline-flex;align-items:center;flex:none;height:18px;padding:0 7px;margin-left:2px;border-radius:999px;background:color-mix(in oklab,var(--acc) 20%,transparent);color:var(--t1);font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;animation:tmemIn var(--d2) var(--e) both}
-.tab.mem .tmem.wait{color:var(--t3);animation:tmemIn var(--d2) var(--e) both,pulse calc(1200ms*max(var(--k),.5)) ease-in-out infinite}
-/* Узкой вкладке плашка нужнее названия: та раздаётся, пока на ней курсор
-   (в раскладке «в одну строку» неактивные вкладки — только значок). */
-.tab.mem{min-width:144px}
-@keyframes tmemIn{from{opacity:0;transform:translateX(6px) scale(.9)}}
-
 .tk-stats{margin-top:12px;padding:14px;background:var(--s1);border:1px solid var(--line);border-radius:var(--r)}
 .tk-period,.tk-filters,.tk-period label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .tk-period .btn{margin-left:auto}
@@ -150,5 +142,4 @@
 .tk-filters input{flex:1}
 .tk-filters :is(input,select),.tk-period select{min-width:0;max-width:100%;height:34px;background:var(--s2);color:var(--t1);padding:0 10px;border:1px solid var(--line);border-radius:var(--r)}
 .tk-act [aria-pressed=true]{color:var(--acc)}
-.power-saving :is(.tk-row,.tab,.desk-row,.nt-tile,.tk-hero,.tk-sum,.tk-tile){animation:none!important;transition:none!important}
 @media(max-width:650px){.tk-trend{grid-template-columns:1fr 1fr}.tk-filters{gap:6px}.tk-row:not(.part){grid-template-columns:22px minmax(0,1fr) 64px 86px;gap:5px}.tk-row:not(.part) .tk-cpu{display:none}}

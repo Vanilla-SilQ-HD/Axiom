@@ -156,6 +156,7 @@ impl std::fmt::Debug for Reply {
     }
 }
 
+#[derive(Default)]
 pub struct Client {
     config: Arc<Config>,
     pub revision: u32,

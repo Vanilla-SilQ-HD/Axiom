@@ -157,8 +157,8 @@ function createWorkbench(cx) {
   }
   function entry(m){
     const card=excerpt(m),actions=row();
-    if(m.image)actions.append(button(t('Посмотреть снимок','View screenshot'),()=>tools({op:'material_image',id:m.id}),'frame'));
-    if(m.quote)actions.append(button(t('К фрагменту','Show passage'),()=>tools({op:'locate',material:m.id}),'search'));
+    if(features.active.tools&&m.image)actions.append(button(t('Посмотреть снимок','View screenshot'),()=>tools({op:'material_image',id:m.id}),'frame'));
+    if(features.active.tools&&m.quote)actions.append(button(t('К фрагменту','Show passage'),()=>tools({op:'locate',material:m.id}),'search'));
     actions.append(button(t('Открыть источник','Open source'),()=>run(()=>ax.send({cmd:'new_tab',input:m.source.url})),'arrowR'),
       button(saveLabel,()=>assign(m),'work'));
     if(m.destinations.length){
@@ -356,8 +356,8 @@ function createWorkbench(cx) {
       const kind=m.kind.split('_')[0];
       const action={
         download:()=>run(()=>ax.hotkey('downloads')),update:()=>run(()=>ax.hotkey('settings')),
-        sync:()=>run(ax.sync),task:()=>goProject(null,'calendar'),reminder:()=>cx.navigate('tabs'),
-        watch:()=>cx.navigate('tools'),material:()=>show({view:'all'}),workspace:()=>show({view:'day'})
+        sync:features.active.sync&&(()=>run(ax.sync)),task:()=>goProject(null,'calendar'),reminder:features.active.tabs&&(()=>cx.navigate('tabs')),
+        watch:features.active.tools&&(()=>cx.navigate('tools')),material:()=>show({view:'all'}),workspace:()=>show({view:'day'})
       }[kind];
       const entry=row(node('time','',when(m.time)),node('span','',texts[m.kind]||labels.notices));
       entry.classList.add('work-alert');

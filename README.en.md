@@ -34,9 +34,31 @@ On Windows, close Silqo and run `Silqo-setup-windows-x64.exe`. Choose English or
 
 Choose **English** on the welcome screen or open **Настройки → Внешний вид → Язык интерфейса**. Try opening a link beside a page, saving a quote and checking off a task in the welcome tour. Replay it in **Settings → System → Try Silqo**. System dialogs, extensions and responses from websites and web engines can use other languages.
 
-Search **Settings → Shortcuts** by key or action. You can reassign or disable nine commands, swap conflicting shortcuts and undo a change. The examples below use the default keys.
+Search **Settings → Shortcuts** by key or action. Depending on the enabled features, you can reassign or disable up to nine commands, swap conflicting shortcuts and undo a change. The examples below use the default keys.
+
+## Preview 45 and feature presets
+
+Open **Settings → Features**. Each profile saves its own selection. All presets are free.
+
+| Preset | Included features |
+| --- | --- |
+| **Lite** | Tabs, bookmarks, reading list, notes, profiles, passwords, ad blocking, extensions and resource controls. New profiles start here. |
+| **Standard** | Lite plus the AI assistant, Silqo Sync and advanced tab tools including the library. Connections require separate setup. |
+| **Pro** | Standard plus projects and planner, the tab map and page tools. Profiles upgraded from an earlier release keep access to all existing features. |
+
+You can also turn modules on and off individually. Close every window for this profile, then open it again. All windows use the previous selection until you restart the profile. Disabled modules keep their data. Their reminders, page checks or background sync resume once you enable them and restart. If a saved Sync connection needs a disabled feature, enable it or adjust which categories to share.
+
+<p align="center">
+  <img src="packaging/site/screens/en-modes.png" width="840" alt="Lite, Standard and Pro presets with individual switches for the profile">
+</p>
+
+Use **Settings → Memory** to set a sleep timer, a limit for background tabs and site exceptions. New profiles use energy saver on battery power. When available memory runs low, Silqo temporarily caps active limits at two background tabs and a minute of inactivity. At critical levels the caps drop to one tab and 30 seconds. Your settings take effect again when memory recovers. Automatic sleep skips visible panes, playing media and detected form edits. Add important editors to the exception list, as some sites draw their own input fields.
+
+Press **Shift+Esc** to compare resource use. Task Manager starts with 80 rows. Search covers the entire list. Use the button below the table to show more. Polling pauses while the window is minimized.
 
 ## Try Preview 40 in five steps
+
+For all five steps, choose **Pro** and restart the profile.
 
 1. **Find a page.** Type `@tabs light` in the address bar. Try `@bookmarks`, `@history`, `@notes`, `@tasks`, `@projects` and `@quotes` too. Queries starting with `@` stay in the profile. If there are no matches, Silqo tries the other English or Russian keyboard layout. Type `>today` to run a command. Enter switches to a matching open URL. Press Alt+Enter to open a separate copy of the URL.
 2. **Save a branch.** Open **Ctrl+Shift+P → Tabs → Tab map**. Drag the background, change the zoom, collapse a branch or group its tabs. Choose a project and a name, then select **Save**. To put the branch aside, select **Library → Save and close**, review the list and confirm. Reopen it from **Branches in library**. A branch holds up to 500 pages. Save any edits on the pages first.
@@ -169,7 +191,7 @@ Open **Settings → Data → Silqo Sync**. Sync is off by default.
 
 1. Choose a shared folder managed by a tool such as Syncthing or OneDrive, or set up [your own server](server/silqo-sync/README.en.md). Folder sync creates a `Silqo Sync` subfolder. You can also select that subfolder directly.
 2. On the first device, generate a sync key and save it somewhere safe. Use the same storage and key on the other devices. Choose the categories you want to send and receive.
-3. Select **Connect and sync**. Review the devices listed in the panel. Sync the device you edited first, then the other device. You can repeat the exchange automatically every five minutes.
+3. Select **Connect and sync**. Review the devices listed in the panel. Sync the device you edited first, then the other device. Optional automatic sync runs every five minutes, or every ten minutes in energy saver or when all regular windows are minimized.
 4. On your personal computer, choose **Save connection using system encryption**. Linux requires Secret Service and `secret-tool`. If you also select **Connect when Silqo starts**, Silqo will sync when your regular profile opens. Five-minute sync is a separate choice.
 
 **Sync 5.0** works with shared folders and a [self-hosted server](server/silqo-sync/README.en.md#upgrading-to-sync-50). To share task pages, use Preview 40 or later on both computers and a server with `/v5` support. Keep the existing data directory and token when updating the server. Leave task pages off until it is ready. Library sync continues over `/v1`, devices and projects over `/v2`, articles over `/v3`, and windows, quotes, tags and boards over `/v4`.
@@ -208,7 +230,7 @@ The optional `install.ps1` and `install.sh` scripts verify the download against 
 
 In **Settings → System**, choose **Stable** for stable releases only or **Preview** to include previews. Until a stable release is available, Silqo shows that the Stable channel is empty. Switching channels keeps your installed version until a newer one is available. **What’s new** shows changes since your installed version. On Windows, **Update and restart** checks the download against the release checksum. On Linux, follow the link to download the matching package.
 
-Silqo’s version series starts at `1.0.0-beta.8`. Preview 15 combines stages 12–15, Preview 20 covers stages 16–20, Preview 25 covers 21–25, Preview 30 covers 26–30, Preview 35 covers 31–35 and Preview 40 covers 36–40. See the [release history](https://vanilla-silq-hd.github.io/Silqo/en/#changes) or [report a Silqo issue](https://github.com/Vanilla-SilQ-HD/Silqo/issues/new/choose). Numbering follows published Preview tags. Failed builds before publication and test builds consume no version numbers. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`. See the [1.0 release checklist](packaging/STABLE.md).
+Silqo’s version series starts at `1.0.0-beta.8`. Preview 15 combines stages 12–15, Preview 20 covers stages 16–20, Preview 25 covers 21–25, Preview 30 covers 26–30, Preview 35 covers 31–35, Preview 40 covers 36–40 and Preview 45 covers 41–45. See the [release history](https://vanilla-silq-hd.github.io/Silqo/en/#changes) or [report a Silqo issue](https://github.com/Vanilla-SilQ-HD/Silqo/issues/new/choose). Numbering follows published Preview tags. Failed builds before publication and test builds consume no version numbers. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`. See the [1.0 release checklist](packaging/STABLE.md).
 
 ## Build
 

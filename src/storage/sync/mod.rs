@@ -70,6 +70,8 @@ pub enum Error {
     Limit,
     #[error("во время обмена данные изменились")]
     Changed,
+    #[error("включите необходимые функции профиля для выбранных категорий")]
+    Modules,
     #[error("обмен отключён")]
     Stopped,
 }
@@ -108,13 +110,42 @@ pub struct Snapshot {
     entries: Vec<Entry>,
 }
 
+impl Filter {
+    fn includes(self, entry: &Entry) -> bool {
+        if entry.body.is_some() {
+            self.notes
+        } else {
+            self.reading
+        }
+    }
+}
+
 impl Snapshot {
-    pub fn current(paths: &Paths, marks: &Bookmarks, settings: &Settings) -> Result<Self> {
-        let lib = Library::load(paths).map_err(|_| Error::Storage)?;
-        let book = Notebook::load(paths).map_err(|_| Error::Storage)?;
+    #[cfg(test)]
+    fn current(paths: &Paths, marks: &Bookmarks, settings: &Settings) -> Result<Self> {
+        Self::selected(paths, marks, settings, Filter::default())
+    }
+
+    pub fn selected(
+        paths: &Paths,
+        marks: &Bookmarks,
+        settings: &Settings,
+        filter: Filter,
+    ) -> Result<Self> {
+        let lib = if filter.collections || filter.sessions {
+            Library::load(paths).map_err(|_| Error::Storage)?
+        } else {
+            Library::default()
+        };
+        let mut entries = if filter.reading || filter.notes {
+            Notebook::load(paths).map_err(|_| Error::Storage)?.entries
+        } else {
+            Vec::new()
+        };
+        entries.retain(|entry| filter.includes(entry));
         let snapshot = Self {
-            library: Backup::exchange(&lib, marks, settings),
-            entries: book.entries,
+            library: Backup::exchange(&lib, marks, settings, filter.parts()),
+            entries,
         };
         snapshot.check()?;
         Ok(snapshot)
@@ -122,13 +153,7 @@ impl Snapshot {
 
     fn restrict(&mut self, filter: Filter) {
         self.library.restrict(filter.parts());
-        self.entries.retain(|e| {
-            if e.body.is_some() {
-                filter.notes
-            } else {
-                filter.reading
-            }
-        });
+        self.entries.retain(|e| filter.includes(e));
     }
 
     fn check(&self) -> Result<()> {
@@ -186,8 +211,19 @@ impl Received {
         if self.data.is_empty() {
             return Ok((self.report, self.seen));
         }
-        let mut book = Notebook::load(paths).map_err(|_| Error::Storage)?;
-        let mut lib = Library::load(paths).map_err(|_| Error::Storage)?;
+        let mut book = if self.data.iter().any(|d| !d.entries.is_empty()) {
+            Notebook::load(paths).map_err(|_| Error::Storage)?
+        } else {
+            Notebook::default()
+        };
+        let mut lib = if self.data.iter().any(|d| {
+            let counts = d.library.counts();
+            counts.collections > 0 || counts.sessions > 0
+        }) {
+            Library::load(paths).map_err(|_| Error::Storage)?
+        } else {
+            Library::default()
+        };
         let mut merged = marks.clone();
         let added = &mut self.report.added;
         for data in self.data {
@@ -1022,6 +1058,45 @@ mod tests {
             .apply(other, &mut other_marks, &mut b)?;
         assert_eq!(again.added, Counts::default());
         assert_eq!(again.entries, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn bookmarks_only_skip_unselected_files_during_capture_and_merge() -> anyhow::Result<()> {
+        let d = tempfile::tempdir()?;
+        let a = profile(d.path(), "A")?;
+        let b = profile(d.path(), "B")?;
+        let shared = profile(d.path(), "Shared")?.root;
+        let sender = Client::folder(&a, shared.clone(), KEY.into())?;
+        let mut receiver = Client::folder(&b, shared, KEY.into())?;
+        receiver.filter = Filter {
+            bookmarks: true,
+            collections: false,
+            sessions: false,
+            notes: false,
+            reading: false,
+        };
+        let files = ["tab-library.json", "notebook.json"];
+        for file in files {
+            fs::write(b.root.join(file), "{")?;
+        }
+        let mut settings = Settings::default();
+        let mut marks = Bookmarks::default();
+        marks.toggle("https://book.test/", "Shared");
+        sender.exchange(Snapshot::current(&a, &marks, &settings)?, Seen::default())?;
+        let mut received = Bookmarks::default();
+        let snapshot = Snapshot::selected(&b, &received, &settings, receiver.filter)?;
+        let data = receiver.exchange(snapshot, Seen::default())?;
+        let (report, _) = data.apply(&b, &mut received, &mut settings)?;
+        assert_eq!(report.added.bookmarks, 1);
+        assert!(received.contains("https://book.test/"));
+        for file in files {
+            assert_eq!(fs::read_to_string(b.root.join(file))?, "{");
+        }
+        assert!(matches!(
+            Snapshot::current(&b, &received, &settings),
+            Err(Error::Storage)
+        ));
         Ok(())
     }
 

@@ -7,8 +7,31 @@
 const GB: u64 = 1024 * 1024 * 1024;
 
 /// Памяти не хватает: свободно меньше 15% (порог не ниже 1 ГБ и не выше 3 ГБ).
-pub fn is_low() -> bool {
-    physical().is_some_and(|(available, total)| available < threshold(total))
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pressure {
+    #[default]
+    Normal,
+    Low,
+    Critical,
+}
+
+impl Pressure {
+    /// Возврат в прежний режим требует запаса в 25% от соответствующего порога.
+    pub fn sample(self, reading: Option<(u64, u64)>) -> Self {
+        let Some((available, total)) = reading.filter(|&(a, t)| t > 0 && a <= t) else {
+            return Self::Normal;
+        };
+        let low = threshold(total).min(total / 2);
+        let critical = low / 2;
+        if available < critical || (self == Self::Critical && available < critical + critical / 4) {
+            Self::Critical
+        } else if available < low || (self != Self::Normal && available < low + low / 4) {
+            Self::Low
+        } else {
+            Self::Normal
+        }
+    }
 }
 
 /// Оперативная память компьютера: (доступно, всего) в байтах.
@@ -83,6 +106,20 @@ fn parse_meminfo(text: &str) -> Option<(u64, u64)> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn pressure_requires_headroom_before_relaxing() {
+        use Pressure::*;
+        let read = |pct| Some((pct * GB / 100, 4 * GB));
+        assert_eq!(Normal.sample(read(100)), Normal);
+        assert_eq!(Normal.sample(read(85)), Low);
+        assert_eq!(Low.sample(read(110)), Low);
+        assert_eq!(Low.sample(read(45)), Critical);
+        assert_eq!(Critical.sample(read(60)), Critical);
+        assert_eq!(Critical.sample(read(70)), Low);
+        assert_eq!(Critical.sample(read(125)), Normal);
+        assert_eq!(Low.sample(None), Normal);
+        assert_eq!(Critical.sample(Some((0, 0))), Normal);
+    }
     #[test]
     fn threshold_is_fifteen_percent_within_bounds() {
         assert_eq!(threshold(4 * GB), GB);

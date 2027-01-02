@@ -38,7 +38,8 @@ impl App {
         let translating = self.translate.pages.get(&id).is_some_and(Page::translating);
         match item {
             page_menu::Item::SaveToProject
-                if !self.safe
+                if self.modules.projects
+                    && !self.safe
                     && !self.win().private
                     && self.tabs.get(id).is_some_and(|t| {
                         t.win == self.win().id

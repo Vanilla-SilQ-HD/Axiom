@@ -5,7 +5,6 @@
 function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
   const $ = (s) => document.querySelector(s);
   const dialog = $('#libraryDialog');
-  const launch = $('#libraryBtn');
   const nav = $('#libraryNav');
   const tools = $('#libraryTools');
   const search = $('#librarySearch');
@@ -608,8 +607,6 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     caption, row, webMark, titleOf, actionBar, highlight, tabCount, summary, back, render, command,
     state: () => ({ tabs, revision, sessions, section, detail, open: dialog.open && !incognito }),
   });
-  launch.hidden = incognito;
-  launch.onclick = () => open();
   $('#libraryBackup').onclick = () => { if (!pending) show('backup'); };
   $('#libraryClose').onclick = close;
   nav.onclick = (e) => {

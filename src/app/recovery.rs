@@ -48,13 +48,21 @@ pub(super) struct Recovery {
 }
 
 impl Recovery {
-    pub(super) fn load(paths: &Paths) -> Self {
-        let archive = Archive::load(paths);
-        let library = Library::load(paths).ok();
+    pub(super) fn load(paths: &Paths, enabled: bool) -> Self {
+        let archive = if enabled {
+            Archive::load(paths).map(|a| a.policy)
+        } else {
+            Ok(Policy::default())
+        };
+        let library = if enabled {
+            Library::load(paths).ok()
+        } else {
+            None
+        };
         Self {
             windows: Vec::new(),
             failed: archive.is_err(),
-            policy: archive.map(|a| a.policy).unwrap_or_default(),
+            policy: archive.unwrap_or_default(),
             history_at: Instant::now(),
             favorites: library.as_ref().map(Library::favorites).unwrap_or_default(),
             auto: library.and_then(|l| l.auto_session),
@@ -80,6 +88,9 @@ impl Recovery {
 
 impl App {
     pub(super) fn remember_window(&mut self, win: WinId) {
+        if !self.modules.tabs {
+            return;
+        }
         if let Ok(session) = snapshot(self.capture_session(Some(win))) {
             let members = self
                 .tabs
@@ -239,6 +250,9 @@ impl App {
     }
 
     pub(super) fn checkpoint(&mut self, exit: bool) {
+        if !self.modules.tabs {
+            return;
+        }
         let state = &self.recovery;
         let history =
             state.policy.enabled && (exit || state.history_at.elapsed() >= state.policy.interval());

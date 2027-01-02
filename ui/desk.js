@@ -36,10 +36,16 @@ function createFocusMode(ax) {
     app.classList.add('focused-page');
     end = +length.value ? Date.now() + (+length.value * 60000) : 0;
     refresh();
-    clock();
-    if (end) tick = setInterval(clock, 1000);
+    schedule();
     ax.layout();
   }
+  function schedule(){
+    clearInterval(tick);
+    if(strip.hidden||!activity.visible())return;
+    clock();
+    if(end&&!strip.hidden)tick=setInterval(clock,1000);
+  }
+  activity.watch(schedule);
   document.getElementById('focusExit').addEventListener('click', stop);
   start.addEventListener('click', toggle);
   document.addEventListener('keydown', (event) => {

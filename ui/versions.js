@@ -159,8 +159,14 @@ function createVersions({ax,hub,send,view,show,tool,t}){
     container.parentElement.open=true;
     container.parentElement.scrollIntoView({block:'start'});
   }
-  return {pair,setup,reveal,items(values){items=values;draw();},
-    update(m){watches=m.watches;safe=!!m.safe;draw();},
+  function leave(){
+    container=null;
+    selected='';
+    items=[];
+    watches={sites:{},paused:false};
+  }
+  return {pair,setup,reveal,leave,items(values){if(container?.isConnected){items=values;draw();}},
+    update(m){if(!container?.isConnected)return;watches=m.watches;safe=!!m.safe;draw();},
     open(){hub.context.navigate('tools');reveal(webLink()?.url||'');}
   };
 }

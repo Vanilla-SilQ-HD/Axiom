@@ -23,9 +23,10 @@ function createNewtab(ax) {
   const clock = $('#clock');
   const date = $('#date');
   let minute;
+  activity.watch(tick);
   function tick() {
     clearTimeout(minute);
-    if (!shown || (clock.hidden && date.hidden)) return;
+    if (!shown || !activity.visible() || (clock.hidden && date.hidden)) return;
     const now = new Date();
     if (!clock.hidden) clock.textContent = now.toLocaleTimeString(uiLocale, { hour: '2-digit', minute: '2-digit' });
     if (!date.hidden) date.textContent = now.toLocaleDateString(uiLocale, { weekday: 'long', day: 'numeric', month: 'long' });

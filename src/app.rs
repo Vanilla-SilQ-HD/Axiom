@@ -215,6 +215,8 @@ pub struct App {
     paths: Paths,
     profiles: Profiles,
     settings: Settings,
+    // Не меняется до следующего запуска профиля. settings.modules — выбор для следующего запуска.
+    modules: crate::settings::Modules,
     assistant: crate::agent::Client,
     history: History,
     /// Локальные зашифрованные пароли; ключи и чтение записей — в фоновом потоке.
@@ -328,6 +330,8 @@ impl App {
             safe,
             recovery,
         } = startup;
+        let modules = settings.modules;
+        crate::tabs::page_menu::allow_projects(modules.projects && !safe);
         ui::hotkeys::configure(&settings);
         downloads::set_folder(&settings.download_dir);
         crate::reports::set_auto(settings.crash_reports);
@@ -396,7 +400,9 @@ impl App {
         );
         let mut context = WebContext::new(Some(paths.webview_data()));
         // Папки прежнего «прокси только для ИИ» больше никому не нужны.
-        crate::storage::drop_ai_data(&paths.root);
+        if modules.assistant {
+            crate::storage::drop_ai_data(&paths.root);
+        }
         let force_dark = settings.force_dark;
         let ui_look = Look {
             background: ipc::parse_hex(&settings.colors.window).unwrap_or((20, 20, 24, 255)),
@@ -420,7 +426,7 @@ impl App {
                 ui_look,
                 FIRST_WIN,
                 false,
-                settings.ui_language,
+                (settings.ui_language, modules),
             )
         })?;
         // Прежние версии держали интерфейс в отдельном окружении — его папка не нужна.
@@ -496,11 +502,24 @@ impl App {
             next_win: FIRST_WIN + 1,
             pending_windows: Vec::new(),
             events,
-            assistant: crate::agent::Client::load(&paths.root),
-            recovery: recovery::Recovery::load(&paths),
-            monitor: tools::watch::Monitor::new(&paths),
-            board: crate::storage::projects::Board::load(&paths).ok(),
-            sync: sync::Sync::load(&paths),
+            modules,
+            assistant: if modules.assistant {
+                crate::agent::Client::load(&paths.root)
+            } else {
+                Default::default()
+            },
+            recovery: recovery::Recovery::load(&paths, modules.tabs),
+            monitor: tools::watch::Monitor::new(&paths, modules.tools),
+            board: if modules.projects {
+                crate::storage::projects::Board::load(&paths).ok()
+            } else {
+                None
+            },
+            sync: if modules.sync {
+                sync::Sync::load(&paths)
+            } else {
+                Default::default()
+            },
             center: center::Center::default(),
             power: system::power::Source::default(),
             paths,
@@ -583,7 +602,7 @@ impl App {
                 if let Some(tab) = self.tabs.get_mut(id)
                     && crate::tabs::favicon::handle(tab, event, &self.events)
                 {
-                    self.push_state();
+                    self.push_tab(id);
                 }
             }
             UserEvent::PageFocused(id) => self.on_page_focused(id),
@@ -623,7 +642,9 @@ impl App {
             UserEvent::MiniShown { id, serial, ready } => self.mini_shown(id, serial, ready),
             UserEvent::MiniFrame { id, run } => self.mini_frame(id, run),
             UserEvent::MiniEnded(id) => self.mini_ended(id),
-            UserEvent::SleepChecked(id, page) => self.finish_sleep(id, page),
+            UserEvent::SleepChecked(id, at, manual, page) => {
+                self.finish_sleep(id, at, manual, page)
+            }
             UserEvent::FindResult(found) => self.send(&ToUi::Find { found }),
             UserEvent::Fullscreen { owner, on } => self.on_page_fullscreen(owner, on),
             UserEvent::Download(event) => self.on_download(event),
@@ -795,6 +816,10 @@ impl App {
     }
 
     fn on_ui_inner(&mut self, cmd: UiCmd) -> Result<Flow> {
+        if !self.modules.accepts(&cmd) {
+            self.module_disabled();
+            return Ok(Flow::Continue);
+        }
         if !self.settings.password_manager && passwords::needs_manager(&cmd) {
             return Ok(Flow::Continue);
         }
@@ -808,6 +833,24 @@ impl App {
             return Ok(Flow::Continue);
         }
         match cmd {
+            UiCmd::SetModules { modules } => {
+                if !self.safe && !self.win().private {
+                    let old = std::mem::replace(&mut self.settings.modules, modules);
+                    if let Err(e) = self.settings.save(&self.paths) {
+                        self.settings.modules = old;
+                        eprintln!("набор функций не сохранён: {e:#}");
+                        self.send(&ToUi::Toast {
+                            text: match self.settings.ui_language {
+                                ui::Language::En => "Could not save your feature selection",
+                                ui::Language::Ru => "Не удалось сохранить набор функций",
+                            },
+                        });
+                    }
+                }
+                self.send(&ToUi::ModuleSelection {
+                    modules: self.settings.modules,
+                });
+            }
             UiCmd::Diagnostic => {
                 if self.safe {
                     self.restart = true;
@@ -830,7 +873,10 @@ impl App {
                 });
                 self.power.refresh(self.settings.energy_saver);
                 self.send(&ToUi::Power {
-                    budget: self.power.budget(&self.settings),
+                    budget: self
+                        .power
+                        .budget(&self.settings)
+                        .for_window(self.win().minimized),
                 });
                 self.profile_ready();
                 self.send(&ToUi::StartupMode {
@@ -848,9 +894,11 @@ impl App {
                 self.win_mut().search_index = None;
                 self.win_mut().page_tools = tools::State::default();
                 self.work_ready();
-                self.reminders(false);
-                self.library_ready();
-                if !self.safe {
+                if self.modules.tabs {
+                    self.reminders(false);
+                    self.library_ready();
+                }
+                if !self.safe && self.modules.sync {
                     self.start_sync();
                 }
                 self.push_agent_config();
@@ -1597,7 +1645,20 @@ impl App {
         });
     }
 
+    fn module_disabled(&self) {
+        self.send(&ToUi::Toast {
+            text: match self.settings.ui_language {
+                ui::Language::En => "This feature is off. Open Settings → Features to enable it.",
+                ui::Language::Ru => "Включите эту функцию в разделе «Настройки → Возможности».",
+            },
+        });
+    }
+
     fn on_hotkey(&mut self, hotkey: Hotkey) -> Result<()> {
+        if !self.modules.hotkey(hotkey) {
+            self.module_disabled();
+            return Ok(());
+        }
         if matches!(
             hotkey,
             Hotkey::TabLibrary
@@ -1696,16 +1757,8 @@ impl App {
                 let id = self
                     .tabs
                     .make_space(win, s.name.clone(), s.icon.clone(), color);
-                if let Some(p) = s
-                    .project
-                    .as_ref()
-                    .and_then(|id| self.board.as_ref()?.get(id))
-                    && let Some(space) = self.tabs.space_mut(id)
-                {
-                    space.project = Some(p.id.clone());
-                    space.name = p.name.clone();
-                    space.icon = p.icon.clone();
-                    space.color = crate::tabs::group_color(&p.color).unwrap_or("blue");
+                if let Some(space) = self.tabs.space_mut(id) {
+                    hub::restore_binding(space, s.project.as_deref(), self.board.as_ref());
                 }
                 (s.id, id)
             })
@@ -2386,15 +2439,24 @@ impl App {
         {
             tab.url = crate::tabs::tools::keep_source(&tab.url, url);
         }
-        if !title.trim().is_empty() {
+        let nonempty = !title.trim().is_empty();
+        if tab.url == prev && (!nonempty || tab.title == title) {
+            return;
+        }
+        let mirror = tab.url != prev && self.modules.assistant && self.settings.double_search;
+        if nonempty {
             tab.title = title;
             if !tab.private {
                 self.history.retitle(&tab.url, &tab.title);
             }
         }
         self.session_dirty = true;
-        self.mirror_search(id, &prev);
-        self.push_state();
+        if mirror {
+            self.mirror_search(id, &prev);
+            self.push_state();
+        } else {
+            self.push_tab(id);
+        }
     }
 
     /// Переход во вкладке начался: полоска загрузки и крутилка на вкладке — сразу по
@@ -2408,10 +2470,14 @@ impl App {
             return;
         }
         tab.loading = true;
-        self.push_state();
+        self.push_tab(id);
     }
 
     fn on_load(&mut self, id: TabId, started: bool, url: String) {
+        if started && let Some(t) = self.tabs.get_mut(id) {
+            t.sleep_requested = None;
+            t.keep_alive = false;
+        }
         if self.tabs.get(id).is_none_or(|t| t.webview.is_none()) {
             return;
         }
@@ -2486,7 +2552,7 @@ impl App {
     /// тот же запрос уходит в AI Mode. `prev` — адрес вкладки до перехода:
     /// пробуждение и перезагрузка той же выдачи ИИ заново не спрашивают.
     fn mirror_search(&mut self, id: TabId, prev: &str) {
-        if !self.settings.double_search || !self.tabs.is_active(id) {
+        if !self.modules.assistant || !self.settings.double_search || !self.tabs.is_active(id) {
             return;
         }
         let Some(query) = self.tabs.get(id).and_then(|t| self.settings.query(&t.url)) else {
@@ -2501,6 +2567,9 @@ impl App {
     // ---------- панель ИИ ----------
 
     fn open_ai(&mut self, query: Option<&str>) -> Result<()> {
+        if !self.modules.assistant {
+            return Ok(());
+        }
         // Панели ИИ в окне инкогнито нет (см. `ai_command`).
         if self.win().private {
             return Ok(());
@@ -3624,16 +3693,23 @@ impl App {
     pub(super) fn push_power(&self) {
         let budget = self.power.budget(&self.settings);
         for win in &self.wins {
-            self.send_to(win.id, &ToUi::Power { budget });
+            self.send_to(
+                win.id,
+                &ToUi::Power {
+                    budget: budget.for_window(win.minimized),
+                },
+            );
         }
     }
 
     fn on_tick(&mut self) {
-        self.tick_sync();
-        self.tick_watches();
         if self.power.refresh(self.settings.energy_saver) {
             self.push_power();
         }
+        if self.modules.sync {
+            self.tick_sync();
+        }
+        self.tick_watches();
         self.updater
             .tick(!self.safe && self.settings.check_updates, &self.events);
         if self.adblock.tick() {
@@ -3652,16 +3728,15 @@ impl App {
             self.sync_fullscreen();
         }
         self.drop_unanswered();
-        let idle = self.idle_limit();
-        self.sleep_idle_tabs(idle);
-        self.limit_live_tabs();
+        let idle = self.power.budget(&self.settings).idle();
+        self.enforce_tab_limits(idle);
         self.prune_permission_asks();
         self.passwords_tick();
         self.checkpoint(false);
         #[cfg(windows)]
         self.drop_idle_extension_host();
         // Скачивание из панели ИИ прервалось бы вместе с её webview.
-        if !self.downloads.busy_untracked() {
+        if self.modules.assistant && !self.downloads.busy_untracked() {
             self.ai.sleep_if_idle(idle);
         }
         if self.session_dirty {
@@ -3679,59 +3754,55 @@ impl App {
         self.zoom.save_if_dirty(&self.paths);
     }
 
-    /// Через сколько бездействия усыплять фоновые вкладки и спрятанную панель ИИ:
-    /// `sleep_minutes`, а когда системе не хватает памяти — через минуту.
-    /// `None` — усыпление выключено.
-    fn idle_limit(&self) -> Option<Duration> {
-        let minutes = self.power.budget(&self.settings).minutes;
-        if minutes == 0 {
-            return None;
-        }
-        let limit = Duration::from_secs(u64::from(minutes) * 60);
-        Some(if system::memory::is_low() {
-            limit.min(sleep::LOW_MEMORY_IDLE)
-        } else {
-            limit
-        })
-    }
-
-    /// Усыпляет вкладки, которые не открывали дольше `limit`.
-    fn sleep_idle_tabs(&mut self, limit: Option<Duration>) {
-        let Some(limit) = limit else {
-            return;
-        };
-        let idle: Vec<TabId> = self
-            .sleep_candidates()
-            .into_iter()
-            .filter(|(seen, _)| seen.elapsed() >= limit)
-            .map(|(_, id)| id)
-            .collect();
-        for id in idle {
-            self.request_sleep(id);
-        }
-    }
-
-    /// Держит загруженными не больше `live_tabs` фоновых вкладок:
-    /// лишние, которые открывали давнее всего, засыпают сразу.
     fn limit_live_tabs(&mut self) {
-        let keep = self.power.budget(&self.settings).keep as usize;
-        if keep == 0 {
+        self.enforce_tab_limits(None);
+    }
+
+    /// Проверка звука обращается к движку. Сначала считаем открытые страницы и
+    /// только при превышении лимита или таймера вызываем её один раз на вкладку.
+    fn visible_for_sleep(&self, id: TabId) -> bool {
+        self.tabs.is_shown(id) || self.mini.as_ref().is_some_and(|s| s.id == id)
+    }
+
+    fn enforce_tab_limits(&mut self, idle: Option<Duration>) {
+        let limit = self.power.budget(&self.settings).keep as usize;
+        if limit == 0 && idle.is_none() {
             return;
         }
-        let candidates = self.sleep_candidates();
-        // Вкладки, которые усыплять нельзя (черновик, звук, загрузка, «не усыплять»), всё
-        // равно живые и занимают место в лимите: вместо них засыпают следующие по давности.
-        // Активные вкладки окон — на экране, они не в счёт.
-        let live = self
-            .tabs
-            .iter()
-            .filter(|t| {
-                t.webview.is_some() && t.sleep_requested.is_none() && !self.tabs.is_shown(t.id)
-            })
-            .count();
-        let keep = sleep::room(keep, live, candidates.len());
-        for id in sleep::excess(candidates, keep) {
-            self.request_sleep(id);
+        let mut live = 0;
+        let mut expired = false;
+        for t in self.tabs.iter().filter(|t| {
+            t.webview.is_some() && t.sleep_requested.is_none() && !self.visible_for_sleep(t.id)
+        }) {
+            live += 1;
+            expired |= idle.is_some_and(|age| t.last_active.elapsed() >= age);
+        }
+        let over = limit > 0 && live > limit;
+        if !expired && !over {
+            return;
+        }
+        let mut candidates = self.sleep_candidates();
+        // Лимит включает и защищённые страницы. Сначала убираем просроченные,
+        // оставшиеся места отдаются самым свежим вкладкам.
+        let keep = if over {
+            sleep::room(limit, live, candidates.len())
+        } else {
+            candidates.len()
+        };
+        if let Some(age) = idle {
+            candidates.retain(|(at, id)| {
+                if at.elapsed() >= age {
+                    self.request_sleep(*id, false);
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        if candidates.len() > keep {
+            for id in sleep::excess(candidates, keep) {
+                self.request_sleep(id, false);
+            }
         }
     }
 
@@ -3743,7 +3814,13 @@ impl App {
         self.tabs
             .iter()
             // На экране — активные вкладки окон и вторые половины их пар.
-            .filter(|t| t.webview.is_some() && !self.tabs.is_shown(t.id) && t.may_sleep(sites))
+            .filter(|t| {
+                t.webview.is_some()
+                    && !t.loading
+                    && !t.is_waking()
+                    && !self.visible_for_sleep(t.id)
+                    && t.may_sleep(sites)
+            })
             .filter(|t| !self.downloads.is_busy(t.id))
             .filter(|t| {
                 t.webview
@@ -3758,7 +3835,7 @@ impl App {
     }
 
     /// Спрашивает страницу о прокрутке и недописанном тексте; ответ придёт в `finish_sleep`.
-    fn request_sleep(&mut self, id: TabId) {
+    fn request_sleep(&mut self, id: TabId, manual: bool) {
         let events = self.events.clone();
         let Some(tab) = self.tabs.get_mut(id) else {
             return;
@@ -3766,50 +3843,57 @@ impl App {
         let Some(webview) = &tab.webview else {
             return;
         };
+        let at = Instant::now();
         let asked = script::ask(webview, sleep::PROBE, move |raw| {
-            let _ = events.send_event(UserEvent::SleepChecked(id, PageState::parse(&raw)));
+            let _ = events.send_event(UserEvent::SleepChecked(
+                id,
+                at,
+                manual,
+                PageState::parse(&raw),
+            ));
         });
         if asked {
-            tab.sleep_requested = Some(Instant::now());
+            tab.sleep_requested = Some(at);
         } else {
-            tab.webview = None;
-            self.push_state();
+            tab.keep_alive = true;
         }
     }
 
-    /// Страница не ответила за целый тик (зависла) — усыпляем без позиции прокрутки.
+    /// Если не удалось проверить страницу, повторим после её следующего открытия.
     fn drop_unanswered(&mut self) {
-        let mut changed = false;
-        let downloads = &self.downloads;
-        let sites = &self.settings.no_sleep_sites;
         for tab in self.tabs.iter_mut() {
-            if !tab.sleep_requested.is_some_and(|at| at.elapsed() >= TICK) {
-                continue;
+            if tab.sleep_requested.is_some_and(|at| at.elapsed() >= TICK) {
+                tab.sleep_requested = None;
+                tab.keep_alive = true;
             }
-            tab.sleep_requested = None;
-            // Пока ждали ответа, в странице началась загрузка или вкладка ушла на сайт
-            // из списка «не усыплять» — не усыпляем.
-            if !downloads.is_busy(tab.id) && !tab.kept_awake(sites) {
-                tab.webview = None;
-                changed = true;
-            }
-        }
-        if changed {
-            self.push_state();
         }
     }
 
-    fn finish_sleep(&mut self, id: TabId, page: PageState) {
+    fn finish_sleep(&mut self, id: TabId, at: Instant, manual: bool, page: PageState) {
+        if self
+            .tabs
+            .get(id)
+            .is_none_or(|t| t.sleep_requested != Some(at))
+        {
+            return;
+        }
         // Усыпил человек (диспетчер задач): «не усыплять» его не держит.
-        let manual = self.tasks.manual_sleep.remove(&id);
-        let active = self.tabs.is_shown(id);
+        let active = self.visible_for_sleep(id);
         let Some(tab) = self.tabs.get_mut(id) else {
             return;
         };
-        if active || tab.sleep_requested.is_none() {
+        tab.sleep_requested = None;
+        if active
+            || tab.loading
+            || tab.is_waking()
+            || tab.sound.on()
+            || tab
+                .webview
+                .as_ref()
+                .is_some_and(tab_webview::is_playing_audio)
+        {
             return;
         }
-        tab.sleep_requested = None;
         // Пока страница отвечала, в ней началась загрузка или открылся сайт
         // из списка «не усыплять».
         if self.downloads.is_busy(id) || (!manual && tab.kept_awake(&self.settings.no_sleep_sites))
@@ -3819,10 +3903,15 @@ impl App {
         if page.keep {
             tab.keep_alive = true;
             if manual {
-                let text = format!(
-                    "Во вкладке «{}» недописанный текст — она не уснёт, чтобы он не пропал",
-                    tab.title.chars().take(60).collect::<String>()
-                );
+                let name = tab.title.chars().take(60).collect::<String>();
+                let text = match self.settings.ui_language {
+                    ui::Language::En => {
+                        format!("Kept “{name}” awake to protect possible unsaved changes.")
+                    }
+                    ui::Language::Ru => format!(
+                        "Вкладка «{name}» останется активной, чтобы не потерять возможные изменения."
+                    ),
+                };
                 self.send(&ToUi::Toast { text: &text });
                 return;
             }
@@ -3832,7 +3921,7 @@ impl App {
         }
         tab.webview = None;
         tab.scroll = (page.y.is_finite() && page.y > 0.0).then_some(page.y);
-        self.push_state();
+        self.push_tab(id);
     }
 
     /// «Не усыплять»: вкладку не усыпят ни таймер, ни нехватка памяти, ни лимит живых вкладок.
@@ -3852,7 +3941,7 @@ impl App {
         };
         self.session_dirty = true;
         self.send(&ToUi::Toast { text });
-        self.push_state();
+        self.push_tab(id);
     }
 
     /// «Не усыплять на этом сайте» и «Снова усыплять на этом сайте» (меню вкладки,
@@ -4099,42 +4188,69 @@ impl App {
     // ---------- связь с интерфейсом ----------
 
     /// Полоса вкладок и активная вкладка — интерфейсу каждого окна, своя.
+    fn tab_view<'a>(&self, t: &'a crate::tabs::Tab) -> TabView<'a> {
+        TabView {
+            parent: (!t.private).then_some(t.opener).flatten(),
+            id: t.id,
+            title: t.label(),
+            alias: &t.alias,
+            url: &t.url,
+            #[cfg(windows)]
+            favicon: t.favicon.for_ui(t.loading),
+            loading: t.loading,
+            sleeping: t.is_sleeping(),
+            waking: t.is_waking(),
+            ai: t.ai,
+            bookmarked: self.bookmarks.contains(&t.url),
+            no_sleep: t.no_sleep,
+            site_no_sleep: sleep::site_kept(&self.settings.no_sleep_sites, &t.url),
+            // У спящей вкладки звука нет, но выключенный звук она помнит.
+            audible: t.sound.on() && t.webview.is_some(),
+            muted: t.muted,
+            volume: t.volume,
+            zoom: crate::tabs::zoom::percent(t.zoom),
+            blocked: crate::adblock::blocked(t.id),
+            ads_blocked: !crate::adblock::site_allowed(&t.url),
+            pinned: t.pinned,
+            group: t.group,
+            split: self.tabs.partner(t.id),
+            space: t.space,
+        }
+    }
+
+    // Состояние одной вкладки не меняет порядок, выделение и состав окон.
+    // Библиотека при этом объединяет вкладки всех обычных окон.
+    fn push_tab(&self, id: TabId) {
+        let Some(tab) = self.tabs.get(id) else {
+            return;
+        };
+        self.send_to(
+            tab.win,
+            &ToUi::TabUpdated {
+                tab: self.tab_view(tab),
+            },
+        );
+        if !tab.private {
+            for win in self.wins.iter().filter(|w| w.library_open && !w.private) {
+                self.send_library_tabs(win);
+            }
+        }
+    }
+
     fn push_state(&self) {
         let mut tiles = None;
-        for win in &self.wins {
+        for win in self
+            .wins
+            .iter()
+            .filter(|w| self.only.is_none_or(|id| id == w.id))
+        {
             if win.library_open {
                 self.send_library_tabs(win);
             }
             let tabs = self
                 .tabs
                 .in_window(win.id)
-                .map(|t| TabView {
-                    parent: (!t.private).then_some(t.opener).flatten(),
-                    id: t.id,
-                    title: t.label(),
-                    alias: &t.alias,
-                    url: &t.url,
-                    #[cfg(windows)]
-                    favicon: t.favicon.for_ui(t.loading),
-                    loading: t.loading,
-                    sleeping: t.is_sleeping(),
-                    waking: t.is_waking(),
-                    ai: t.ai,
-                    bookmarked: self.bookmarks.contains(&t.url),
-                    no_sleep: t.no_sleep,
-                    site_no_sleep: sleep::site_kept(&self.settings.no_sleep_sites, &t.url),
-                    // У спящей вкладки звука нет, но выключенный звук она помнит.
-                    audible: t.sound.on() && t.webview.is_some(),
-                    muted: t.muted,
-                    volume: t.volume,
-                    zoom: crate::tabs::zoom::percent(t.zoom),
-                    blocked: crate::adblock::blocked(t.id),
-                    ads_blocked: !crate::adblock::site_allowed(&t.url),
-                    pinned: t.pinned,
-                    group: t.group,
-                    split: self.tabs.partner(t.id),
-                    space: t.space,
-                })
+                .map(|t| self.tab_view(t))
                 .collect();
             let groups = self
                 .tabs
@@ -4151,7 +4267,7 @@ impl App {
                 .tabs
                 .spaces_in(win.id)
                 .map(|s| ipc::SpaceView {
-                    project: s.project.as_deref(),
+                    project: s.project.as_deref().filter(|_| self.modules.projects),
                     id: s.id,
                     name: &s.name,
                     icon: &s.icon,
@@ -4336,7 +4452,7 @@ fn build_ui(
     look: Look,
     win: WinId,
     private: bool,
-    language: ui::Language,
+    (language, modules): (ui::Language, crate::settings::Modules),
 ) -> Result<WebView> {
     let ipc_events = events.clone();
     // Linux: интерфейсы всех окон — в одном окружении WebKitGTK, а протокол
@@ -4358,6 +4474,13 @@ fn build_ui(
         builder.with_custom_protocol("silqo".into(), |_id, request| ui::serve(&request))
     };
     let builder = builder
+        .with_initialization_script_for_main_only(
+            format!(
+                "Object.defineProperty(window, 'silqoModules', {{value: Object.freeze({})}});",
+                serde_json::to_string(&modules)?
+            ),
+            true,
+        )
         .with_url(ui::url_for(private, language))
         .with_bounds(full_bounds(window))
         .with_devtools(cfg!(debug_assertions))

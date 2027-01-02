@@ -192,6 +192,11 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/download-filters.css"),
     },
     Asset {
+        path: "/features.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/features.css"),
+    },
+    Asset {
         path: "/batch.css",
         mime: "text/css; charset=utf-8",
         bytes: include_bytes!("../../ui/batch.css"),
@@ -245,6 +250,21 @@ const ASSETS: &[Asset] = &[
         path: "/download-filters.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/download-filters.js"),
+    },
+    Asset {
+        path: "/features.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/features.js"),
+    },
+    Asset {
+        path: "/search.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/search.js"),
+    },
+    Asset {
+        path: "/tab-memory.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/tab-memory.js"),
     },
     Asset {
         path: "/batch.js",

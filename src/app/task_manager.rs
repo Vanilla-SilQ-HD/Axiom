@@ -28,8 +28,6 @@ pub(super) struct State {
     waiting: Option<Waiting>,
     /// За один замер могут попросить данные и диспетчер, и карточка в другом окне.
     recipients: HashSet<WinId>,
-    /// Вкладки, которые человек усыпил сам: их не держат «не усыплять» и звук.
-    pub(super) manual_sleep: HashSet<TabId>,
 }
 
 struct Waiting {
@@ -205,7 +203,7 @@ impl App {
         let Some(tab) = self.tabs.get(id) else {
             return;
         };
-        if tab.webview.is_none() || tab.is_internal() || self.tabs.is_shown(id) {
+        if tab.webview.is_none() || tab.is_internal() || self.visible_for_sleep(id) {
             return;
         }
         if self.downloads.is_busy(id) {
@@ -223,8 +221,7 @@ impl App {
             tab.sleep_requested = None;
             tab.keep_alive = false;
         }
-        self.tasks.manual_sleep.insert(id);
-        self.request_sleep(id);
+        self.request_sleep(id, true);
     }
 
     /// «Усыпить фоновые»: те же вкладки, что усыпил бы таймер (без звука,
@@ -247,8 +244,7 @@ impl App {
             return;
         }
         for &id in &ids {
-            self.tasks.manual_sleep.insert(id);
-            self.request_sleep(id);
+            self.request_sleep(id, true);
         }
     }
 }

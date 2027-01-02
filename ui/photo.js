@@ -47,7 +47,7 @@ function createPhoto({hub,view,show,send,t}) {
     const save=button(t('Сохранить PNG','Save PNG'),exportImage,'download','photo-save');
     const inbox=button(t('Во входящие','Save to inbox'),()=>exportImage(true),'layers','photo-save');
     inbox.disabled=save.disabled=true;
-    inbox.hidden=hub.isSafe();
+    inbox.hidden=hub.isSafe()||!features.active.projects;
     const toolbar=row();
     toolbar.classList.add('photo-tools');
     const c={token,status,save,inbox,toolbar,image,canvas,ready:false};

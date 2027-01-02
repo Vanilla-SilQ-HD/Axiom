@@ -15,7 +15,7 @@
 #syncMode{margin-top:16px;padding:4px;gap:3px;border-radius:var(--r);background:var(--bg)}
 #syncMode button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 5px;border-radius:calc(var(--r)*.74);color:var(--t2);font-weight:550}
 #syncMode button[aria-pressed=true]{background:var(--s3);color:var(--t1)}
-#syncMode [aria-pressed=true] .i,#syncGuide,#syncGenerate,#desk #deskSync.linked{color:var(--acc)}
+#syncMode [aria-pressed=true] .i,#syncGuide,#syncGenerate{color:var(--acc)}
 #syncMode .i{display:block;width:16px;height:16px}
 #syncSetup section,#syncKeyArea,#syncLive{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:15px}
 #syncKeyArea{border-top:1px solid var(--line);padding-top:13px}
@@ -37,7 +37,6 @@
 #syncStats b{font-size:1.45em;color:var(--t1);font-variant-numeric:tabular-nums}
 #syncDialog #syncMessage{color:var(--t1);margin-top:11px;padding:9px 12px;border-radius:var(--r);background:var(--s2)}
 #syncDialog #syncMessage.warn{border-left:3px solid #e8a43a}
-#desk #deskSync.warn{color:#e8a43a}
 @media(max-width:470px){
   #syncDialog{--lib-pad:13px}
   #syncDialog .lib-head h2{font-size:1.24em}

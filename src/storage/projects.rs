@@ -188,7 +188,7 @@ fn key() -> Result<String> {
     Ok(b.iter().map(|n| format!("{n:02x}")).collect())
 }
 
-fn key_ok(id: &str) -> bool {
+pub(crate) fn key_ok(id: &str) -> bool {
     id.len() == 24 && id.bytes().all(|c| c.is_ascii_hexdigit())
 }
 

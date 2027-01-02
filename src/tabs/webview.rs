@@ -351,7 +351,8 @@ fn tab_builder<'a>(
         .with_focused(spec.visible && spec.focus)
         .with_devtools(true)
         .with_hotkeys_zoom(true)
-        .with_initialization_script(super::sleep::DRAFT_TRACKER)
+        // Черновик может находиться в редакторе внутри iframe.
+        .with_initialization_script_for_main_only(super::sleep::DRAFT_TRACKER, false)
         .with_initialization_script(super::links::TRACKER)
         // Громкость вкладки — во всех фреймах: звук часто играет во встроенном плеере.
         .with_initialization_script_for_main_only(super::volume::PAGE_SCRIPT.as_str(), false)

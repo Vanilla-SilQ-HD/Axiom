@@ -260,7 +260,7 @@ impl App {
             UserEvent::TabTitle(id, _)
             | UserEvent::PageFocused(id)
             | UserEvent::TabZoom(id, _)
-            | UserEvent::SleepChecked(id, _)
+            | UserEvent::SleepChecked(id, ..)
             | UserEvent::Waking(id, _)
             | UserEvent::MiniEnded(id)
             | UserEvent::PopupClosed(id)
@@ -443,7 +443,7 @@ impl App {
             look,
             id,
             private,
-            self.settings.ui_language,
+            (self.settings.ui_language, self.modules),
         )?;
         // Интерфейс нового окна — так же, как первого (см. `App::new`).
         #[cfg(target_os = "linux")]

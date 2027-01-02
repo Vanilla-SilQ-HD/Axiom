@@ -38,7 +38,7 @@ pub(super) fn selected(tabs: &TabStore, win: WinId, refs: &[TabRef]) -> Result<V
 
 impl App {
     pub(super) fn reminders(&self, all: bool) {
-        if (!all && self.win().private) || self.safe {
+        if !self.modules.tabs || (!all && self.win().private) || self.safe {
             return;
         }
         if let Ok(rows) = reminders::list(&self.paths) {
@@ -257,16 +257,10 @@ impl App {
                     .sleep_candidates()
                     .into_iter()
                     .map(|(_, id)| id)
-                    .filter(|id| {
-                        ids.contains(id)
-                            && self
-                                .tabs
-                                .get(*id)
-                                .is_some_and(|t| !t.loading && !t.is_waking())
-                    })
+                    .filter(|id| ids.contains(id))
                     .collect();
                 for &id in &ready {
-                    self.request_sleep(id);
+                    self.request_sleep(id, false);
                 }
                 return Ok(ready.len());
             }

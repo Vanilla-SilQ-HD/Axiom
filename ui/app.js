@@ -8,6 +8,9 @@
   const app = $('#app');
   // Окно инкогнито (Ctrl+Shift+N): Rust открывает его интерфейс с ?incognito. Вид у окна
   // свой (incognitoLook), значков сайтов, AI Mode и расширений в нём нет.
+  const enabled=features.active;
+  let diagnosticMode=false;
+  const disabled=()=>toast(features.translate('Включите эту функцию в разделе «Настройки → Возможности».','Enable this in Settings → Features.'));
   const INCOGNITO = new URLSearchParams(location.search).has('incognito');
   root.toggleAttribute('data-incognito', INCOGNITO);
   const NEWTAB = 'silqo://newtab';
@@ -115,12 +118,13 @@
   let aiReady = false;
   let prevActive = null;
 
-  const activeTab = () => S.tabs.find((t) => t.id === S.active);
+  const tabIndex=new Map();
+  const activeTab = () => S.tabs[tabIndex.get(S.active)];
   function splitIds() {
     const p = S.split;
     return p && !p.focus ? [p.left, p.right, ...(p.more || [])] : [];
   }
-  const sideTabs = () => splitIds().filter(id => id !== S.active).map(id => S.tabs.find(t => t.id === id));
+  const sideTabs = () => splitIds().filter(id => id !== S.active).map(id => S.tabs[tabIndex.get(id)]);
   const sideNew = () => sideTabs().find(t => t?.url === NEWTAB);
 
   // ---------- разделённый вид (src/tabs/split.rs) ----------
@@ -128,7 +132,7 @@
   const dividers = createPaneDividers({ content:$('#content'), state:S, send, redraw:renderSplit });
   function splitGeometry() {
     const ids=splitIds();
-    if (!ids.includes(S.active) || ids.some(id => !S.tabs.some(t => t.id===id))) return null;
+    if (!ids.includes(S.active) || ids.some(id => !tabIndex.has(id))) return null;
     return dividers.geometry(ids);
   }
   function svPanes() { return splitGeometry()?.cells; }
@@ -146,7 +150,7 @@
   const inSpace = (t) => !spacesOn() || S.space == null || t.space === S.space;
   // Группа видна, если её вкладки — в открытом пространстве (группа целиком в одном).
   const groupShown = (g) => S.tabs.some((t) => t.group === g.id && inSpace(t));
-  const speed = () => (reduceMotion.matches ? 0 : clamp(A.speed, 0, 3, 1));
+  const speed = () => (reduceMotion.matches || activity.saving() || !activity.visible() ? 0 : clamp(A.speed, 0, 3, 1));
   const ms = (n) => Math.round(n * speed());
 
   // Пока поверх контента что-то открыто (подсказки, загрузки, приветствие),
@@ -261,7 +265,7 @@
 
   // ---------- островок (ui/island.js) ----------
   // favHtml объявлена ниже (function), к первому вызову она уже есть.
-  const isl = createIsland({ esc, send, ms, dl, setOverlay, favHtml: (u) => favHtml(u), tabs: () => S.tabs, active: () => S.active, layout: () => A.layout, center: () => A.islandCenter === true, collapse: (on) => setA('islandCollapsed', !!on) });
+  const isl = createIsland({ esc, send, ms, dl, setOverlay, favHtml: (u) => favHtml(u), tabs: () => S.tabs, tabById:id=>S.tabs[tabIndex.get(id)], active: () => S.active, layout: () => A.layout, center: () => A.islandCenter === true, collapse: (on) => setA('islandCollapsed', !!on) });
 
   // ---------- обновления (ui/update.js) ----------
   const upd = createUpdate({ esc, send, ms, speed, setOverlay, copyText: (t) => copyText(t), toast: (t) => toast(t), onChange: () => panels.sync() });
@@ -271,12 +275,12 @@
 
   // ---------- меню вкладки (ui/tabmenu.js) ----------
   const tm = createTabMenu({
-    batch:tab=>batch.open(null,tab),
-    keep:INCOGNITO?null:tab=>hub.keep(tab),
-    map:INCOGNITO?null:tab=>batch.open('map',tab),
+    batch:!enabled.tabs?null:tab=>batch.open(null,tab),
+    keep:INCOGNITO||!enabled.projects?null:tab=>hub.keep(tab),
+    map:INCOGNITO||!enabled.map?null:tab=>batch.open('map',tab),
     profile: INCOGNITO ? null : (tab) => profiles.openTab(tab),
     container: INCOGNITO ? null : (tab) => profiles.openTab(tab, true),
-    collect: INCOGNITO ? null : (tab) => library.collect(tab),
+    collect: INCOGNITO || !enabled.tabs ? null : (tab) => openLibrary('collections',tab),
     readLater: INCOGNITO ? null : (tab) => desk.queue(tab),
     send, ms, esc, setOverlay, NEWTAB, tabs: () => S.tabs, canRestore: () => S.canRestore, mediaVolume: () => SYS.platform === 'linux',
     active: () => S.active,
@@ -313,34 +317,41 @@
   }
   // ---------- узкое окно: кнопки справа, которым не хватило места, — в «»» (ui/barfit.js) ----------
   const profiles = createProfiles({ esc, send, setOverlay, incognito: INCOGNITO });
-  const library = createTabLibrary({ send, setOverlay, toast, incognito: INCOGNITO, tabNames: TAB_NAMES });
-  const dataCenter = createDataCenter({ send, setOverlay, copyText, toast, incognito: INCOGNITO });
-  const syncPanel = createSync({ send, setOverlay, copyText, incognito: INCOGNITO, review:()=>hub.open('devices'),projects:()=>hub.prefs().projects });
+  const library = features.dialog(['recovery.js','tab-library.js','tab-library.css'],
+    ()=>createTabLibrary({ send, setOverlay, toast, incognito: INCOGNITO, tabNames: TAB_NAMES }),toast);
+  const openLibrary=(...args)=>enabled.tabs&&!INCOGNITO?library.open(...args):disabled();
+  $('#libraryBtn').onclick=()=>openLibrary();
+  const dataCenter = features.dialog(['center.js','center.css'],
+    ()=>createDataCenter({ send, setOverlay, copyText, toast, incognito: INCOGNITO }),toast);
+  const syncPanel = features.dialog(['sync.js','sync.css'],
+    ()=>createSync({ send, setOverlay, copyText, incognito: INCOGNITO, review:()=>hub.open('devices'),projects:()=>hub.prefs().projects }),toast);
+  const openSync=()=>enabled.sync&&!INCOGNITO?syncPanel.open():disabled();
+  $('#deskSync').onclick=openSync;
   const rail = createVerticalTabs({ send, setA, renderTabs });
   const desk = createDesk({
     send, private: INCOGNITO, start: () => A.deskStart, toast, activeTab, setOverlay, layout: queueLayout,
-    library: () => library.open(),
+    library: () => openLibrary(),
     beforeOpen() { focusMode.stop(); if (panelOpen()) closeAi(); setPeek(false, true); },
   });
   const hub=createHub({
     send, setOverlay, toast, hotkey, state:S, private:INCOGNITO, activeTab, spacesOn, inSpace,
-    customize:which=>studio.show(which),note:id=>desk.openNote(id), quote:id=>pageTools.study.openQuote(id), sync:()=>syncPanel.open(),
+    customize:which=>studio.open(which),note:id=>desk.openNote(id), quote:id=>pageTools.use(v=>{if(hub.isOpen())v.study.openQuote(id);}), sync:openSync,
   });
-  const batch=createTabBatch({state:S,private:INCOGNITO,send,hub,inSpace,spacesOn,layout:queueLayout,toast,sendTabs:tabs=>devices.sendTabs(tabs)});
-  const pageTools=createPageTools({send,linux:()=>SYS.platform==='linux',openNote:id=>desk.openNote(id),activeTab,tabTitle,hub,state:S,private:INCOGNITO,setOverlay,copyText,toast,
+  const batch=createTabBatch({state:S,private:INCOGNITO,send,hub,inSpace,spacesOn,layout:queueLayout,toast,sendTabs:enabled.sync?tabs=>devices.use(v=>{if(hub.current()==='tabs')v.sendTabs(tabs);}):null});
+  const pageTools=deferredTools({send,linux:()=>SYS.platform==='linux',openNote:id=>desk.openNote(id),activeTab,tabTitle,hub,state:S,private:INCOGNITO,setOverlay,copyText,toast,
     hole:holes.set,covered:()=>overlayReasons.size>0});
-  const devices=createDevices({hub,send,sync:syncPanel,activeTab,incognito:INCOGNITO,toast});
+  const devices=deferredDevices({hub,send,openSync,activeTab,incognito:INCOGNITO,toast});
   const diagnostic=createDiagnostic({send,hub,setOverlay,toast,incognito:INCOGNITO});
   const widgets = createHomeWidgets({ send, desk, tabs: () => S.tabs, incognito: INCOGNITO,hub,batch,orderOf });
-  const studio=createStudio({
+  const studio=features.dialog(['studio.js','studio.css'],()=>createStudio({
     hub,read:()=>A,defaults:DEFAULTS,orderOf,setOverlay,
     advanced:()=>openSettings('home'),
     save(changes){
       Object.assign(A,changes);
       applyAppearance();saveSettings(true);renderContent();widgets.refresh();
     },
-  });
-  $('#toolsSync').onclick = () => syncPanel.open();
+  }),toast);
+  $('#toolsSync').onclick = openSync;
   $('#toolsHistory').onclick = () => openHistory();
   $('#toolsTasks').onclick = () => send({ cmd: 'center', action: { op: 'tasks' } });
   const focusMode = createFocusMode({
@@ -691,9 +702,9 @@
     app.classList.toggle('no-net-btn', A.showNetBtn === false);
     bm.configure(A.bookmarksBar !== false);
     $('#deskBtn').hidden = INCOGNITO || A.showDesk === false;
-    $('#libraryBtn').hidden = INCOGNITO || A.showLibrary === false;
+    $('#libraryBtn').hidden = INCOGNITO || !enabled.tabs || A.showLibrary === false;
     $('#toolsTasks').hidden = INCOGNITO || !A.showTasks;
-    $('#toolsSync').hidden = INCOGNITO || !A.showSync;
+    $('#toolsSync').hidden = INCOGNITO || !enabled.sync || !A.showSync;
     $('#toolsHistory').hidden = INCOGNITO || !A.showHistory;
     personal.configure(A);
     applyUserCss(A.customCss);
@@ -706,14 +717,16 @@
     panels.sync();
     sendThemeColors();
   }
-  reduceMotion.addEventListener('change', () => {
+  function syncMotion(){
     root.style.setProperty('--k',speed());
-    if (reduceMotion.matches) {
+    if (!speed()) {
       endSwap();
       for (const motion of moving.values()) motion.cancel();
       moving.clear();
     }
-  });
+  }
+  reduceMotion.addEventListener('change',syncMotion);
+  activity.watch(syncMotion);
   darkScheme.addEventListener('change', () => { if (A.mode === 'system') applyAppearance(); });
 
   // Окно инкогнито всегда тёмное и приглушённое, без своих обоев и цветов частей: его
@@ -973,16 +986,25 @@
     }
     return keys;
   }
-  function renderTabs() {
+  function renderTabs(changedTab) {
     const list = $('#tablist');
     if ($('.tab.drag', list)) { tabsLater = true; return; }
+    if(changedTab&&!tabsLater&&!rail.filtering()&&changedTab.split==null){
+      const el=tabEls.get(changedTab.id);
+      if(el){
+        const g=changedTab.group!=null?S.groups.find(item=>item.id===changedTab.group):null;
+        paintTab(el,changedTab,g,changedTab.id===S.active,inSpace(changedTab),!!g?.collapsed,null,false);
+        fitStrip();
+        return;
+      }
+    }
     tabsLater = false;
-    const ids = new Set(S.tabs.map((t) => t.id));
+    const ids = tabIndex;
     let removed=0;
     for (const id of tabEls.keys()) if (!ids.has(id)) removed++;
     // Не запускаем по три перехода на каждую из сотен закрываемых вкладок.
     const added = ids.size - (tabEls.size - removed);
-    const bulk = !speed() || removed + added > 24;
+    const bulk = !speed() || removed + added > 24 || ids.size>250;
     for (const [id, el] of tabEls) {
       if (ids.has(id)) continue;
       tabEls.delete(id);
@@ -993,11 +1015,17 @@
     }
     // Rust переставил вкладки (закрепили, открепили, собрали в группу) — вкладки
     // и метки групп плавно едут на новые места.
+    if (bulk) {
+      placeTabs(list,true);
+      fitStrip(removed>0||added>0||S.active!==previousActive);
+      previousActive=S.active;
+      return;
+    }
     const was = $$('.tab:not(.out), .tgrp', list).map((x) => (x.classList.contains('tgrp') ? 'g' + x.dataset.g : 't' + x.dataset.id));
     const now = stripKeys().filter((k) => (k[0] === 'g' ? grpEls.has(+k.slice(1)) : tabEls.has(+k.slice(1))));
     const kept = new Set(now);
     const changed = was.filter((k) => kept.has(k)).join() !== now.join();
-    if (changed && !bulk) flip(() => placeTabs(list));
+    if (changed) flip(() => placeTabs(list));
     else placeTabs(list, bulk);
     fitStrip(changed || S.active !== previousActive);
     previousActive = S.active;
@@ -1046,9 +1074,8 @@
     }
     const filter = rail.filter(S.tabs, groups, inSpace);
     const shownGroups = new Set();
-    const positions = new Map();
-    S.tabs.forEach((t, i) => {
-      positions.set(t.id, i);
+    const positions = tabIndex;
+    S.tabs.forEach(t => {
       if (t.group != null && inSpace(t)) shownGroups.add(t.group);
     });
     let prev = null;
@@ -1084,34 +1111,7 @@
       const visible = inSpace(t) && (!filter || filter.ids.has(t.id));
       const collapsed = !!g?.collapsed && !filter;
       el.classList.toggle('side-picked', filter?.current === t.id);
-      if (!needsPaint(el, [active, visible, t.pinned, g?.id, g?.color, collapsed, t.sleeping,
-        t.loading, t.no_sleep, t.site_no_sleep, pair?.id, left, pair?.title, pair?.url,
-        t.title, t.url, t.favicon, t.volume, t.audible, t.muted])) {
-        put(el);
-        continue;
-      }
-      el.classList.toggle('on', active);
-      if(!el.classList.contains('batch-picked'))el.setAttribute('aria-selected',String(active));
-      el.classList.toggle('wsx', !visible);
-      el.classList.toggle('pin', !!t.pinned);
-      el.classList.toggle('grp', !!g);
-      el.classList.toggle('gx', collapsed);
-      if (g) { el.dataset.g = g.id; el.dataset.gc = g.color; } else { delete el.dataset.g; delete el.dataset.gc; }
-      el.classList.toggle('zz', !!t.sleeping);
-      el.classList.toggle('ld', !!t.loading && !t.sleeping);
-      const awake = !!t.no_sleep || !!t.site_no_sleep;
-      el.classList.toggle('nosleep', awake);
-      // Пара разделённого вида — одной плашкой: левая (svl) и правая (svr) рядом.
-      el.classList.toggle('svl', !!pair && left);
-      el.classList.toggle('svr', !!pair && !left);
-      const title = tabTitle(t);
-      const label = el.querySelector('.tt');
-      if (label.textContent !== title) label.textContent = title;
-      const pairTitle = pair ? tabTitle(pair) : '';
-      el.dataset.label = (t.sleeping ? `${title} ${uiText('— спит')}` : awake ? `${title} ${uiText('— не засыпает')}` : title) + (pair ? `\n${uiText('Рядом с «')}${pairTitle}»` : '');
-      el.title=hub.prefs().previews?'':el.dataset.label;
-      renderTabSound(el, t);
-      paintTabIcon(el.querySelector('.favslot'), t);
+      paintTab(el,t,g,active,visible,collapsed,pair,left);
       put(el);
     }
   }
@@ -1120,6 +1120,33 @@
   // Громкость вкладки ниже 100 % видна всегда, даже в тишине: динамик с одной волной
   // (0 % — без волн). Клик по нему (и Ctrl+M) выключает и включает звук, колесо мыши
   // над ним — громкость. На узкой вкладке он вместо фавиконки.
+  function paintTab(el,t,g,active,visible,collapsed,pair,left){
+    if (!needsPaint(el, [active, visible, t.pinned, g?.id, g?.color, collapsed, t.sleeping,
+      t.loading, t.no_sleep, t.site_no_sleep, pair?.id, left, pair?.title, pair?.url,
+      t.title, t.url, t.favicon, t.volume, t.audible, t.muted])) return;
+    el.classList.toggle('on', active);
+    if(!el.classList.contains('batch-picked'))el.setAttribute('aria-selected',String(active));
+    el.classList.toggle('wsx', !visible);
+    el.classList.toggle('pin', !!t.pinned);
+    el.classList.toggle('grp', !!g);
+    el.classList.toggle('gx', collapsed);
+    if (g) { el.dataset.g = g.id; el.dataset.gc = g.color; } else { delete el.dataset.g; delete el.dataset.gc; }
+    el.classList.toggle('zz', !!t.sleeping);
+    el.classList.toggle('ld', !!t.loading && !t.sleeping);
+    const awake = !!t.no_sleep || !!t.site_no_sleep;
+    el.classList.toggle('nosleep', awake);
+    // Пара разделённого вида — одной плашкой: левая (svl) и правая (svr) рядом.
+    el.classList.toggle('svl', !!pair && left);
+    el.classList.toggle('svr', !!pair && !left);
+    const title = tabTitle(t);
+    const label = el.querySelector('.tt');
+    if (label.textContent !== title) label.textContent = title;
+    const pairTitle = pair ? tabTitle(pair) : '';
+    el.dataset.label = (t.sleeping ? `${title} ${uiText('— спит')}` : awake ? `${title} ${uiText('— не засыпает')}` : title) + (pair ? `\n${uiText('Рядом с «')}${pairTitle}»` : '');
+    el.title=enabled.tools&&hub.prefs().previews?'':el.dataset.label;
+    renderTabSound(el, t);
+    paintTabIcon(el.querySelector('.favslot'), t);
+  }
   function renderTabSound(el, t) {
     const b = el.querySelector('.ta');
     const vol = t.volume ?? 100;
@@ -1379,7 +1406,7 @@
     // Пустое место ряда вкладок — меню панели (ниже); в боковой панели меню нет.
     if (!el && A.layout !== 'side') return;
     e.preventDefault();
-    if (el && batch.selected().some(t=>t.id===+el.dataset.id)) return batch.open();
+    if (enabled.tabs && el && batch.selected().some(t=>t.id===+el.dataset.id)) return batch.open();
     if (el && !el.classList.contains('out')) tm.open(+el.dataset.id, e.clientX, e.clientY);
   });
   document.addEventListener('contextmenu', (e) => {
@@ -1593,7 +1620,7 @@
 
   // ---------- контент и новая вкладка (ui/newtab.js) ----------
   const newtab = createNewtab({
-    esc, send, ms, speed, setOverlay, customize:()=>studio.show(),
+    esc, send, ms, speed, setOverlay, customize:()=>studio.open(),
     colors: FAV_COLORS,
     system: () => SYS,
     // Поверх открыто окно (настройки, загрузки…): ввод с клавиатуры не перехватываем.
@@ -1610,12 +1637,19 @@
     setFrequent(on) { B.newtab_frequent = !!on; saveSettings(true); panels.sync(); },
   });
   // ---------- вкладка истории (ui/history.js) ----------
-  const hist = createHistory({ esc, send, ms, speed, toast: (t) => toast(t), favHtml: (u) => favHtml(u) });
-  // ---------- диспетчер задач (ui/tasks.js) и память вкладки под курсором ----------
-  const tk = createTasks({ send, ms, speed, paintTabIcon, tabs: () => S.tabs, openSettings: (s) => openSettings(s) });
-  const tmem = createTabMem({ send, tabs: () => S.tabs, last: () => tk.last() });
-  // ---------- вкладка загрузок (ui/dlpage.js) ----------
-  const dp = createDlPage({ projects:()=>hub.prefs().projects||[], esc, send, toast: (t) => toast(t), copyText: (t) => copyText(t), dl });
+  const alive=test=>id=>test(S.tabs[tabIndex.get(id)]);
+  const hist=features.internal(['history.js','history.css'],
+    ()=>createHistory({esc,send,ms,speed,toast,favHtml}),toast,alive(isHistory));
+  let powerBudget;
+  const tk=features.internal(['tasks.js','tasks.css'],()=>{
+    const page=createTasks({send,ms,speed,paintTabIcon,tabs:()=>S.tabs,openSettings});
+    if(powerBudget)page.power(powerBudget);
+    return page;
+  },toast,alive(isTasks));
+  const tmem=createTabMem({send,tabById:id=>S.tabs[tabIndex.get(id)]});
+  const dp=features.internal(['download-filters.js','download-filters.css','dlpage.js','dlpage.css'],
+    ()=>createDlPage({projects:()=>hub.prefs().projects||[],esc,send,toast,copyText,dl}),toast,alive(isDownloads));
+
   function renderContent() {
     const t = activeTab();
     // Новая вкладка на экране: активная или вторая половина пары рядом со страницей.
@@ -1634,13 +1668,24 @@
     if (hs && wantHistory) { hist.focus(wantHistory); wantHistory = null; }
     const ks = isTasks(t);
     c.classList.toggle('tk', ks);
-    tk.render(ks);
+    tk.render(ks,t?.id);
     const ds = isDownloads(t);
     c.classList.toggle('dp', ds);
     dp.render(ds, t?.id);
     if (S.active !== prevActive) {
       prevActive = S.active;
-      if (own && mode === 'url' && !overlayReasons.has('onb')) requestAnimationFrame(() => newtab.focus());
+      if (own && mode === 'url' && !overlayReasons.has('onb')) {
+        // Между открытием вкладки и кадром человек мог нажать Ctrl+L
+        // или перейти в другое поле. Не прерываем уже начатый поиск.
+        const id = S.active, before = document.activeElement;
+        requestAnimationFrame(() => {
+          if (S.active !== id || activeTab()?.url !== NEWTAB || mode !== 'url' || overlayReasons.size) return;
+          const focused = document.activeElement;
+          if (focused && focused !== document.body &&
+              (focused !== before || focused.matches('input,textarea,select,[contenteditable]'))) return;
+          newtab.focus();
+        });
+      }
       // Активной стала страница рядом с новой вкладкой: поле новой вкладки не держит
       // клавиатуру, иначе набранное ушло бы странице.
       else if (!own && $('#newtab').contains(document.activeElement)) document.activeElement.blur();
@@ -1791,7 +1836,7 @@
   function keepDraft() {
     if (!typed || mode !== 'url') return;
     typed = false;
-    const t = S.tabs.find((x) => x.id === fieldTab);
+    const t = S.tabs[tabIndex.get(fieldTab)];
     const url = isPage(t) ? t.url : '';
     if (t && inp.value.trim() && inp.value !== url) drafts.set(t.id, { text: inp.value, url });
     else drafts.delete(fieldTab);
@@ -1823,7 +1868,7 @@
       if (fieldTab !== S.active) { keepDraft(); fillField(); inp.select(); }
       return;
     }
-    for (const id of drafts.keys()) if (!S.tabs.some((x) => x.id === id)) drafts.delete(id);
+    for (const id of drafts.keys()) if (!tabIndex.has(id)) drafts.delete(id);
     const draft = draftFor(t);
     omni.classList.toggle('draft', draft != null);
     if (!pageOpen) {
@@ -1899,7 +1944,7 @@
   const looksLikeUrl = (q) => !/\s/.test(q) && (/^[a-z][a-z0-9+.-]*:\/\//i.test(q) || /^localhost(:\d+)?(\/|$)/i.test(q) || /^[^/?#]+\.[\p{L}]{2,}(:\d+)?([/?#]|$)/u.test(q)
     || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?([/?#]|$)/.test(q) || /^\[[0-9a-f:.]+\](:\d+)?([/?#]|$)/i.test(q));
 
-  const localAddress=createAddressTools({hub,send,privateMode:INCOGNITO,prefs:()=>B,redraw:enter=>{
+  const localAddress=createAddressTools({hub,send,modules:enabled,privateMode:INCOGNITO,prefs:()=>B,redraw:enter=>{
     if(!sugQ || document.activeElement!==sugSrc)return;
     renderSug();
     if(enter && document.hasFocus() && sugItems[0]?.kind==='result')runItem(sugItems[0],false);
@@ -1946,7 +1991,7 @@
     const url = looksLikeUrl(q);
     const items = [];
     if (url) items.push({ kind: 'go', ic: 'globe', title: q, sub: uiText('Перейти'), input: q });
-    items.push({ kind: 'search', ic: 'search', title: q, sub: B.double_search ? `${searchEngineName(B)} ${uiText('+ ИИ')}` : searchEngineName(B), input: q });
+    items.push({ kind: 'search', ic: 'search', title: q, sub: enabled.assistant && B.double_search ? `${searchEngineName(B)} ${uiText('+ ИИ')}` : searchEngineName(B), input: q });
     // Запросы: сначала свои прошлые, потом системы. Ответ на прежний текст, пока
     // не пришёл новый, годится только там, где он продолжает набранное.
     if(!url){
@@ -1977,7 +2022,7 @@
     if (lead >= 0) items.push(...sites.splice(lead, 1));
     for (const s of queries) items.push({ kind: 'search', ic: s.past ? 'clock' : 'search', title: s.text, sub: '', input: s.text, fill: s.text, q: true });
     items.push(...sites);
-    items.push({ kind: 'ai', ic: 'sparkles', title: uiText('Спросить ИИ'), sub: q, input: q, kbd: 'Ctrl+Enter' });
+    if(enabled.assistant)items.push({ kind: 'ai', ic: 'sparkles', title: uiText('Спросить ИИ'), sub: q, input: q, kbd: 'Ctrl+Enter' });
     drawSuggestions(items,q);
   }
   function drawSuggestions(items,q) {
@@ -2102,12 +2147,13 @@
     }
     if (it.kind === 'ai') { askAi(it.input); return; }
     send(newTab ? { cmd: 'new_tab', input: it.input } : { cmd: looksLikeUrl(it.input)?'open_or_focus':'navigate', input: it.input });
-    if (it.kind === 'search' && B.double_search) send({ cmd: 'ai', open: true, query: it.input });
+    if (it.kind === 'search' && enabled.assistant && B.double_search) send({ cmd: 'ai', open: true, query: it.input });
     if (sugSrc === inp) dropDraft();
     hideSug();
     sugSrc.blur();
   }
   function askAi(q, field = sugSrc) {
+    if(!enabled.assistant)return disabled();
     if (field === inp) dropDraft();
     hideSug();
     field?.blur();
@@ -2116,13 +2162,14 @@
 
   function renderDs() {
     const b = $('#dsBtn');
-    const on = !!B.double_search;
+    const on = enabled.assistant && !!B.double_search;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
     const name = searchEngineName(B);
     b.title = on ? `${uiText('Двойной поиск включён:')} ${name} ${uiText('+ ИИ')}` : `${uiText('Двойной поиск выключен: только')} ${name}`;
   }
   $('#dsBtn').addEventListener('click', () => {
+    if(!enabled.assistant)return;
     B.double_search = !B.double_search;
     renderDs();
     // Пока в строке набирают запрос, сообщение закрыло бы текст: видно и по кнопке, и по подсказкам.
@@ -2207,6 +2254,8 @@
     return chat;
   }
   function renderAi() {
+    if(!enabled.assistant)return;
+    if(panelOpen()&&!panels.ready())return panels.use(()=>{if(panelOpen())renderAi();});
     if (S.aiOpen) chatOnly = false;
     const open = panelOpen();
     $('#aiBtn').classList.toggle('on', open);
@@ -2263,17 +2312,22 @@
   }
   // Панель со строкой помощника; Google в ней — как было.
   function openChat() {
+    if(!enabled.assistant)return disabled();
+    if(!panels.ready())return panels.use(openChat);
     if (!panelOpen()) { chatOnly = true; renderAi(); }
     chatView().opened();
   }
   // Просьба или вопрос из адресной строки, поиска новой вкладки или Ctrl+K.
   function askChat(q) {
+    if(!enabled.assistant)return disabled();
+    if(!panels.ready())return panels.use(()=>askChat(q));
     if (INCOGNITO) { askGoogle(q); return; }
     const c = chatView();
     if (!panelOpen()) { chatOnly = true; renderAi(); }
     c.ask(q);
   }
   function toggleAi() {
+    if(!enabled.assistant)return disabled();
     if (panelOpen()) { closeAi(); return; }
     const field = document.activeElement;
     const typed = (field === inp && mode === 'url') || field === newtab.input ? field.value.trim() : '';
@@ -2290,6 +2344,7 @@
   $('#aiPop').addEventListener('click', () => send({ cmd: 'ai_pop_out' }));
   // Новый разговор: Google забывает переписку, панель — снова «Чем помочь?».
   $('#aiNew').addEventListener('click', () => {
+    if(!panels.ready())return;
     chatView().reset();
     if (S.aiOpen || !panels.assistantEnabled()) send({ cmd: 'ai_new' });
   });
@@ -2374,7 +2429,7 @@
     if (mod && c === 'KeyW') return 'close_tab';
     if (mod && c === 'Tab') return e.shiftKey ? 'prev_tab' : 'next_tab';
     if (mod && !e.shiftKey && c === 'KeyL') return 'focus_omnibox';
-    if (mod && c === 'KeyK') return 'toggle_ai';
+    if (mod && c === 'KeyK') return enabled.assistant ? 'toggle_ai' : null;
     if (mod && e.shiftKey) {
       const shortcut = personal.keyboard(c);
       if (shortcut !== undefined) return shortcut;
@@ -2405,7 +2460,7 @@
   document.addEventListener('keydown', (e) => {
     if(document.getElementById('silqoTour')?.open)return;
     if(e.key==='Escape'&&e.target.matches?.('.shortcut-search')&&e.target.value)return;
-    if (studio.isOpen() || diagnostic.isOpen() || pageTools.isOpen() || hub.isOpen() || extensionPrompt.open || profiles.isOpen() || library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
+    if (studio.isOpen() || diagnostic.isOpen() || pageTools.peek()?.isOpen() || hub.isOpen() || extensionPrompt.open || profiles.isOpen() || library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
     const a = keyAction(e);
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
@@ -2421,7 +2476,7 @@
     if (e.key === 'Escape' && panels.isOpen() && document.activeElement !== inp) { e.preventDefault(); panels.close(); }
   }, true);
   function hotkey(a) {
-    if(diagnostic.isOpen()||pageTools.isOpen())return;
+    if(diagnostic.isOpen()||pageTools.peek()?.isOpen())return;
     if(studio.isOpen())return;
     if (hub.isOpen()) { if(a==='palette') hub.close(); return; }
     if (library.isOpen() || syncPanel.isOpen() || dataCenter.isOpen()) return;
@@ -2450,7 +2505,7 @@
       case 'projects': if (!overlayReasons.has('onb')) hub.open('projects'); break;
       case 'materials': if (!overlayReasons.has('onb')) hub.open('study'); break;
       case 'calendar': if (!overlayReasons.has('onb')) hub.open('projects',{all:true,planner:'calendar'}); break;
-      case 'tab_library': if (!overlayReasons.has('onb') && !extensionPrompt.open && !profiles.isOpen()) library.open(); break;
+      case 'tab_library': if (!overlayReasons.has('onb') && !extensionPrompt.open && !profiles.isOpen()) openLibrary(); break;
       default: send({ cmd: 'hotkey', action: a });
     }
   }
@@ -2458,7 +2513,8 @@
   $('#setBtn').addEventListener('click', () => { dl.close(); upd.close(); openSettings(); });
 
   // ---------- настройки и приветствие (ui/settings.js) ----------
-  const panels = createPanels({
+  const panels = deferredPanels(()=>createPanels({
+    get safe(){return diagnosticMode;},
     get A() { return A; },
     get B() { return B; },
     PRESETS, ACCENTS, DEFAULTS, WINDOW_ICONS, orderOf, betaBuild,
@@ -2482,9 +2538,9 @@
     openNotes() { dl.close(); upd.openNotes(); },
     closeSettings,
     openHistory: (own) => openHistory(null, own),
-    openSync: () => syncPanel.open(),
+    openSync,
     openCenter: (which) => { if (saveTimer) saveSettings(true); dataCenter.open(which); },
-    openBackup: () => { if (saveTimer) saveSettings(true); library.open('backup'); },
+    openBackup: () => { if (saveTimer) saveSettings(true); openLibrary('backup'); },
     openTasks: () => send({ cmd: 'open_tasks' }),
     openSettings: (section) => openSettings(section),
     openDownloads: () => openDownloads(),
@@ -2497,7 +2553,7 @@
     },
     refresh() { renderDs(); panels.sync(); },
     resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth, netBtnKept: A.netBtnKept, myThemes: A.myThemes, shortcuts: A.shortcuts }; applyAppearance(); },
-  });
+  }),toast,()=>!INCOGNITO&&!!B.helper_ai);
 
   // ---------- вкладка настроек ----------
   // Кнопка, Ctrl+, и #settings:раздел: вкладка настроек одна. Rust переходит на неё
@@ -2650,10 +2706,32 @@
   });
 
   // ---------- приём сообщений из Rust ----------
-  function render() {
-    renderSpaces();
-    hub.picker();
-    renderTabs();
+  let refreshOnReturn=false,backgroundFrame=0;
+  function refreshBackground(){
+    backgroundFrame=0;
+    if(!activity.visible()){refreshOnReturn=true;return;}
+    batch.refresh();
+    isl.sync();
+    tm.sync();
+    tmem.sync();
+    pageTools.peek()?.sync();
+    if(isTasks(activeTab()))tk.peek()?.sync();
+    if(A.homeResources)widgets.draw();
+  }
+  activity.watch(visible=>{
+    if(visible&&refreshOnReturn){refreshOnReturn=false;render();}
+  });
+  function render(changedTab) {
+    if(changedTab&&!activity.visible()){refreshOnReturn=true;return;}
+    if(!changedTab){renderSpaces();hub.picker();}
+    renderTabs(changedTab);
+    if(changedTab&&changedTab.id!==S.active&&!S.split){
+      // Несколько событий одной фоновой страницы за кадр требуют всего
+      // одного обновления меню, виджетов и сводки проигрывания.
+      if(!backgroundFrame)backgroundFrame=requestAnimationFrame(refreshBackground);
+      return;
+    }
+    if(backgroundFrame){cancelAnimationFrame(backgroundFrame);backgroundFrame=0;}
     batch.refresh();
     renderContent();
     renderLoader();
@@ -2670,7 +2748,7 @@
     tm.sync();
     isl.sync();
     tmem.sync();
-    pageTools.sync();
+    pageTools.peek()?.sync();
   }
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
   const sitesIn = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
@@ -2685,14 +2763,15 @@
     profile(m) { profiles.current(m.entry, m.look, m.container); },
     profiles(m) { profiles.list(m.entries, m.preferences, m.containers); },
     profile_result(m) { profiles.result(m.error); },
-    library_tabs(m) { library.tabs(m.tabs, m.recent); },
-    library_window_matches(m) { library.recovery.matches(m); },
-    library_history(m) { library.recovery.history(m); },
-    library_preview(m) { library.recovery.preview(m); },
-    library_backup(m) { library.recovery.backup(m); },
-    library(m) { library.list(m); },
-    library_favorites(m) { library.favorites(m.sessions); },
-    library_result(m) { library.result(m.error); },
+    library_tabs(m) { library.peek()?.tabs(m.tabs, m.recent); },
+    library_window_matches(m) { library.peek()?.recovery.matches(m); },
+    library_history(m) { library.peek()?.recovery.history(m); },
+    library_preview(m) { library.peek()?.recovery.preview(m); },
+    library_backup(m) { library.peek()?.recovery.backup(m); },
+    library(m) { library.peek()?.list(m); },
+    library_favorites(m) { if(enabled.tabs&&!INCOGNITO&&(m.sessions?.length||library.peek()))library.use(v=>v.favorites(m.sessions)); },
+    library_result(m) { library.peek()?.result(m.error); },
+    module_selection(m) { B.modules=m.modules; panels.syncModules(); },
     settings(m) {
       const s = m.settings || {};
       const language = s.ui_language === 'en' ? 'en' : 'ru';
@@ -2714,6 +2793,7 @@
         A.actsOrder=A.actsOrder.flatMap(k=>k==='desk'?['palette','desk']:[k]);
       }
       B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, memory_saver: !!s.memory_saver, energy_saver: s.energy_saver || 'off', no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_strict: !!s.adblock_strict, exit_history: !!s.exit_history, exit_downloads: !!s.exit_downloads, exit_permissions: !!s.exit_permissions, exit_blocked: !!s.exit_blocked, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: !!s.helper_ai, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', search_shortcuts:s.search_shortcuts||[], user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
+      B.modules=s.modules||enabled;
       B.home_page = typeof s.home_page === 'string' ? s.home_page : '';
       batch.panes.update(s.pane_presets || []);
       pw.setEnabled(s.password_manager !== false);
@@ -2755,7 +2835,17 @@
         topSites: Array.isArray(m.top_sites) ? m.top_sites : S.topSites,
         split: m.split && typeof m.split === 'object' ? m.split : null,
       });
+      tabIndex.clear();
+      S.tabs.forEach((tab,i)=>tabIndex.set(tab.id,i));
+      refreshOnReturn=false;
       render();
+    },
+    tab_updated(m){
+      const index=tabIndex.get(m.tab.id);
+      if(index===undefined)return;
+      const tab={...tabDefaults,...m.tab};
+      S.tabs[index]=tab;
+      render(tab);
     },
     suggestions(m) {
       if (m.q !== sugQ || mode !== 'url' || document.activeElement !== sugSrc) return;
@@ -2821,17 +2911,17 @@
     system(m) { SYS = { ...SYS, ...(m.status || {}) }; panels.onSystem(); newtab.onSystem(); renderChromeInstall(); $('#extensionsBtn').hidden = SYS.platform !== 'windows'; configureIsland(); },
     imported(m) { panels.onImported(m); newtab.onImported(m); },
     installed(m) { panels.onInstalled(m); },
-    downloads(m) { dl.onList(m); isl.onDownloads(m); dp.onList(m); },
-    download_progress(m) { dl.onProgress(m); isl.onProgress(m); dp.onProgress(m); },
-    download_filter(m){dp.project(m.project);},
-    downloads_trashed(m) { dp.onTrashed(m); },
+    downloads(m) { dl.onList(m); isl.onDownloads(m); dp.peek()?.onList(m); },
+    download_progress(m) { dl.onProgress(m); isl.onProgress(m); dp.peek()?.onProgress(m); },
+    download_filter(m){dp.use(view=>view.project(m.project));},
+    downloads_trashed(m) { dp.peek()?.onTrashed(m); },
     media(m) { isl.onMedia(m); },
     peek(m) { isl.onPeek(m); },
     update(m) { upd.onState(m); },
     update_notes(m) { upd.onNotes(m); },
     save_to_project(m) {
       const tab=S.tabs.find(t=>t.id===m.id);
-      if(!INCOGNITO && tab && profileLink(tab.url))hub.keep(tab);
+      if(enabled.projects && !INCOGNITO && tab && profileLink(tab.url))hub.keep(tab);
     },
     translate(m) { tr.onState(m); },
     snapshot(m) { snap.onMessage(m); },
@@ -2853,43 +2943,49 @@
     blocked(m) { ab.onBlocked(m); },
     zoom(m) { zm.onZoom(m); },
     wallpaper(m) { panels.onWallpaper(m); },
-    history(m) { hist.onPage(m); },
-    tasks(m) { tk.onData(m); tmem.onData(m); },
-    history_count(m) { hist.onCount(m); },
+    history(m) { hist.peek()?.onPage(m); },
+    tasks(m) { tk.peek()?.onData(m);tmem.onData(m); },
+    history_count(m) { hist.peek()?.onCount(m); },
     bookmarks(m) { bm.onList(m); if (!INCOGNITO) desk.bookmarks(m.items || []); },
-    sync_status(m) { syncPanel.status(m);devices.refresh(); },
-    device_state(m){devices.update(m.view);},
-    workspace_preview(m){devices.preview(m.view);},
-    device_diff(m){devices.diff(m);},
-    device_result(m){devices.result(m);},
-    center_error(m) { dataCenter.error(m); },
-    recycle(m) { dataCenter.trash(m); },
-    archive_result(m) { dataCenter.archiveResult(m); },
-    diagnostics(m) { dataCenter.diagnostics(m); },
+    sync_status(m) { if(!enabled.sync||INCOGNITO)return;
+    $('#deskSync').classList.toggle('linked',!!m.mode);
+    $('#deskSync').classList.toggle('warn',!!m.error);
+    syncPanel.peek()?.status(m);
+    devices.peek()?.refresh(); },
+    device_state(m){devices.peek()?.update(m.view);},
+    workspace_preview(m){devices.peek()?.preview(m.view);},
+    device_diff(m){devices.peek()?.diff(m);},
+    device_result(m){devices.peek()?.result(m);},
+    center_error(m) { dataCenter.peek()?.error(m); },
+    recycle(m) { dataCenter.peek()?.trash(m); },
+    archive_result(m) { dataCenter.peek()?.archiveResult(m); },
+    diagnostics(m) { dataCenter.peek()?.diagnostics(m); },
     power(m) {
-      document.documentElement.classList.toggle('power-saving', m.budget.energy);
-      tk.power(m.budget);
+      powerBudget=m.budget;
+      tk.peek()?.power(m.budget);
+      activity.update(m.budget);
       panels.setPower(m.budget);
     },
-    startup_mode(m){diagnostic.status(m);},
+    startup_mode(m){diagnosticMode=!!m.safe;diagnostic.status(m);panels.sync();},
     reminders(m){batch.reminders(m.rows);widgets.draw();},
-    closed_branches(m){batch.map.branches(m);},
+    closed_branches(m){batch.map.peek()?.branches(m);},
     batch_result(m){batch.result(m);},
-    work_ready(m) { hub.ready(m);dp.projects();batch.setAgenda(m.agenda);pageTools.ready();widgets.draw(); },
-    preview_image(m){pageTools.preview(m);},
-    qr_code(m){pageTools.qr(m);},
-    study_state(m){pageTools.study.update(m);},
-    quote_draft(m){pageTools.study.draft(m);},
-    study_changed(m){pageTools.study.changed(m);},
-    article_matches(m){pageTools.matches(m);},
-    reader_text(m){pageTools.read(m);},
-    offline_list(m){pageTools.list(m);},
-    article_pair(m){pageTools.versions.pair(m);},
-    page_watches(m){pageTools.versions.update(m);},
-    material_image(m){pageTools.photo.preview(m);},
-    image_editor(m){pageTools.photo.start(m);},
-    image_continue(m){pageTools.photo.chunk(m);},
-    tool_result(m){pageTools.result(m);},
+    work_ready(m) { hub.ready(m);dp.peek()?.projects();batch.setAgenda(m.agenda);if(pageTools.peek()||m.previews||m.pins?.length)pageTools.use(v=>v.ready());
+      widgets.draw(); },
+    preview_image(m){pageTools.peek()?.preview(m);},
+    qr_code(m){pageTools.use(v=>v.qr(m));},
+    study_state(m){pageTools.peek()?.study.update(m);},
+    quote_draft(m){pageTools.use(v=>v.study.draft(m));},
+    study_changed(m){pageTools.peek()?.study.changed(m);},
+    article_matches(m){pageTools.peek()?.matches(m);},
+    reader_text(m){pageTools.use(v=>v.read(m));},
+    offline_list(m){pageTools.peek()?.list(m);},
+    article_pair(m){pageTools.peek()?.versions.pair(m);},
+    page_watches(m){pageTools.peek()?.versions.update(m);},
+    material_image(m){pageTools.use(v=>v.photo.use(editor=>editor.preview(m)));},
+    image_editor(m){pageTools.use(v=>v.photo.use(editor=>editor.start(m)));},
+    image_continue(m){pageTools.peek()?.photo.peek()?.chunk(m);},
+    tool_result(m){pageTools.use(v=>v.result(m));},
     work_state(m) { hub.update(m); },
     notices(m) { hub.notices(m); },
     markdown_saved() { hub.context.info(uiLanguage==='en'?'Markdown file saved.':'Файл Markdown сохранён.'); },

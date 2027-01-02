@@ -9,6 +9,9 @@ use crate::{
 
 impl App {
     pub(super) fn push_agent_config(&self) {
+        if !self.modules.assistant {
+            return;
+        }
         let config = self.assistant.view();
         for win in &self.wins {
             if !win.private && self.only.is_none_or(|id| id == win.id) {

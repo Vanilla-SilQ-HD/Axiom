@@ -131,7 +131,7 @@ impl App {
         if let Some(webview) = &tab.webview {
             tools::set_muted(webview, tab.engine_muted());
         }
-        self.push_state();
+        self.push_tab(id);
     }
 
     /// Ползунок в меню вкладки и колесо над значком динамика. Звук не включает и не
@@ -154,7 +154,7 @@ impl App {
             }
         }
         self.session_dirty = true;
-        self.push_state();
+        self.push_tab(id);
     }
 
     /// Громкость вкладки — её странице. Новая страница начинает с полной, поэтому
@@ -253,7 +253,7 @@ impl App {
         match tab.sound.heard(playing, Instant::now()) {
             Heard::Lit => {
                 self.sync_memory_level(id);
-                self.push_state();
+                self.push_tab(id);
             }
             // Значок гаснет, только если тишина продлится (паузы в видео, см. `tabs::sound`).
             Heard::Quiet => {
@@ -280,7 +280,7 @@ impl App {
         };
         if tab.sound.settle(Instant::now()) {
             self.sync_memory_level(id);
-            self.push_state();
+            self.push_tab(id);
         }
     }
 
@@ -317,6 +317,9 @@ impl App {
             return;
         }
         self.win_mut().minimized = minimized;
+        self.send(&ToUi::Power {
+            budget: self.power.budget(&self.settings).for_window(minimized),
+        });
         let win = self.win().id;
         tab_webview::set_background(&self.win().ui, minimized);
         // Панель ИИ — если она открыта: спрятанная и в развёрнутом окне не на экране.

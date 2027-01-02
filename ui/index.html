@@ -8,26 +8,11 @@
 <title>Silqo</title>
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="history.css">
-<link rel="stylesheet" href="tasks.css">
-<link rel="stylesheet" href="dlpage.css">
 <link rel="stylesheet" href="passwords.css">
-<link rel="stylesheet" href="tab-library.css">
 <link rel="stylesheet" href="desk.css">
-<link rel="stylesheet" href="center.css">
-<link rel="stylesheet" href="studio.css">
-<link rel="stylesheet" href="study.css">
-<link rel="stylesheet" href="photo.css">
-<link rel="stylesheet" href="planner.css">
-<link rel="stylesheet" href="tour.css">
-<link rel="stylesheet" href="tab-map.css">
-<link rel="stylesheet" href="download-filters.css">
 <link rel="stylesheet" href="batch.css">
-<link rel="stylesheet" href="page-tools.css">
 <link rel="stylesheet" href="hub.css">
-<link rel="stylesheet" href="workbench.css">
 <link rel="stylesheet" href="personal.css">
-<link rel="stylesheet" href="sync.css">
 <style id="userCss"></style>
 </head>
 <body>
@@ -318,7 +303,7 @@
         <p>Создайте ключ один раз и сохраните его отдельно. Введите тот же ключ на других устройствах. Восстановить его через сервер нельзя.</p>
       </div>
       <label id="syncRemember" hidden><input type="checkbox" id="syncKept"><span>Я сохранил ключ отдельно</span></label>
-      <label class="sync-check"><input type="checkbox" id="syncAuto"><span>Повторять каждые 5 минут до выхода из Silqo</span></label>
+      <label class="sync-check"><input type="checkbox" id="syncAuto"><span>Повторять каждые 5 минут, при экономии энергии или свёрнутых окнах раз в 10 минут</span></label>
       <label class="sync-check"><input type="checkbox" id="syncStore"><span>Запомнить подключение под защитой ОС</span></label>
       <p class="syncHint" id="syncStoreHint" hidden>Сохранённое подключение доступно всем, кто может войти в вашу учётную запись ОС.</p>
       <label class="sync-check" id="syncBootChoice" hidden><input type="checkbox" id="syncBoot"><span>Подключаться при запуске Silqo</span></label>
@@ -485,12 +470,10 @@
   </form>
 </dialog>
 <script src="i18n.js"></script>
+<script src="features.js"></script>
+<script src="search.js"></script>
 <script src="icons.js"></script>
 <script src="motion.js"></script>
-<script src="assistant-settings.js"></script>
-<script src="agent.js"></script>
-<script src="helper.js"></script>
-<script src="settings.js"></script>
 <script src="downloads.js"></script>
 <script src="island.js"></script>
 <script src="update.js"></script>
@@ -498,9 +481,6 @@
 <script src="zoom.js"></script>
 <script src="snapshot.js"></script>
 <script src="newtab.js"></script>
-<script src="history.js"></script>
-<script src="tasks.js"></script>
-<script src="dlpage.js"></script>
 <script src="tabmenu.js"></script>
 <script src="bookmarks.js"></script>
 <script src="applink.js"></script>
@@ -509,30 +489,15 @@
 <script src="adblock.js"></script>
 <script src="warp.js"></script>
 <script src="profiles.js"></script>
-<script src="recovery.js"></script>
-<script src="tab-library.js"></script>
 <script src="barfit.js"></script>
 <script src="vertical-tabs.js"></script>
 <script src="desk.js"></script>
-<script src="center.js"></script>
 <script src="personal.js"></script>
-<script src="sync.js"></script>
 <script src="hub.js"></script>
-<script src="page-tools.js"></script>
-<script src="devices.js"></script>
 <script src="panes.js"></script>
-<script src="photo.js"></script>
-<script src="versions.js"></script>
-<script src="planner.js"></script>
-<script src="workspace.js"></script>
-<script src="tour.js"></script>
 <script src="address.js"></script>
-<script src="tab-map.js"></script>
-<script src="workbench.js"></script>
-<script src="download-filters.js"></script>
+<script src="tab-memory.js"></script>
 <script src="batch.js"></script>
-<script src="study.js"></script>
-<script src="studio.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

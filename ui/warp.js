@@ -160,10 +160,11 @@ function createWarp(ax) {
   }
 
   // Раз в секунду — только цифры таймера: перерисовка окошка заново запускала бы анимации.
+  activity.watch(()=>{if(cardOpen())tick();});
   function tick() {
     clearInterval(ticker);
     ticker = 0;
-    if (!curStep() || V.step === 'cancel') return;
+    if (!activity.visible() || !curStep() || V.step === 'cancel') return;
     ticker = setInterval(() => {
       const t = card.querySelector('[data-t]');
       if (!cardOpen() || !t) { clearInterval(ticker); ticker = 0; return; }

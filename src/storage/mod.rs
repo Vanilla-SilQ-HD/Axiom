@@ -187,8 +187,28 @@ fn write_limited(path: &Path, bytes: &[u8], limit: u64) -> Result<()> {
     file.sync_all()
         .with_context(|| format!("запись {}", tmp.display()))?;
     drop(file);
-    fs::rename(&tmp, path).with_context(|| format!("замена {}", path.display()))?;
-    Ok(())
+    #[cfg(windows)]
+    let replaced = retry_replace(|| fs::rename(&tmp, path));
+    #[cfg(not(windows))]
+    let replaced = fs::rename(&tmp, path);
+    replaced.with_context(|| format!("замена {}", path.display()))
+}
+
+#[cfg(windows)]
+fn retry_replace(mut replace: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    // Короткое чтение без FILE_SHARE_DELETE даёт 32 для временного файла
+    // и 5 для целевого. Повторяем только замену, сохраняя исходный файл.
+    let mut result = replace();
+    for ms in [2, 8] {
+        match &result {
+            Err(err) if matches!(err.raw_os_error(), Some(5 | 32 | 33)) => {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                result = replace();
+            }
+            _ => break,
+        }
+    }
+    result
 }
 
 /// Папка в профиле, которую видит только владелец: на Unix `0700`.
@@ -333,6 +353,48 @@ mod tests {
             Paths::profile_root(Some(portable.clone().into_os_string()))?,
             portable
         );
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn replace_survives_short_windows_file_locks() -> anyhow::Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("journal.json");
+        let tmp = path.with_extension("json.tmp");
+        for lock in [&tmp, &path] {
+            fs::write(&path, "old")?;
+            fs::write(&tmp, "new")?;
+            let mut reader = Some(fs::OpenOptions::new().read(true).share_mode(1).open(lock)?);
+            let mut attempts = 0;
+            retry_replace(|| {
+                attempts += 1;
+                let result = fs::rename(&tmp, &path);
+                if let Some(handle) = reader.take() {
+                    assert!(result.is_err());
+                    drop(handle);
+                    assert_eq!(fs::read(&path)?, b"old");
+                }
+                result
+            })?;
+            assert!((2..=3).contains(&attempts));
+            assert_eq!(fs::read(&path)?, b"new");
+        }
+        let reader = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&path)?;
+        assert!(write_json(&path, &42).is_err());
+        drop(reader);
+        assert_eq!(fs::read(&path)?, b"new");
+        let mut attempts = 0;
+        let missing = retry_replace(|| {
+            attempts += 1;
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        });
+        assert!(missing.is_err());
+        assert_eq!(attempts, 1);
         Ok(())
     }
 
