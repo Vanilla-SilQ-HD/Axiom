@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Paths, now_secs, read_json, write_json};
+use super::{Paths, ReadGuard, now_secs, write_json};
 use crate::ipc::Suggestion;
 
 const FILE: &str = "bookmarks.json";
@@ -41,6 +41,7 @@ pub enum ItemRef {
 
 #[derive(Debug, Default, Clone)]
 pub struct Bookmarks {
+    source: ReadGuard,
     items: Vec<Bookmark>,
     // При обновлении панели ищем адрес каждой вкладки. Для больших списков
     // переиспользуем отсортированные номера без копирования строк URL.
@@ -49,13 +50,13 @@ pub struct Bookmarks {
 
 impl Bookmarks {
     pub fn load(paths: &Paths) -> Self {
-        Self {
-            items: read_json(&paths.root.join(FILE)).unwrap_or_default(),
-            ..Self::default()
-        }
+        let mut list = Self::default();
+        list.items = list.source.load(&paths.root.join(FILE)).unwrap_or_default();
+        list
     }
 
     pub fn save(&self, paths: &Paths) -> anyhow::Result<()> {
+        self.source.check()?;
         write_json(&paths.root.join(FILE), &self.items)
     }
 
@@ -87,21 +88,37 @@ impl Bookmarks {
             .is_ok()
     }
 
-    /// Добавляет или убирает закладку. Возвращает новое состояние.
-    pub fn toggle(&mut self, url: &str, title: &str) -> bool {
+    fn add(&mut self, url: &str, title: &str) {
         self.by_url.take();
-        if let Some(i) = self.items.iter().position(|b| b.url == url) {
-            self.items.remove(i);
-            false
-        } else {
-            self.items.push(Bookmark {
-                url: url.to_string(),
-                title: title.to_string(),
-                folder: String::new(),
-                added: now_secs(),
-            });
-            true
+        self.items.push(Bookmark {
+            url: url.to_string(),
+            title: title.to_string(),
+            folder: String::new(),
+            added: now_secs(),
+        });
+    }
+
+    /// Ctrl+D добавляет одну запись. При сбое достаточно откатить её, без
+    /// клонирования всей библиотеки и её адресного индекса.
+    pub fn add_and_save(&mut self, paths: &Paths, url: &str, title: &str) -> anyhow::Result<()> {
+        if self.contains(url) {
+            return Ok(());
         }
+        self.add(url, title);
+        if let Err(error) = self.save(paths) {
+            self.items.pop();
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn toggle(&mut self, url: &str, title: &str) -> bool {
+        if self.remove(url) {
+            return false;
+        }
+        self.add(url, title);
+        true
     }
 
     // Обмен только добавляет новые адреса в конец. Перед откатом сверяется
@@ -109,6 +126,7 @@ impl Bookmarks {
     pub(super) fn prefix(&self, len: usize) -> Option<Self> {
         Some(Self {
             items: self.items.get(..len)?.to_vec(),
+            source: self.source,
             ..Self::default()
         })
     }
@@ -129,43 +147,39 @@ impl Bookmarks {
     /// (нет — в конец папки). Переносится только то, что есть: адреса и названия
     /// не меняются, у перенесённого меняется только путь папки. Папку нельзя
     /// положить в неё саму, закладку — в корень (корень закладок — это панель).
-    /// `false` — переносить нечего, некуда или всё и так на месте.
-    pub fn move_item(&mut self, what: &ItemRef, to: &[String], before: Option<&ItemRef>) -> bool {
+    /// `None` — переносить нечего, некуда или всё и так на месте.
+    fn moved(
+        &self,
+        what: &ItemRef,
+        to: &[String],
+        before: Option<&ItemRef>,
+    ) -> Option<Vec<Bookmark>> {
         let mut tree = Tree::build(&self.items);
-        let Some(dest) = tree.find(to) else {
-            return false;
-        };
-        let Some(kid) = tree.resolve(what, &self.items) else {
-            return false;
-        };
+        let dest = tree.find(to)?;
+        let kid = tree.resolve(what, &self.items)?;
         let from = match kid {
             Kid::Mark(i) if dest != ROOT => tree.marks[i],
             Kid::Dir(d) if d != tree.bar && !tree.within(dest, d) => {
                 // Папка «Панель закладок» в корне слилась бы с самой панелью.
                 if dest == ROOT && tree.dirs[d].name == BAR {
-                    return false;
+                    return None;
                 }
                 Some(tree.dirs[d].parent)
             }
             _ => None,
         };
-        let Some(from) = from else {
-            return false;
-        };
+        let from = from?;
         let anchor = match before.map(|r| tree.resolve(r, &self.items)) {
             None => None,
             Some(Some(b)) if b != kid => Some(b),
             // Перед собой — остаётся на месте; перед тем, чего нет, — не туда.
-            Some(_) => return false,
+            Some(_) => return None,
         };
         tree.dirs[from].kids.retain(|k| *k != kid);
         let kids = &mut tree.dirs[dest].kids;
         let at = match anchor {
             None => kids.len(),
-            Some(b) => match kids.iter().position(|k| *k == b) {
-                Some(at) => at,
-                None => return false,
-            },
+            Some(b) => kids.iter().position(|k| *k == b)?,
         };
         kids.insert(at, kid);
         if let Kid::Dir(d) = kid {
@@ -193,9 +207,30 @@ impl Bookmarks {
                 .filter(|(_, placed)| !**placed)
                 .map(|(b, _)| b.clone()),
         );
-        if items == self.items {
-            return false;
+        (items != self.items).then_some(items)
+    }
+
+    pub fn move_and_save(
+        &mut self,
+        paths: &Paths,
+        what: &ItemRef,
+        to: &[String],
+        before: Option<&ItemRef>,
+    ) -> anyhow::Result<()> {
+        if let Some(items) = self.moved(what, to, before) {
+            self.source.check()?;
+            write_json(&paths.root.join(FILE), &items)?;
+            self.by_url.take();
+            self.items = items;
         }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn move_item(&mut self, what: &ItemRef, to: &[String], before: Option<&ItemRef>) -> bool {
+        let Some(items) = self.moved(what, to, before) else {
+            return false;
+        };
         self.by_url.take();
         self.items = items;
         true
@@ -414,6 +449,39 @@ mod tests {
             items,
             ..Bookmarks::default()
         }
+    }
+
+    #[test]
+    fn failed_add_or_move_leaves_the_list_and_index_unchanged() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths::open(dir.path().join("profile"))?;
+        let file = paths.root.join(FILE);
+        let mut list = list((0..300).map(|i| mark(&format!("page-{i}"), "")).collect());
+        let before = list.items.clone();
+        let url = "https://new.example/";
+        assert!(list.contains("https://page-298.example/"));
+        let last = at(&list, "page-299");
+        let first = at(&list, "page-0");
+        let bar = path_of(&[PZ]);
+        std::fs::create_dir(&file)?;
+        assert!(list.add_and_save(&paths, url, "New").is_err());
+        assert!(!list.contains(url));
+        assert!(
+            list.move_and_save(&paths, &last, &bar, Some(&first))
+                .is_err()
+        );
+        assert_eq!(list.items(), before);
+        assert!(list.contains("https://page-298.example/"));
+        let mut blocked = Bookmarks::load(&paths);
+        std::fs::rename(&file, paths.root.join("blocked"))?;
+        list.move_and_save(&paths, &last, &bar, Some(&first))?;
+        list.add_and_save(&paths, url, "New")?;
+        assert!(blocked.add_and_save(&paths, url, "Replace").is_err());
+        let actual = Bookmarks::load(&paths);
+        assert_eq!(actual.items(), list.items());
+        assert_eq!(actual.items()[0].title, "page-299");
+        assert_eq!(actual.items().len(), 301);
+        Ok(())
     }
 
     #[test]

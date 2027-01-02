@@ -148,6 +148,34 @@ fn on_battery() -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn memory_pressure_changes_limits_without_mutating_settings() {
+        const MIB: u64 = 1 << 20;
+        let mut source = Source::default();
+        let mut settings = crate::settings::Settings::default();
+        settings.live_tabs = 5;
+        settings.sleep_minutes = 10;
+        settings.memory_saver = false;
+        for (free, keep, seconds) in [
+            (1900, 5, 600),
+            (1100, 2, 60),
+            (500, 1, 30),
+            (700, 1, 30),
+            (820, 2, 60),
+            (1440, 2, 60),
+            (1700, 5, 600),
+        ] {
+            source.pressure = source.pressure.sample(Some((free * MIB, 8192 * MIB)));
+            let budget = source.budget(&settings).for_window(true);
+            assert_eq!(
+                (budget.keep, budget.idle()),
+                (keep, Some(Duration::from_secs(seconds)))
+            );
+            assert!(budget.minimized && !budget.energy);
+        }
+        assert_eq!((settings.live_tabs, settings.sleep_minutes), (5, 10));
+    }
+
+    #[test]
     fn adaptive_limits_do_not_enable_opted_out_timers() {
         let normal = Budget::new(Energy::Off, false, false, 5, 8);
         let low = normal.adapt(Pressure::Low);

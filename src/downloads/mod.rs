@@ -32,7 +32,7 @@ pub use self::webkit::{cancel, install, start, supports_queue};
 #[cfg(windows)]
 pub use self::webview2::{cancel, install, keep, poll, set_paused, start};
 use crate::{
-    storage::{Paths, now_secs, read_json, write_json},
+    storage::{Paths, ReadGuard, now_secs, write_json},
     tabs::TabId,
 };
 
@@ -206,6 +206,7 @@ pub enum Prune {
 /// Список загрузок, новые — первыми.
 #[derive(Default)]
 pub struct Downloads {
+    source: ReadGuard,
     pub preferences: queue::Preferences,
     pub prefs_invalid: bool,
     items: Vec<Download>,
@@ -214,7 +215,8 @@ pub struct Downloads {
 
 impl Downloads {
     pub fn load(paths: &Paths) -> Self {
-        let mut items: Vec<Download> = read_json(&paths.root.join(FILE)).unwrap_or_default();
+        let mut source = ReadGuard::default();
+        let mut items: Vec<Download> = source.load(&paths.root.join(FILE)).unwrap_or_default();
         items.truncate(MAX_ITEMS);
         for item in &mut items {
             item.id = next_id();
@@ -239,6 +241,7 @@ impl Downloads {
         }
         let prefs = queue::Preferences::load(paths);
         Self {
+            source,
             prefs_invalid: prefs.is_none(),
             preferences: prefs.unwrap_or_default(),
             items,
@@ -250,6 +253,7 @@ impl Downloads {
         if !self.dirty {
             return Ok(());
         }
+        self.source.check()?;
         let kept: Vec<&Download> = self.items.iter().filter(|d| !d.private).collect();
         write_json(&paths.root.join(FILE), &kept)?;
         self.dirty = false;
@@ -962,6 +966,23 @@ mod tests {
             private,
         });
         id
+    }
+
+    #[test]
+    fn blocked_list_cannot_replace_the_previous_downloads() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths {
+            root: dir.path().to_owned(),
+        };
+        let file = paths.root.join(FILE);
+        std::fs::create_dir(&file)?;
+        let mut store = Downloads::load(&paths);
+        std::fs::rename(&file, paths.root.join("busy"))?;
+        std::fs::write(&file, b"still here")?;
+        started(&mut store, None);
+        assert!(store.save_if_dirty(&paths).is_err());
+        assert_eq!(std::fs::read(&file)?, b"still here");
+        Ok(())
     }
 
     #[test]

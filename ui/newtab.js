@@ -207,31 +207,40 @@ function createNewtab(ax) {
   let undoTimer;
   // Что сделать по «Вернуть».
   let undoFn = null;
+  // «Вернуть» может прийти и до окончания анимации. Тогда действие ещё
+  // не отправлено, и отменять его второй командой в Rust нельзя.
+  function fadeTiles(tiles, apply, undo) {
+    for (const tile of tiles) tile.classList.add('out');
+    const restore = () => { for (const tile of tiles) tile.classList.remove('out'); };
+    let pending = setTimeout(() => {
+      pending = null;
+      apply();
+      // Подстраховка, если сайт уже убран в другом окне и список не изменился.
+      setTimeout(restore, 1500);
+    }, ax.ms(180));
+    return () => {
+      if (pending === null) undo();
+      else { clearTimeout(pending); restore(); }
+    };
+  }
   function removeTile(tile) {
     const url = tile.dataset.url;
     const name = tile.querySelector('.tl').textContent;
     const s = siteOf(tile);
     const pinned = !!s?.pinned;
-    tile.classList.add('out');
-    // Плитка тает, потом Rust присылает новый список: на её место встаёт следующий сайт.
-    // Открепленный частый сайт вернётся на своё место среди частых.
-    setTimeout(() => ax.send(pinned ? { cmd: 'unpin_site', url } : { cmd: 'hide_site', url, hidden: true }), ax.ms(180));
-    // Если ответ не пришёл (сайт уже был убран), плитка не должна остаться невидимой.
-    setTimeout(() => { if (tile.isConnected) tile.classList.remove('out'); }, ax.ms(180) + 1500);
+    const cmd = pinned ? { cmd: 'unpin_site', url } : { cmd: 'hide_site', url, hidden: true };
     // «Вернуть» ставит закреплённый сайт на прежнее место с прежним названием.
     const undoCmd = pinned
       ? { cmd: 'pin_site', url, title: customTitle(s), at: sites.filter((x) => x.pinned).indexOf(s) }
       : { cmd: 'hide_site', url, hidden: false };
-    showUndo(`${ax.esc(name)} ${pinned ? uiText('откреплён') : uiText('убран с новой вкладки')}`, () => ax.send(undoCmd));
+    showUndo(`${ax.esc(name)} ${pinned ? uiText('откреплён') : uiText('убран с новой вкладки')}`,
+      fadeTiles([tile], () => ax.send(cmd), () => ax.send(undoCmd)));
   }
   // «Не показывать частые сайты»: все плитки из истории тают разом, остаются закреплённые и «+».
   // Включить их снова — «Вернуть» или «Настройки → Главная → Часто посещаемые сайты».
   function hideFrequent() {
     const gone = [...tileEls.values()].filter((el) => !siteOf(el)?.pinned);
-    gone.forEach((el) => el.classList.add('out'));
-    setTimeout(() => ax.setFrequent(false), ax.ms(180));
-    setTimeout(() => gone.forEach((el) => { if (el.isConnected) el.classList.remove('out'); }), ax.ms(180) + 1500);
-    showUndo(uiText('Частые сайты скрыты'), () => ax.setFrequent(true));
+    showUndo(uiText('Частые сайты скрыты'), fadeTiles(gone, () => ax.setFrequent(false), () => ax.setFrequent(true)));
   }
   function showUndo(html, fn) {
     undoFn = fn;
@@ -627,6 +636,10 @@ function createNewtab(ax) {
     configure,
     render,
     onImported,
+    onSaveError() {
+      hideUndo();
+      for (const tile of tileEls.values()) tile.classList.remove('out');
+    },
     onSystem,
     input,
     anchor: () => field,

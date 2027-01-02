@@ -32,7 +32,7 @@ test('Startup asset budget and registrations', () => {
   }
   const bytes = initial.reduce((total,file)=>total+Buffer.byteLength(read(assets.get(file).file)),0);
   console.log('Initial JS + CSS',initial.length,'assets,',bytes,'bytes');
-  assert(initial.length<=46 && bytes<=1120*1024,'Check for new eager dependencies or embeds');
+  assert(initial.length<=36 && bytes<=1100*1024,'Check for new eager dependencies or embeds');
   for(const name of new Set(assets.keys())){
     if(!name.endsWith('.js') || name.startsWith('profile'))continue;
     const source=read(assets.get(name).file);
@@ -140,10 +140,96 @@ function bootstrap() {
   addEventListener('error',e=>failures.push(e.message||'UI error'));
   addEventListener('unhandledrejection',e=>failures.push(String(e.reason)));
   window.silqoModules=Object.freeze({
-    assistant:false,sync:false,tabs:false,map:false,projects:false,tools:false
+    assistant:false,sync:false,tabs:location.search.includes('library=1'),map:false,projects:false,tools:false
   });
   window.calls=[];
   window.ipc={postMessage:s=>calls.push(JSON.parse(s))};
+}
+
+// Simulate actual save replies, including a second edit while the first is in flight.
+function checkNoteClose(recv, assert) {
+  const el=id=>document.getElementById(id);
+  const close=tab=>recv({type:'finish_notebook',tab});
+  const save=()=>calls.filter(c=>c.cmd==='notebook'&&c.action.op==='save').at(-1);
+  const unsaved=()=>calls.filter(c=>c.cmd==='notebook'&&c.action.op==='unsaved').map(c=>c.action.value);
+  const closing=()=>calls.filter(c=>c.cmd==='close_tab'||(c.cmd==='window'&&c.action==='close'));
+  const input=text=>{
+    el('noteBody').value=text;
+    el('noteBody').dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  const open=()=>{
+    el('deskBtn').click();
+    document.querySelector('#deskNav [data-view="notes"]').click();
+    recv({type:'notebook',entries:[]});
+    el('deskAdd').click();
+  };
+  const reply=(call,error)=>recv({type:'notebook_change',request:call.request,error,
+    entry:error?null:{...call.action,id:'local',version:'v'+call.request}});
+  open();
+  input('First');
+  close(null);
+  const first=save();
+  assert(first?.action.body==='First'&&!closing().length,'Window closed before save');
+  input('Final');
+  close(null);
+  reply(first);
+  const last=save();
+  assert(last.action.id==='local'&&last.action.body==='Final'&&!closing().length,'Pending note changes were lost');
+  reply(last,'storage');
+  assert(unsaved().join()==='true','Update could restart over unsaved changes');
+  assert(!closing().length&&el('noteBody').value==='Final'&&!el('deskMessage').hidden,'Lost draft after write error');
+  close(null);
+  reply(save());
+  assert(closing().length===1&&closing()[0].action==='close','Failed to close after retry');
+  assert(unsaved().join()==='true,false','Successful retry left unsaved marker');
+  const stop=calls.findLastIndex(c=>c.cmd==='notebook'&&c.action.op==='watch'&&!c.action.open);
+  assert(stop>0&&stop<calls.indexOf(closing()[0]),'Repeated close request would loop');
+  open();
+  input('Conflict');
+  close(1);
+  reply(save(),'changed');
+  assert(closing().length===1&&!el('deskDiscard').hidden&&el('noteBody').value==='Conflict','Closed conflicted note');
+  el('deskSave').click();
+  assert(!save().action.id&&save().action.body==='Conflict','Lost conflict copy');
+  close(1);
+  reply(save());
+  assert(closing().length===2&&closing()[1].cmd==='close_tab'&&closing()[1].id===1,'Wrong tab closed');
+}
+
+// Exercise a real lazy dialog in a separate window with the tab module enabled.
+function probeLibrary() {
+  const recv=window.silqo.recv;
+  const power=minimized=>recv({type:'power',budget:{minimized,energy:false,keep:4}});
+  const tab={id:1,window:1,here:true,web:true,url:'https://example.test/',title:'Inbox'};
+  const list=()=>recv({type:'library_tabs',tabs:[{...tab}],recent:[]});
+  const update=title=>recv({type:'library_title',id:1,title});
+  const rows=document.getElementById('libraryRows');
+  list();
+  const first=rows.querySelector('.lib-main');
+  if(!first)throw new Error('Library did not open');
+  first.focus();
+  power(true);
+  const observer=new MutationObserver(()=>{});
+  observer.observe(rows,{attributes:true,childList:true,subtree:true});
+  for(let i=0;i<60;i++)update('Unread '+i);
+  if(observer.takeRecords().length)throw new Error('Updated a minimized library');
+  power(false);
+  if(document.activeElement!==first || first.querySelector('b').textContent!=='Unread 59' ||
+    observer.takeRecords().length>2)throw new Error('Lost library focus or replayed intermediate titles');
+  observer.disconnect();
+  power(true);
+  update('Stale');
+  list();
+  power(false);
+  if(rows.querySelector('b').textContent!=='Inbox')throw new Error('Outdated title after a full refresh');
+  const search=document.getElementById('libraryQuery');
+  search.value='pending';
+  search.dispatchEvent(new Event('input'));
+  if(rows.querySelector('.lib-row'))throw new Error('Unexpected search match');
+  update('Pending');
+  if(rows.querySelector('.lib-main b')?.textContent!=='Pending')throw new Error('Search result missing');
+  if(failures.length)throw new Error(failures.join(' '));
+  return 'library titles and focus';
 }
 
 function probe() {
@@ -155,6 +241,9 @@ function probe() {
   }
   const history=document.querySelector('.nt-hist');
   assert(getComputedStyle(history).position==='absolute','New tab requires history to load');
+  assert(!document.getElementById('content').classList.contains('nt') &&
+    !document.getElementById('clock').textContent && !calls.some(c=>c.cmd==='theme_colors'),
+    'Rendered a placeholder before settings and session restoration');
   const started=performance.now();
   const tabs=Array.from({length:2000},(_,i)=>({
     id:i+1,space:1,url:'https://example.test/'+i,favicon:0,
@@ -178,19 +267,53 @@ function probe() {
   assert(mutations.length>0&&mutations.length<700,'Excessive tab strip writes');
   assert(mutations.every(r=>last.contains(r.target)),'Touched another tab');
   assert(first===strip.querySelector('.tab.on')&&last.querySelector('.tt').textContent==='Updated 39','Selection or title');
+  const title=(id,title)=>recv({type:'tab_title',id,title});
+  first.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:120,clientY:45}));
+  const menu=document.querySelector('#tabm.on');
+  const caption=menu?.querySelector('.tm-caption');
+  assert(caption,'Missing tab menu');
+  menu.scrollTop=24;
+  const scroll=menu.scrollTop;
+  observer.takeRecords();
+  const addressBar=new MutationObserver(()=>{});
+  addressBar.observe(document.getElementById('omni'),{attributes:true,childList:true,subtree:true});
+  for(let n=0;n<40;n++)title(1,'Inbox '+n);
+  const titleWrites=observer.takeRecords();
+  assert(titleWrites.length>0&&titleWrites.length<=120&&titleWrites.every(r=>first.contains(r.target)&&
+    (r.type!=='attributes'||r.attributeName==='data-label'||r.attributeName==='title')),
+    'Title counter affected other tabs');
+  assert(!addressBar.takeRecords().length,'Title counter rewrote the address bar');
+  addressBar.disconnect();
+  assert(caption.isConnected&&caption.textContent==='Inbox 39'&&menu.scrollTop===scroll,'Recreated or scrolled tab menu');
+  title(1,'Inbox 39');
+  title(2001,'Already closed');
+  assert(!observer.takeRecords().length&&first.querySelector('.tt').textContent==='Inbox 39','Stale title patch');
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}));
+  observer.takeRecords();
   const power=minimized=>recv({type:'power',budget:{minimized,energy:false,keep:4}});
   power(true);
   patch('While minimized');
+  title(1,'Updated offline');
   assert(!observer.takeRecords().length,'Rendered background change in minimized window');
   power(false);
   assert(last.querySelector('.tt').textContent==='While minimized','Late change lost');
+  assert(first.querySelector('.tt').textContent==='Updated offline','Minimized title lost');
   observer.disconnect();
+  checkNoteClose(recv,assert);
+  const input=document.activeElement;
+  recv({type:'toast',text:'Не удалось сохранить вкладки. Проверьте доступ к профилю и место на диске.'});
+  const notice=document.getElementById('omniMsg');
+  const rect=notice.getBoundingClientRect();
+  assert(notice.clientWidth>0&&rect.left>=0&&rect.top>=0&&rect.right<=innerWidth+1&&rect.bottom<=innerHeight+1&&
+    notice.scrollWidth<=notice.clientWidth+1&&notice.scrollHeight<=notice.clientHeight+1,'Clipped profile warning');
+  assert(input===document.activeElement,'Warning stole keyboard focus');
   // Deliver the next frame after the Ctrl+L command and the first input event.
   const raf=window.requestAnimationFrame, scheduled=[];
   window.requestAnimationFrame=fn=>{scheduled.push(fn);return -scheduled.length;};
   try {
     const blank={id:2001,space:1,url:'silqo://newtab',title:'New tab'};
-    recv({type:'state',tabs:[tabs[0],blank],active:blank.id,space:1,spaces:[{id:1,name:'Main'}],groups:[]});
+    const top_sites=[{url:location.origin+'/guide',title:'Guide',pinned:true}];
+    recv({type:'state',tabs:[tabs[0],blank],active:blank.id,space:1,spaces:[{id:1,name:'Main'}],groups:[],top_sites});
     recv({type:'hotkey',action:'focus_omnibox'});
     const address=document.getElementById('omniInput');
     address.value='@tabs guide';
@@ -199,17 +322,49 @@ function probe() {
     for(const frame of scheduled)frame(performance.now());
     assert(document.activeElement===address && address.value==='@tabs guide','New tab stole address focus');
   } finally { window.requestAnimationFrame=raf; }
+  const tile=document.querySelector('#tiles .tile.pinned');
+  tile.querySelector('.tile-x').click();
+  document.querySelector('#ntUndo [data-undo]').click();
+  assert(!tile.classList.contains('out')&&!calls.some(c=>c.cmd==='pin_site'||c.cmd==='unpin_site'),
+    'Undo sent before the pending unpin');
+  recv({type:'tiles_error'});
+  assert(!document.querySelector('#ntUndo.on')&&notice.textContent.includes('save new tab shortcuts'),
+    'New tab write error hidden');
+  recv({type:'settings',settings:{ui_language:'en',onboarded:true,appearance:{layout:'two',speed:0,island:true}}});
+  const movie={...tabs[1],id:2010,sleeping:false,audible:true};
+  recv({type:'state',tabs:[tabs[0],movie],active:1,space:1,spaces:[{id:1,name:'Main'}],groups:[]});
+  const player=title=>recv({type:'media',id:movie.id,info:{title,video:true,playing:true,toggle:true}});
+  player('First chapter');
+  const label=document.querySelector('.isl-t');
+  assert(label.textContent==='First chapter','Background player missing');
+  const playerUpdates=new MutationObserver(()=>{});
+  for(const node of [document.querySelector('.isl'),strip]){
+    playerUpdates.observe(node,{subtree:true,attributes:true,childList:true});
+  }
+  for(let n=0;n<40;n++)player('First chapter');
+  assert(!playerUpdates.takeRecords().length,'Unchanged player moved the tab strip');
+  playerUpdates.disconnect();
+  player('Second chapter');
+  assert(label.textContent==='Second chapter','Player metadata ignored');
   assert(!calls.some(c=>['agent_ask','library','page_tool','devices','sync','ai'].includes(c.cmd)),'Disabled service was used');
   assert(failures.length===0,failures.join(' '));
-  return '2000 tabs '+(ready-started).toFixed(1)+'ms, 40 patches '+elapsed.toFixed(1)+'ms, '+mutations.length+' writes';
+  return titleWrites.length+' title writes, 2000 tabs '+(ready-started).toFixed(1)+'ms, 40 patches '+elapsed.toFixed(1)+'ms, '+mutations.length+' writes';
 }
 
-test('2000 tabs, incremental updates, minimized window and disabled modules', async t=>{
+test('2000 tabs, live titles, minimization, notes, undo, media and disabled modules', async t=>{
   const chrome=process.env.CHROME_BIN;
   if(!chrome){t.skip('Set CHROME_BIN to run the rendering checks');return;}
   const csp=rust.match(/const CSP: &str = "([\s\S]*?)";/)[1].replace(/\\\r?\n\s*/g,'');
   const scripts=new Map([['boot.js','('+bootstrap+')();'],['probe.js',
-    'try{document.title="PASS "+('+probe+')()}catch(e){document.title="FAIL "+e.message}']]);
+    checkNoteClose+'\n'+probeLibrary+'\n'+probe+`
+    function run(fn){
+      try{document.title='PASS '+fn();}catch(e){document.title='FAIL '+e.message;}
+    }
+    if(window.silqoModules.tabs){
+      document.getElementById('libraryBtn').click();
+      addEventListener('load',()=>run(probeLibrary));
+    }else run(probe);
+    `]]);
   const requested=new Set();
   const server=http.createServer((req,res)=>{
     const name=req.url.slice(1).split('?')[0];
@@ -224,16 +379,21 @@ test('2000 tabs, incremental updates, minimized window and disabled modules', as
     else res.end(scripts.get(name));
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
-  try{
+  async function check(query){
     const profile=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP||os.tmpdir(),'silqo-ui-'));
     const {stdout}=await promisify(execFile)(chrome,[
-      '--headless','--disable-sync','--disable-extensions','--disable-background-networking',
+      '--headless','--window-size=1440,800','--disable-sync','--disable-extensions','--disable-background-networking',
       '--no-default-browser-check','--no-first-run','--disable-component-update',
-      '--user-data-dir='+profile,'--dump-dom','http://127.0.0.1:'+server.address().port+'/index.html?lang=en'
+      '--user-data-dir='+profile,'--dump-dom','http://127.0.0.1:'+server.address().port+'/index.html?lang=en'+query
     ],{maxBuffer:24*1024*1024,timeout:60000,windowsHide:true});
     const result=stdout.match(/<title>(.*?)<\/title>/)?.[1];
     assert.match(result||'No UI result',/^PASS /);
-    for(const file of optional)assert(!requested.has(file+'.js'),'Early '+file);
     console.log(result);
+  }
+  try{
+    await check('');
+    for(const file of optional)assert(!requested.has(file+'.js'),'Early '+file);
+    await check('&library=1');
+    assert(requested.has('tab-library.js'),'Library module was not loaded');
   }finally{server.close();}
 });

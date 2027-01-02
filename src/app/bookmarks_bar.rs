@@ -65,10 +65,11 @@ impl App {
         to: &[String],
         before: Option<&ItemRef>,
     ) {
-        if self.bookmarks.move_item(what, to, before)
-            && let Err(err) = self.bookmarks.save(&self.paths)
-        {
+        if let Err(err) = self.bookmarks.move_and_save(&self.paths, what, to, before) {
             eprintln!("закладки не сохранены: {err:#}");
+            self.send(&ToUi::Toast {
+                text: "Не удалось сохранить закладки",
+            });
         }
         self.push_bookmarks();
     }

@@ -36,9 +36,15 @@ impl App {
     }
 
     fn edit_notebook(&mut self, request: u32, action: NotebookAction) -> Result<(), Error> {
+        if let NotebookAction::Unsaved { value } = action {
+            self.win_mut().notebook_unsaved = self.win().notebook_open && value;
+            return Ok(());
+        }
         if let NotebookAction::Watch { open } = action {
             self.win_mut().notebook_open = open;
-            if open {
+            if !open {
+                self.win_mut().notebook_unsaved = false;
+            } else {
                 let book = Notebook::load(&self.paths)?;
                 self.send_to(
                     self.cur,
@@ -83,7 +89,7 @@ impl App {
                 self.new_tab(Some(link));
                 return Ok(());
             }
-            NotebookAction::Watch { .. } => return Ok(()),
+            NotebookAction::Watch { .. } | NotebookAction::Unsaved { .. } => return Ok(()),
         };
         book.save(&self.paths)?;
         self.invalidate_search();

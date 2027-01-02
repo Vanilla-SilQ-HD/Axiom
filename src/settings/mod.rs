@@ -56,6 +56,8 @@ impl ThemeColors {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(skip)]
+    source: storage::ReadGuard,
     /// Профили до Preview 45 при первом запуске сохраняют весь прежний набор.
     #[serde(default = "Modules::pro", deserialize_with = "identity::lenient")]
     pub modules: Modules,
@@ -195,6 +197,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            source: storage::ReadGuard::default(),
             modules: Modules::default(),
             appearance: Map::new(),
             ui_language: crate::ui::Language::default(),
@@ -273,12 +276,17 @@ impl Settings {
         }
     }
     pub fn load(paths: &storage::Paths) -> Self {
-        storage::read_json::<Settings>(&paths.root.join(FILE))
+        let mut source = storage::ReadGuard::default();
+        let mut settings = source
+            .load::<Settings>(&paths.root.join(FILE))
             .map(Settings::sanitized)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        settings.source = source;
+        settings
     }
 
     pub fn save(&self, paths: &storage::Paths) -> anyhow::Result<()> {
+        self.source.check()?;
         storage::write_json(&paths.root.join(FILE), self)
     }
 

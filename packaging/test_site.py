@@ -47,7 +47,7 @@ class SilqoSite(unittest.TestCase):
         self.assertEqual(pages.release_notes(None, "en"), [])
 
     def test_pages_match_the_signed_off_tag(self):
-        item = published(45)
+        item = published(50)
         item["assets"][0]["digest"] = "sha256:" + "f0" * 32
         item["assets"][1]["digest"] = "sha256:<script>bad</script>"
         with tempfile.TemporaryDirectory() as output:
@@ -59,7 +59,7 @@ class SilqoSite(unittest.TestCase):
             for folder, lang in [(root, "ru"), (root / "en", "en")]:
                 page = (folder / "index.html").read_text(encoding="utf-8")
                 self.assertIn(f'<html lang="{lang}">', page)
-                self.assertIn("Silqo Preview 45", page)
+                self.assertIn("Silqo Preview 50", page)
                 self.assertIn("Settings → Features" if lang == "en" else "Настройки → Возможности", page)
                 for preset in ("Lite", "Standard", "Pro"):
                     self.assertIn(preset, page)
@@ -86,6 +86,6 @@ class SilqoSite(unittest.TestCase):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--preview":
-        pages.render([published(45)], Path(sys.argv[2]))
+        pages.render([published(50)], Path(sys.argv[2]))
     else:
         unittest.main()

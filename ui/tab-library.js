@@ -32,6 +32,7 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     changed: text('Список изменился. Проверьте обновлённые данные и повторите действие.'),
   };
   let tabs = [];
+  const hiddenTitles = new Map();
   let sessions = [];
   let collections = [];
   let revision = null;
@@ -120,6 +121,7 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     if (dialog.open) dialog.close();
     setOverlay('library', false);
     tabs = [];
+    hiddenTitles.clear();
     sessions = [];
     collections = [];
     recovery.clear();
@@ -253,18 +255,24 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     if (scroll) items[cursor]?.scrollIntoView({ block: 'nearest' });
   }
 
-  function tabList(target) {
-    search.hidden = false;
+  function titleFilter() {
     const words = query.value.toLowerCase().trim().split(/\s+/);
     const includeInternal = query.value.includes(':');
-    const taken = new Set(target?.links.map((l) => l.url));
-    const matches = tabs.filter((t) => {
-      if (target && (!t.web || taken.has(t.url))) return false;
+    if (!words[0]) return () => true;
+    return (t) => {
       // «Silqo» в обычном запросе не должно находить все служебные страницы.
       const address = t.web || includeInternal ? t.url : '';
       const key = [titleOf(t), address, locationOf(t)].join(' ').toLowerCase();
       return words.every((word) => key.includes(word));
-    }).sort((a, b) => Number(b.here) - Number(a.here));
+    };
+  }
+
+  function tabList(target) {
+    search.hidden = false;
+    const matchesQuery = titleFilter();
+    const taken = new Set(target?.links.map((l) => l.url));
+    const matches = tabs.filter((t) => (!target || (t.web && !taken.has(t.url))) && matchesQuery(t))
+      .sort((a, b) => Number(b.here) - Number(a.here));
     const pick = target && ((t) => edit({ kind: 'add_site', id: target.id, tab: tabRef(t) },
       () => show('collections', { kind: 'collection', id: target.id })));
     for (const t of matches.slice(0, pageSize)) tabRow(t, pick);
@@ -494,6 +502,7 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     for (const group of matches) {
       const t = group[0];
       const item = row(webMark(t), titleOf(t), t.url, () => show(section, { kind: 'select', group }));
+      item.dataset.tab = t.id;
       item.append(el('span', 'lib-chip', tabCount(group.length)), glyph('fwd', 'lib-pin'));
     }
     if (matches.length) actionBar(text('Выберите адрес, чтобы проверить вкладки перед закрытием.'));
@@ -583,8 +592,38 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     rows.scrollTop = top;
   }
 
+  // В свёрнутом окне достаточно последнего заголовка каждой вкладки.
+  // После возврата сохраняем фокус на строке, если список не изменился.
+  activity.watch(visible => {
+    if (!visible || !hiddenTitles.size) return;
+    for (const [id, title] of hiddenTitles) updateTitle(id, title);
+    hiddenTitles.clear();
+  });
+
+  function updateTitle(id, title) {
+    if (!dialog.open || incognito) return;
+    if (!activity.visible()) {
+      hiddenTitles.set(id, title);
+      return;
+    }
+    const tab = tabs.find(t => t.id === id);
+    if (!tab || tab.title === title) return;
+    const list = section === 'tabs' || detail?.kind === 'pick';
+    const match = list && query.value.trim() ? titleFilter() : null;
+    const before = match?.(tab);
+    tab.title = title;
+    if (pending || (!list && (section !== 'duplicates' || detail))) return;
+    // Обновляем результаты поиска целиком только при смене состава списка.
+    if (before !== match?.(tab)) { render(); return; }
+    const main = rows.querySelector(`.lib-row[data-tab="${id}"] .lib-main`);
+    if (!main) return;
+    main.querySelector('.lib-copy b').textContent = titleOf(tab);
+    main.title = [titleOf(tab), tab.url, list && locationOf(tab)].filter(Boolean).join('\n');
+  }
+
   function updateTabs(next, recent) {
     if (!dialog.open || incognito) return;
+    hiddenTitles.clear();
     const previous = tabs;
     tabs = next;
     recovery.recent(recent || []);
@@ -620,5 +659,5 @@ function createTabLibrary({ send, setOverlay, toast, incognito, tabNames }) {
     const r = dialog.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
   });
-  return { open, recovery, collect: (t) => open('collections', t), isOpen: () => dialog.open, tabs: updateTabs, list, result, favorites };
+  return { open, recovery, collect: (t) => open('collections', t), isOpen: () => dialog.open, tabs: updateTabs, title: updateTitle, list, result, favorites };
 }

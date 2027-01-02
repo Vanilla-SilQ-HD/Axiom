@@ -5,7 +5,7 @@
 
 use super::App;
 use crate::ipc::{Site, ToUi};
-use crate::storage::pinned::{self, TILES};
+use crate::storage::pinned::{self, Pinned, TILES};
 
 impl App {
     /// Что показать на новой вкладке.
@@ -20,9 +20,10 @@ impl App {
 
     /// Крестик на плитке из истории и «Вернуть».
     pub(super) fn hide_site(&mut self, url: &str, hidden: bool) {
-        if self.history.set_hidden(url, hidden) {
-            self.save_hidden();
-            self.push_state();
+        match self.history.update_hidden(&self.paths, url, hidden) {
+            Ok(true) => self.push_state(),
+            Ok(false) => {}
+            Err(err) => self.tile_error(err),
         }
     }
 
@@ -40,40 +41,44 @@ impl App {
             });
             return;
         };
-        let changed = self.pinned.pin(url.clone(), title, at, replace);
+        let mut next = self.pinned.clone();
+        let changed = next.pin(url.clone(), title, at, replace);
         if !changed && !self.pinned.contains(&url) {
             self.send(&ToUi::Toast {
                 text: "Закреплены все плитки: открепите одну, чтобы добавить сайт",
             });
             return;
         }
-        if changed && let Err(err) = self.pinned.save(&self.paths) {
-            eprintln!("закреплённые сайты не сохранены: {err:#}");
+        if changed && !self.save_pins(next) {
+            return;
         }
-        // Сайт, который закрепили, больше не числится убранным крестиком.
-        let unhidden = self.history.set_hidden(&url, false);
-        if unhidden {
-            self.save_hidden();
-        }
-        if changed || unhidden {
-            self.push_state();
+        match self.history.update_hidden(&self.paths, &url, false) {
+            Ok(unhidden) if changed || unhidden => self.push_state(),
+            Ok(_) => {}
+            Err(err) => self.tile_error(err),
         }
     }
 
     /// «Открепить» и крестик на закреплённой плитке.
     pub(super) fn unpin_site(&mut self, url: &str) {
-        if !self.pinned.unpin(url) {
-            return;
+        let mut next = self.pinned.clone();
+        if next.unpin(url) && self.save_pins(next) {
+            self.push_state();
         }
-        if let Err(err) = self.pinned.save(&self.paths) {
-            eprintln!("закреплённые сайты не сохранены: {err:#}");
-        }
-        self.push_state();
     }
 
-    fn save_hidden(&self) {
-        if let Err(err) = self.history.save_hidden(&self.paths) {
-            eprintln!("плитки не сохранены: {err:#}");
+    fn save_pins(&mut self, next: Pinned) -> bool {
+        if let Err(err) = next.save(&self.paths) {
+            self.tile_error(err);
+            return false;
         }
+        self.pinned = next;
+        true
+    }
+
+    fn tile_error(&self, err: anyhow::Error) {
+        eprintln!("плитки не сохранены: {err:#}");
+        self.send(&ToUi::TilesError);
+        self.push_state();
     }
 }

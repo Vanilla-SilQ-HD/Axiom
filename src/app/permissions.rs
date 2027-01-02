@@ -15,6 +15,10 @@ use crate::{
 
 #[derive(Default)]
 pub(super) struct State {
+    #[cfg(windows)]
+    pub(super) engine_checked: bool,
+    #[cfg(windows)]
+    pub(super) engine_empty: bool,
     /// Читается с диска при первой надобности.
     store: Option<Permissions>,
     /// Решения, принятые в окнах инкогнито: только в памяти, до закрытия последнего
@@ -27,6 +31,24 @@ pub(super) struct State {
     /// «Только сейчас»: до ухода вкладки со страницы.
     once: Vec<(TabId, Option<String>, Perm)>,
     next_id: u64,
+}
+
+#[cfg(windows)]
+impl State {
+    /// Один раз, до первой навигации. Профиль интерфейса и инкогнито сюда не попадают.
+    pub(super) fn read_engine(
+        &mut self,
+        view: &wry::WebView,
+        events: &tao::event_loop::EventLoopProxy<crate::events::UserEvent>,
+    ) {
+        if std::mem::replace(&mut self.engine_checked, true) {
+            return;
+        }
+        let events = events.clone();
+        engine::take_saved(view, move |saved| {
+            let _ = events.send_event(crate::events::UserEvent::PermissionsSaved(saved));
+        });
+    }
 }
 
 struct Shown {
@@ -426,6 +448,12 @@ impl App {
 
     /// Что WebView2 помнил сам: переносим, но своё решение Axiom не перезаписываем.
     pub(super) fn on_permissions_saved(&mut self, saved: Vec<Saved>) {
+        #[cfg(windows)]
+        if saved.is_empty() {
+            self.permissions.engine_empty = true;
+            self.drop_idle_extension_host();
+            return;
+        }
         let mut changed = false;
         for item in saved {
             let store = self.permission_store();

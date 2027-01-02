@@ -395,7 +395,7 @@ impl super::App {
     /// Служебный webview профиля вкладок; закрытый (`drop_idle_extension_host`)
     /// создаётся заново в окне `host_win`.
     pub(super) fn extension_host(&mut self) -> Result<&WebView> {
-        self.extension_host_used = std::time::Instant::now();
+        self.extension_host_used = Some(std::time::Instant::now());
         if self.extension_host.is_none() {
             let look = self.look();
             let at = self
@@ -411,26 +411,47 @@ impl super::App {
             .context("служебный webview расширений не создан")
     }
 
-    /// Расширений нет — служебный webview профиля вкладок закрываем: его пустая
-    /// страница держит целый процесс движка (~8 МБ). Только когда он минуту не нужен
-    /// и ничего не устанавливается и не открыто.
+    /// На старте с новой вкладкой освобождаем WebView сразу после двух пустых
+    /// ответов. Перенос разрешений и очистка истории требуют времени на запись
+    /// в профиль, поэтому для них оставляем обычную проверку по таймеру.
     pub(super) fn drop_idle_extension_host(&mut self) {
-        const IDLE: std::time::Duration = std::time::Duration::from_secs(60);
-        if self.extensions_none
+        if self.extension_host.is_some()
+            && self.extensions_none
             && !self.extensions_busy
             && self.extension_install.is_none()
             && self.extension_popup.is_none()
-            && self.extension_host_used.elapsed() >= IDLE
+            && match self.extension_host_used {
+                None => {
+                    self.permissions.engine_empty || self.started.elapsed() >= crate::events::TICK
+                }
+                Some(used) => used.elapsed() >= std::time::Duration::from_secs(5),
+            }
         {
             self.extension_host = None;
         }
     }
 
     fn start_extension_action(&mut self, action: Action) -> Result<()> {
-        let view = self
-            .extension_host()?
-            .webview()
-            .cast::<ICoreWebView2_13>()?;
+        // Список читается из профиля WebView2, без скриптов и доступа к странице.
+        // Для изменений нужен независимый от закрытия вкладок служебный WebView.
+        let page = if matches!(action, Action::List) {
+            self.extension_host
+                .as_ref()
+                .or_else(|| {
+                    self.tabs
+                        .iter()
+                        .filter(|tab| webview::regular_profile(tab.private, tab.ai))
+                        .find_map(|tab| tab.webview.as_ref())
+                })
+                .map(WebViewExtWindows::webview)
+        } else {
+            None
+        };
+        let view = match page {
+            Some(page) => page,
+            None => self.extension_host()?.webview(),
+        }
+        .cast::<ICoreWebView2_13>()?;
         let mut path = PWSTR::null();
         // SAFETY: the profile belongs to this UI thread; ProfilePath returns owned COM memory.
         let profile = unsafe {
@@ -508,12 +529,18 @@ impl super::App {
             Event::Changed(Ok(())) => self.run_extensions(Action::List),
             Event::Listed(Ok(mut items)) => {
                 self.extensions_none = items.is_empty();
+                if !self.extensions_none
+                    && let Err(error) = self.extension_host()
+                {
+                    eprintln!("Фоновая работа расширений недоступна: {error:#}");
+                }
                 self.extension_history.update(&mut items);
                 self.send(&ToUi::Extensions {
                     items: &items,
                     error: None,
                 });
                 self.history_calls_ready();
+                self.drop_idle_extension_host();
             }
             Event::Changed(Err(error)) | Event::Listed(Err(error)) => {
                 self.extensions_none = false;
@@ -574,10 +601,12 @@ fn start(
                 .and_then(|()| list.context("Список расширений недоступен"));
             match action {
                 Action::List => {
-                    let pages = pages::Pages::read(profile_path, folders);
+                    let pages = pages::Pages::new(profile_path, folders);
                     let listed = list.and_then(|list| entries(&list, &pages));
                     // Список верный — заодно убрать файлы удалённых и прежних версий.
-                    if let Ok(items) = &listed {
+                    if let Ok(items) = &listed
+                        && managed.is_dir()
+                    {
                         let keep = items
                             .iter()
                             .map(|item| (item.id.clone(), pages.folders_of(&item.id)))
@@ -587,7 +616,7 @@ fn start(
                     notify(Event::Listed(listed));
                 }
                 Action::Open(id, request) => {
-                    let pages = pages::Pages::read(profile_path, folders);
+                    let pages = pages::Pages::new(profile_path, folders);
                     let opened = list.and_then(|list| {
                         let extension = entries(&list, &pages)?
                             .into_iter()

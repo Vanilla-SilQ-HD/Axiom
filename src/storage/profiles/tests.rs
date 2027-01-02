@@ -74,7 +74,7 @@ fn existing_data_stays_put_and_new_profile_inherits_only_language() -> anyhow::R
     assert_eq!(main.create("Race", Language::En, None), Err(Error::Busy));
     drop(reserved);
     assert!(Bookmarks::load(&paths).items().is_empty());
-    assert!(Session::load(&paths).is_none());
+    assert!(Session::load(&paths, &mut Default::default()).is_none());
     let settings = Settings::load(&paths);
     assert_eq!(settings.ui_language, Language::En);
     assert!(!settings.onboarded);
@@ -89,7 +89,7 @@ fn existing_data_stays_put_and_new_profile_inherits_only_language() -> anyhow::R
     assert_eq!(reopened.root, paths.root);
     assert_eq!(History::load(&reopened).search("work", 10).len(), 1);
     assert!(History::load(&original).search("work", 10).is_empty());
-    assert!(Session::load(&original).is_some());
+    assert!(Session::load(&original, &mut Default::default()).is_some());
     assert!(Bookmarks::load(&original).contains(&old.home_page));
     assert_eq!(fs::read(original.root.join(crate::settings::FILE))?, saved);
     let other = work.create("Travel", Language::Ru, None)?;

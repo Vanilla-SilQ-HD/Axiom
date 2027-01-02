@@ -250,7 +250,8 @@ impl App {
     }
 
     pub(super) fn checkpoint(&mut self, exit: bool) {
-        if !self.modules.tabs {
+        // Не заменяем автосохранённый набор, если предыдущую сессию не удалось прочитать.
+        if !self.modules.tabs || self.session_source.check().is_err() {
             return;
         }
         let state = &self.recovery;

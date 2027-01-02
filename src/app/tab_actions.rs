@@ -118,7 +118,7 @@ impl App {
             return;
         }
         self.tabs.set_pinned(id, pinned);
-        self.session_dirty = true;
+        self.session_dirty |= !self.tabs.is_private(id);
         self.push_state();
     }
 
@@ -153,7 +153,7 @@ impl App {
                 tools::set_muted(webview, tab.engine_muted());
             }
         }
-        self.session_dirty = true;
+        self.session_dirty |= !tab.private;
         self.push_tab(id);
     }
 
@@ -940,7 +940,7 @@ impl App {
             }
             if background {
                 self.limit_live_tabs();
-                self.session_dirty = true;
+                self.session_dirty |= !self.tabs.is_private_window(win);
                 self.push_state();
             } else {
                 self.activate(id);
@@ -1045,7 +1045,7 @@ impl App {
             eprintln!("не удалось открыть вкладку в фоне: {err:#}");
         }
         self.limit_live_tabs();
-        self.session_dirty = true;
+        self.session_dirty |= !self.tabs.is_private(id);
         self.push_state();
     }
 }

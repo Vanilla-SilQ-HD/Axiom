@@ -177,7 +177,7 @@
   // Открепленная боковая панель, выехавшая поверх страницы (side), — так же: страница
   // под ней живая, вырез идёт за панелью, пока она выезжает и уезжает.
   // Подсказка у поля входа оставляет клавиатуру странице.
-  const LIVE = { thumb:'#tabPreview', dock:'#quickDock', sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', side: '#side', autofill: '#pwp' };
+  const LIVE = { notice:'#omniMsg', thumb:'#tabPreview', dock:'#quickDock', sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', side: '#side', autofill: '#pwp' };
   const holes = (() => {
     const open = new Set();
     let last = '';
@@ -525,11 +525,12 @@
     const [r, g, b] = cx.getImageData(0, 0, 1, 1).data;
     return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
   }
-  let lastColors = '';
+  let lastColors = '', colorsFrame = 0;
   function sendThemeColors() {
     // Окно инкогнито своего цвета: тему для страниц и других окон задают обычные окна.
-    if (INCOGNITO) return;
-    requestAnimationFrame(() => {
+    if (INCOGNITO || colorsFrame) return;
+    colorsFrame = requestAnimationFrame(() => {
+      colorsFrame = 0;
       probe.style.color = 'var(--bg)';
       const win = toHex(getComputedStyle(probe).color);
       probe.style.color = 'var(--pg)';
@@ -1138,14 +1139,19 @@
     // Пара разделённого вида — одной плашкой: левая (svl) и правая (svr) рядом.
     el.classList.toggle('svl', !!pair && left);
     el.classList.toggle('svr', !!pair && !left);
+    paintTitle(el, t, pair);
+    renderTabSound(el, t);
+    paintTabIcon(el.querySelector('.favslot'), t);
+  }
+  function paintTitle(el, t, pair) {
+    const awake = !!t.no_sleep || !!t.site_no_sleep;
     const title = tabTitle(t);
     const label = el.querySelector('.tt');
     if (label.textContent !== title) label.textContent = title;
     const pairTitle = pair ? tabTitle(pair) : '';
     el.dataset.label = (t.sleeping ? `${title} ${uiText('— спит')}` : awake ? `${title} ${uiText('— не засыпает')}` : title) + (pair ? `\n${uiText('Рядом с «')}${pairTitle}»` : '');
-    el.title=enabled.tools&&hub.prefs().previews?'':el.dataset.label;
-    renderTabSound(el, t);
-    paintTabIcon(el.querySelector('.favslot'), t);
+    const tip = enabled.tools && hub.prefs().previews ? '' : el.dataset.label;
+    if (el.title !== tip) el.title = tip;
   }
   function renderTabSound(el, t) {
     const b = el.querySelector('.ta');
@@ -1653,7 +1659,7 @@
   function renderContent() {
     const t = activeTab();
     // Новая вкладка на экране: активная или вторая половина пары рядом со страницей.
-    const own = !t || t.url === NEWTAB;
+    const own = t?.url === NEWTAB;
     const nt = own || !!sideNew();
     const c = $('#content');
     c.classList.toggle('nt', nt);
@@ -1897,18 +1903,50 @@
 
   // Короткое сообщение поверх адреса: около полутора секунд вместе с появлением
   // и угасанием (CSS), длинное (ошибка) — чуть дольше, чтобы успеть прочитать.
-  let msgTimer;
+  const notice = $('#omniMsg');
+  const msgHome = notice.parentElement;
+  let msgTimer, msgSize;
+  function fitNotice() {
+    if (!notice.classList.contains('on')) return;
+    // Боковая панель может скрыть адрес, а длинная ошибка — выйти за край
+    // строки. В этих случаях даём сообщению место поверх живой страницы.
+    const floating = notice.parentElement !== msgHome;
+    let above = A.layout === 'side' || !msgHome.clientWidth;
+    if (!above) {
+      if (floating) msgHome.append(notice);
+      notice.classList.remove('wide');
+      if (notice.scrollWidth > notice.clientWidth) {
+        notice.classList.add('wide');
+        above = notice.offsetHeight > msgHome.clientHeight;
+      }
+    }
+    if (above && notice.parentElement === msgHome) {
+      notice.classList.add('wide');
+      app.append(notice);
+    }
+    if (above !== floating) holes.set('notice', above);
+  }
   function toast(text) {
-    const m = $('#omniMsg');
     const s = String(text ?? '');
     clearTimeout(msgTimer);
-    m.textContent = s;
-    m.classList.add('on');
-    msgTimer = setTimeout(hideMsg, Math.min(3600, 1100 + Math.max(0, s.length - 30) * 40));
+    notice.textContent = s;
+    notice.classList.add('on');
+    msgSize ??= new ResizeObserver(fitNotice);
+    msgSize.observe(msgHome);
+    msgSize.observe(app);
+    fitNotice();
+    msgTimer = setTimeout(hideMsg, Math.min(5000, 1450 + Math.max(0, s.length - 24) * 45));
   }
   function hideMsg() {
+    if (!notice.classList.contains('on')) return;
     clearTimeout(msgTimer);
-    $('#omniMsg').classList.remove('on');
+    msgSize.disconnect();
+    notice.classList.remove('on');
+    if (notice.parentElement !== msgHome) {
+      holes.set('notice', false);
+      msgHome.append(notice);
+      notice.classList.remove('wide');
+    }
   }
 
   inp.addEventListener('focus', () => {
@@ -2721,13 +2759,30 @@
   activity.watch(visible=>{
     if(visible&&refreshOnReturn){refreshOnReturn=false;render();}
   });
+  function updateTitle(tab) {
+    if (!activity.visible()) { refreshOnReturn = true; return; }
+    const el = tabEls.get(tab.id);
+    if (!el || tabsLater || S.split || tab.split != null || tab.waking || tab.sleeping || rail.filtering()) {
+      render(tab);
+      return;
+    }
+    // Текст умещается в уже выделенную ширину. Не трогаем размеры всей
+    // полосы, выделение нескольких вкладок и элементы управления звуком.
+    stripPaint.delete(el);
+    paintTitle(el, tab);
+    if (tab.id === S.active && !$('#focusStrip').hidden) focusMode.refresh();
+    isl.onTitle(tab);
+    tm.onTitle(tab);
+    batch.map.peek()?.refresh();
+    if (isTasks(activeTab())) tk.peek()?.sync();
+  }
+
   function render(changedTab) {
     if(changedTab&&!activity.visible()){refreshOnReturn=true;return;}
     if(!changedTab){renderSpaces();hub.picker();}
     renderTabs(changedTab);
-    if(changedTab&&changedTab.id!==S.active&&!S.split){
-      // Несколько событий одной фоновой страницы за кадр требуют всего
-      // одного обновления меню, виджетов и сводки проигрывания.
+    if (changedTab && !S.split && changedTab.id !== S.active) {
+      // Меню, виджеты и сводку проигрывания обновляем один раз за кадр.
       if(!backgroundFrame)backgroundFrame=requestAnimationFrame(refreshBackground);
       return;
     }
@@ -2763,6 +2818,7 @@
     profile(m) { profiles.current(m.entry, m.look, m.container); },
     profiles(m) { profiles.list(m.entries, m.preferences, m.containers); },
     profile_result(m) { profiles.result(m.error); },
+    library_title(m) { library.peek()?.title(m.id, m.title); },
     library_tabs(m) { library.peek()?.tabs(m.tabs, m.recent); },
     library_window_matches(m) { library.peek()?.recovery.matches(m); },
     library_history(m) { library.peek()?.recovery.history(m); },
@@ -2780,9 +2836,11 @@
         if (language === 'en') page.searchParams.set('lang', 'en');
         else page.searchParams.delete('lang');
         page.hash = panels.isOpen() ? `settings:${panels.currentSection()}` : '';
-        if (covering()) send({ cmd: 'overlay', open: false });
-        // Перезагружается служебный webview. Сайты и сессия живут в Rust.
-        location.replace(page.href);
+        desk.beforeLeave(() => {
+          if (covering()) send({ cmd: 'overlay', open: false });
+          // Перезагружается служебный webview. Сайты и сессия живут в Rust.
+          location.replace(page.href);
+        });
         return;
       }
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
@@ -2839,6 +2897,14 @@
       S.tabs.forEach((tab,i)=>tabIndex.set(tab.id,i));
       refreshOnReturn=false;
       render();
+    },
+    tab_title(m) {
+      const index = tabIndex.get(m.id);
+      if (index === undefined) return;
+      const tab = S.tabs[index];
+      if (tab.title === m.title) return;
+      tab.title = m.title;
+      updateTitle(tab);
     },
     tab_updated(m){
       const index=tabIndex.get(m.tab.id);
@@ -2902,6 +2968,10 @@
     hotkey(m) { hotkey(m.action); },
     find(m) { omni.classList.toggle('nf', !m.found); },
     toast(m) { toast(uiNotice(m.text)); },
+    tiles_error() {
+      newtab.onSaveError();
+      toast(uiText('Не удалось сохранить плитки новой вкладки'));
+    },
     window(m) {
       S.maximized = !!m.maximized;
       app.classList.toggle('max', S.maximized);
@@ -2994,6 +3064,12 @@
     work_matches(m) { if(m.request>=2147483648)localAddress.accept(m);else hub.found(m); },
     home_widgets(m) { widgets.result(m); },
     notebook(m) { desk.onList(m.entries); widgets.refresh(); },
+    finish_notebook({tab}) {
+      desk.beforeLeave(() => {
+        if (tab == null) send({ cmd: 'window', action: 'close' });
+        else if (tabIndex.has(tab)) send({ cmd: 'close_tab', id: tab });
+      });
+    },
     notebook_change(m) { desk.onChange(m); widgets.refresh(); },
     // Вкладку из другого окна отпустили над этим окном: её место в полосе — по точке.
     // Между двумя вкладками одной группы — она встаёт в эту группу.
@@ -3043,7 +3119,7 @@
   // ---------- старт ----------
   fillIcons();
   renderCaps();
-  applyAppearance();
-  render();
+  // Сначала получаем настоящую тему и активную вкладку. Не запускаем часы,
+  // плитки и анимацию пустой страницы перед восстановлением сайта.
   send({ cmd: 'ready' });
 })();

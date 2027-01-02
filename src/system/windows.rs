@@ -29,9 +29,11 @@ pub fn install() -> Result<PathBuf> {
         if let Some(dir) = target.parent() {
             fs::create_dir_all(dir).context("не удалось создать папку установки")?;
         }
-        fs::copy(&current, &target).context(
-            "не удалось скопировать silqo.exe — закройте установленную копию и повторите",
-        )?;
+        super::refresh::stage(&current, &target)?
+            .persist(&target)
+            .context(
+                "не удалось скопировать silqo.exe — закройте установленную копию и повторите",
+            )?;
     }
     // fs::copy (CopyFileExW) переносит и потоки NTFS, с ними — метку «скачано из
     // интернета» (Zone.Identifier) с файла из «Загрузок». С ней Windows на каждом

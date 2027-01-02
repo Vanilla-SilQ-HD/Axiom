@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::{Paths, read_json, write_json};
+use super::{Paths, ReadGuard, write_json};
 use crate::ipc::Site;
 use crate::tabs::omnibox::{self, Target};
 
@@ -26,13 +26,18 @@ pub struct Pin {
 
 #[derive(Debug, Default, Clone)]
 pub struct Pinned {
+    source: ReadGuard,
     items: Vec<Pin>,
 }
 
 impl Pinned {
     pub fn load(paths: &Paths) -> Self {
-        let raw: Vec<Pin> = read_json(&paths.root.join(FILE)).unwrap_or_default();
-        Self::from_items(raw)
+        let mut source = ReadGuard::default();
+        let raw = source.load(&paths.root.join(FILE)).unwrap_or_default();
+        Self {
+            source,
+            ..Self::from_items(raw)
+        }
     }
 
     /// Файл могли поправить руками: только веб-адреса, без повторов и не больше плиток.
@@ -49,11 +54,15 @@ impl Pinned {
                 });
             }
         }
-        Self { items }
+        Self {
+            items,
+            ..Self::default()
+        }
     }
 
     /// Список маленький и меняется по клику: пишем сразу.
     pub fn save(&self, paths: &Paths) -> anyhow::Result<()> {
+        self.source.check()?;
         write_json(&paths.root.join(FILE), &self.items)
     }
 
@@ -62,7 +71,7 @@ impl Pinned {
     }
     pub(super) fn merge_pins(&mut self, rows: Vec<Pin>) {
         self.items.extend(rows);
-        *self = Self::from_items(std::mem::take(&mut self.items));
+        self.items = Self::from_items(std::mem::take(&mut self.items)).items;
     }
 
     pub fn contains(&self, url: &str) -> bool {

@@ -16,7 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Paths, read_json, write_json};
+use super::{Paths, ReadGuard, write_json};
 use crate::tabs::{DOWNLOADS, HISTORY, SETTINGS, TASKS};
 
 pub fn valid_alias(value: &str) -> bool {
@@ -178,8 +178,8 @@ fn break_loops(tabs: &mut [SavedTab]) {
 }
 
 impl Session {
-    pub fn load(paths: &Paths) -> Option<Self> {
-        let s: Session = read_json(&paths.root.join(FILE))?;
+    pub fn load(paths: &Paths, source: &mut ReadGuard) -> Option<Self> {
+        let s: Session = source.load(&paths.root.join(FILE))?;
         s.normalized()
     }
 
@@ -751,7 +751,7 @@ mod tests {
             windows: Vec::new(),
         };
         assert!(saved.save(&paths).is_ok());
-        let loaded = Session::load(&paths);
+        let loaded = Session::load(&paths, &mut ReadGuard::default());
         let _ = std::fs::remove_dir_all(&root);
         let loaded = loaded.unwrap_or_default();
         let urls: Vec<&str> = loaded.tabs.iter().map(|t| t.url.as_str()).collect();
@@ -786,7 +786,7 @@ mod tests {
             windows: Vec::new(),
         };
         assert!(saved.save(&paths).is_ok());
-        let loaded = Session::load(&paths);
+        let loaded = Session::load(&paths, &mut ReadGuard::default());
         let _ = std::fs::remove_dir_all(&root);
         let loaded = loaded.unwrap_or_default();
         assert_eq!(loaded.tabs.len(), 2);
@@ -835,7 +835,7 @@ mod tests {
             windows: Vec::new(),
         };
         assert!(saved.save(&paths).is_ok());
-        let loaded = Session::load(&paths);
+        let loaded = Session::load(&paths, &mut ReadGuard::default());
         let _ = std::fs::remove_dir_all(&root);
         assert!(loaded.is_none());
     }

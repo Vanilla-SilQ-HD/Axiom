@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use super::{Paths, now_secs, read_json, write_json};
+use super::{Paths, ReadGuard, now_secs, write_limited};
 
 pub const FILE: &str = "permissions.json";
 /// Больше сайтов не помним: самые давние вытесняются.
@@ -65,6 +65,8 @@ pub struct Site {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Permissions {
+    #[serde(skip)]
+    source: ReadGuard,
     sites: Vec<Site>,
     /// «Не спрашивать»: что запрещено всем сайтам, кроме разрешённых по отдельности.
     defaults: BTreeMap<Perm, Decision>,
@@ -72,17 +74,18 @@ pub struct Permissions {
 
 impl Permissions {
     pub fn load(paths: &Paths) -> Self {
-        let path = paths.root.join(FILE);
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_FILE) {
-            return Self::default();
-        }
-        read_json::<Self>(&path)
+        let mut source = ReadGuard::default();
+        let mut saved = source
+            .load_limited::<Self>(&paths.root.join(FILE), MAX_FILE)
             .map(Self::sanitized)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        saved.source = source;
+        saved
     }
 
     pub fn save(&self, paths: &Paths) -> Result<()> {
-        write_json(&paths.root.join(FILE), self)
+        self.source.check()?;
+        write_limited(&paths.root.join(FILE), &serde_json::to_vec(self)?, MAX_FILE)
     }
 
     pub fn clear_sites(&mut self) {

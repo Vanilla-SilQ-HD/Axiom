@@ -1,4 +1,5 @@
 use std::{
+    cell::OnceCell,
     collections::HashMap,
     fs::File,
     io::Read,
@@ -17,21 +18,27 @@ pub(super) struct Interface {
 
 pub(super) struct Pages {
     profile: PathBuf,
-    settings: Value,
+    settings: OnceCell<Value>,
     folders: HashMap<String, PathBuf>,
 }
 
 impl Pages {
-    pub(super) fn read(profile: PathBuf, folders: HashMap<String, PathBuf>) -> Self {
-        let path = profile.join("Secure Preferences");
-        let settings = read_json(&path, 32 * 1024 * 1024)
-            .and_then(|mut data| data["extensions"].as_object_mut()?.remove("settings"))
-            .unwrap_or_default();
+    pub(super) fn new(profile: PathBuf, folders: HashMap<String, PathBuf>) -> Self {
         Self {
             profile,
-            settings,
+            settings: OnceCell::new(),
             folders,
         }
+    }
+
+    // В списке зачастую одни системные компоненты. В этом случае читать
+    // Secure Preferences и разбирать до 32 МБ JSON на старте не нужно.
+    fn settings(&self) -> &Value {
+        self.settings.get_or_init(|| {
+            read_json(&self.profile.join("Secure Preferences"), 32 * 1024 * 1024)
+                .and_then(|mut data| data["extensions"].as_object_mut()?.remove("settings"))
+                .unwrap_or_default()
+        })
     }
 
     /// Папка расширения и его manifest.json.
@@ -66,7 +73,7 @@ impl Pages {
     /// Когда расширение установили (микросекунды Chromium); `u64::MAX` — только что:
     /// профиль WebView2 пишет на диск не сразу.
     pub(super) fn installed_at(&self, id: &str) -> u64 {
-        self.settings[id]["first_install_time"]
+        self.settings()[id]["first_install_time"]
             .as_str()
             .and_then(|time| time.parse().ok())
             .unwrap_or(u64::MAX)
@@ -123,7 +130,7 @@ impl Pages {
 
     fn persisted_folder(&self, id: &str) -> Option<PathBuf> {
         let modules = self.profile.join("Extensions");
-        let path = PathBuf::from(self.settings[id]["path"].as_str()?);
+        let path = PathBuf::from(self.settings()[id]["path"].as_str()?);
         let path = if path.is_absolute() {
             path
         } else {
@@ -283,7 +290,23 @@ fn read_bounded(path: &Path, max: u64) -> Option<Vec<u8>> {
 mod tests {
     use std::{collections::HashMap, fs};
 
-    use super::sweep;
+    use super::{Pages, sweep};
+
+    #[test]
+    fn preferences_are_read_only_when_an_extension_needs_them() -> std::io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let pages = Pages::new(root.path().to_owned(), HashMap::new());
+        assert!(pages.settings.get().is_none());
+        let file = root.path().join("Secure Preferences");
+        fs::write(
+            &file,
+            br#"{"extensions":{"settings":{"test":{"first_install_time":"123"}}}}"#,
+        )?;
+        assert_eq!(pages.installed_at("test"), 123);
+        fs::write(&file, b"{}")?;
+        assert_eq!(pages.installed_at("test"), 123);
+        Ok(())
+    }
 
     #[test]
     fn sweep_keeps_only_folders_in_use() -> std::io::Result<()> {

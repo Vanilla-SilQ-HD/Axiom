@@ -36,15 +36,25 @@ Choose **English** on the welcome screen or open **Настройки → Вне
 
 Search **Settings → Shortcuts** by key or action. Depending on the enabled features, you can reassign or disable up to nine commands, swap conflicting shortcuts and undo a change. The examples below use the default keys.
 
-## Preview 45 and feature presets
+## What's new in Preview 50
 
-Open **Settings → Features**. Each profile saves its own selection. All presets are free.
+On Windows, Silqo can reuse a restored page’s WebView2 profile to check for extensions, saving a background process. When a website changes its title, Silqo updates the label and keeps your place in the tab menu. A minimized tab library refreshes titles when you return. Private tab activity no longer triggers extra saves of your regular session. The player checks its space between tabs when the layout changes.
+
+Close a window immediately after typing in a note and Silqo waits for the save to finish. If it fails, your draft stays open. Check profile access and free disk space, then select **Save**. If the note changed in another window or on another device, select **Save a copy**.
+
+If Silqo cannot read the session file, it pauses tab saves to protect the original. Copy any addresses you want to keep from the current window, restore access to your profile folder and restart Silqo.
+
+<a id="preview-45-and-feature-presets"></a>
+
+## Feature presets
+
+Open **Settings → Features**. Each profile saves its own selection. All presets are free. Updating from Preview 45 keeps your selection.
 
 | Preset | Included features |
 | --- | --- |
 | **Lite** | Tabs, bookmarks, reading list, notes, profiles, passwords, ad blocking, extensions and resource controls. New profiles start here. |
 | **Standard** | Lite plus the AI assistant, Silqo Sync and advanced tab tools including the library. Connections require separate setup. |
-| **Pro** | Standard plus projects and planner, the tab map and page tools. Profiles upgraded from an earlier release keep access to all existing features. |
+| **Pro** | Standard plus projects and planner, the tab map and page tools. Profiles created before Preview 45 start in Pro when first upgraded to a version with presets. |
 
 You can also turn modules on and off individually. Close every window for this profile, then open it again. All windows use the previous selection until you restart the profile. Disabled modules keep their data. Their reminders, page checks or background sync resume once you enable them and restart. If a saved Sync connection needs a disabled feature, enable it or adjust which categories to share.
 
@@ -211,6 +221,8 @@ Open **Settings → Data → Silqo Sync**. Sync is off by default.
 
 Open safe mode from the palette, or run `silqo.exe --safe-mode` on Windows or `silqo-browser --safe-mode` on Linux. Silqo may start this way after two interruptions in quick succession. A temporary profile uses your language without your extensions or sync connection. **Return to regular profile** reopens the original session. Changes in safe mode do not carry over.
 
+Starting with Preview 50, the Windows updater checks for unsaved notes in open windows and saves the session before restarting. If it stops, save your edits, check profile access and retry the update.
+
 Starting with Preview 25, the Windows updater also checks the GitHub asset digest when available. If an updated build crashes before the interface is ready within 90 seconds, Silqo can restore the verified previous executable. A normal exit, a hang or a file changed by another program will not trigger this rollback.
 
 ## Everyday use
@@ -230,7 +242,7 @@ The optional `install.ps1` and `install.sh` scripts verify the download against 
 
 In **Settings → System**, choose **Stable** for stable releases only or **Preview** to include previews. Until a stable release is available, Silqo shows that the Stable channel is empty. Switching channels keeps your installed version until a newer one is available. **What’s new** shows changes since your installed version. On Windows, **Update and restart** checks the download against the release checksum. On Linux, follow the link to download the matching package.
 
-Silqo’s version series starts at `1.0.0-beta.8`. Preview 15 combines stages 12–15, Preview 20 covers stages 16–20, Preview 25 covers 21–25, Preview 30 covers 26–30, Preview 35 covers 31–35, Preview 40 covers 36–40 and Preview 45 covers 41–45. See the [release history](https://vanilla-silq-hd.github.io/Silqo/en/#changes) or [report a Silqo issue](https://github.com/Vanilla-SilQ-HD/Silqo/issues/new/choose). Numbering follows published Preview tags. Failed builds before publication and test builds consume no version numbers. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`. See the [1.0 release checklist](packaging/STABLE.md).
+Silqo’s version series starts at `1.0.0-beta.8`. Preview 15 combines stages 12–15, Preview 20 covers stages 16–20, Preview 25 covers 21–25, Preview 30 covers 26–30, Preview 35 covers 31–35, Preview 40 covers 36–40, Preview 45 covers 41–45 and Preview 50 covers 46–50. See the [release history](https://vanilla-silq-hd.github.io/Silqo/en/#changes) or [report a Silqo issue](https://github.com/Vanilla-SilQ-HD/Silqo/issues/new/choose). Numbering follows published Preview tags. Failed builds before publication and test builds consume no version numbers. A stable `1.0.0` will take precedence over every `1.0.0-beta.N`. See the [1.0 release checklist](packaging/STABLE.md).
 
 ## Build
 

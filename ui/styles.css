@@ -304,6 +304,8 @@ input,textarea,select{font:inherit;color:inherit}
 .omni:not(.focus):not(.empty):not(.find):not(.draft) #omniInput{color:transparent}
 /* Сообщение: появляется быстро, держится около секунды и плавно гаснет (время — в app.js). */
 .omni-msg{position:absolute;inset:0;display:block;line-height:calc(32px * var(--ctl,1));text-align:center;background:var(--s1);color:var(--t1);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;visibility:hidden;transition:opacity calc(400ms*var(--k)) ease-in-out,visibility 0s calc(400ms*var(--k))}
+.omni-msg.wide{position:fixed;inset:auto 8px;align-self:center;z-index:20;margin-inline:auto;width:max-content;max-width:calc(100vw - 16px);min-height:calc(30px * var(--ctl,1));padding:3px 12px;border-radius:var(--r);display:grid;place-items:center;line-height:1.16;white-space:normal;overflow-wrap:anywhere;box-shadow:0 0 0 1px var(--line),0 2px 6px #0002}
+.app>.omni-msg.wide{top:8px;max-height:calc(100vh - 16px)}
 .omni-msg.on{opacity:1;visibility:visible;transition:opacity calc(120ms*var(--k)) var(--e)}
 /* Кнопки в строке: выключенные приглушены, включённые — в цвете акцента. */
 .omni .ib{color:var(--t3);border-radius:calc(var(--r) - 2px)}

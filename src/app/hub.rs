@@ -401,7 +401,11 @@ impl App {
     pub(super) fn save_projects(&mut self, session: &crate::storage::session::Session) {
         use std::collections::BTreeMap;
         let Some(board) = &self.board else { return };
-        if self.safe || board.auto.is_empty() || !self.tabs.spaces_enabled() {
+        if self.safe
+            || board.auto.is_empty()
+            || !self.tabs.spaces_enabled()
+            || self.session_source.check().is_err()
+        {
             return;
         }
         let mut snapshots = BTreeMap::new();

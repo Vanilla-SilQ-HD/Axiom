@@ -40,7 +40,7 @@ pub fn ram() -> Option<(u64, u64)> {
 }
 
 fn threshold(total: u64) -> u64 {
-    (total * 15 / 100).clamp(GB, 3 * GB)
+    (total.saturating_mul(15) / 100).clamp(GB, 3 * GB)
 }
 
 /// Доступная и общая физическая память в байтах.
@@ -95,8 +95,12 @@ fn physical() -> Option<(u64, u64)> {
 fn parse_meminfo(text: &str) -> Option<(u64, u64)> {
     let field = |name: &str| -> Option<u64> {
         let line = text.lines().find(|l| l.starts_with(name))?;
-        let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-        Some(kib * 1024)
+        let mut fields = line.strip_prefix(name)?.split_whitespace();
+        let kib: u64 = fields.next()?.parse().ok()?;
+        if fields.next()? != "kB" {
+            return None;
+        }
+        kib.checked_mul(1024)
     };
     let total = field("MemTotal:").filter(|&t| t > 0)?;
     Some((field("MemAvailable:")?, total))
@@ -137,6 +141,17 @@ mod tests {
         );
         assert_eq!(parse_meminfo("MemTotal: 100 kB\n"), None);
         assert_eq!(parse_meminfo("garbage"), None);
+        for bad in ["12 MB", "12", "18446744073709551615 kB"] {
+            assert_eq!(
+                parse_meminfo(&format!("MemTotal: 1048576 kB\nMemAvailable: {bad}\n")),
+                None
+            );
+        }
+        assert_eq!(
+            Pressure::Critical.sample(Some((GB * 2, GB))),
+            Pressure::Normal
+        );
+        assert_eq!(threshold(u64::MAX), 3 * GB);
     }
 
     #[test]

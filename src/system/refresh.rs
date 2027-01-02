@@ -85,33 +85,39 @@ fn target() -> Option<Target> {
     target
 }
 
-/// Ставит копию `from` на место `to`. Сначала копия рядом под временным именем
-/// (недокопированный файл уберёт `update::cleanup` установленной копии), затем
-/// переименование: на месте `to` всегда целый exe. Запущенный exe заменить нельзя,
-/// но можно переименовать — как при обновлении, он уезжает в `.old`.
-fn replace(from: &Path, to: &Path) -> Result<()> {
+/// Одна и та же подготовка для установки из меню и обновления копии на диске.
+/// Не открываем установленный exe на запись, даже если на диске мало места.
+pub(super) fn stage(from: &Path, to: &Path) -> Result<tempfile::TempPath> {
     let dir = to
         .parent()
         .ok_or_else(|| anyhow!("не найдена папка установки"))?;
-    let part = dir.join(format!("silqo-copy-{}.download", Version::current()));
-    fs::copy(from, &part).with_context(|| format!("не удалось скопировать в {}", dir.display()))?;
+    let expected = fs::metadata(from)?.len();
+    let part = tempfile::Builder::new()
+        .prefix("silqo-copy-")
+        .tempfile_in(dir)?
+        .into_temp_path();
+    let copied = fs::copy(from, &part)
+        .with_context(|| format!("не удалось скопировать в {}", dir.display()))?;
+    anyhow::ensure!(copied > 0 && copied == expected, "неполная копия silqo.exe");
+    fs::OpenOptions::new().write(true).open(&part)?.sync_all()?;
+    Ok(part)
+}
+
+fn replace(from: &Path, to: &Path) -> Result<()> {
+    let part = stage(from, to)?;
     // Копия из «Загрузок» несёт метку «из интернета» (fs::copy переносит потоки NTFS):
     // с ней установленная копия на каждом запуске спрашивала «Не удаётся проверить
     // издателя».
     super::windows::strip_web_mark(&part);
-    if fs::rename(&part, to).is_ok() {
-        return Ok(());
-    }
-    // Установленная копия сейчас запущена (или антивирус ещё держит свежий файл).
+    let part = match part.persist(to) {
+        Ok(()) => return Ok(()),
+        Err(err) => err.path,
+    };
+    // Запущенный exe Windows разрешает переименовать, но не заменить.
     let old = update::old_path(to);
-    let _ = fs::remove_file(&old);
-    if let Err(err) = update::rename_retry(to, &old) {
-        let _ = fs::remove_file(&part);
-        return Err(err).context("не удалось освободить место для новой версии");
-    }
+    update::rename_retry(to, &old).context("не удалось освободить место для новой версии")?;
     if let Err(err) = update::rename_retry(&part, to) {
-        let _ = fs::rename(&old, to);
-        let _ = fs::remove_file(&part);
+        update::rename_retry(&old, to).context("не удалось вернуть предыдущую версию")?;
         return Err(err).context("не удалось поставить новую версию");
     }
     // Не выйдет, пока старая копия работает: тогда `.old` уберёт `update::cleanup`
@@ -209,6 +215,31 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(none, None);
         assert_eq!(missing, None);
+    }
+
+    #[test]
+    fn interrupted_copy_never_truncates_installation_or_reuses_a_partial_file() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let exe = dir.path().join("silqo.exe");
+        let download = dir.path().join("download.exe");
+        let interrupted = dir
+            .path()
+            .join(format!("silqo-copy-{}.download", Version::current()));
+        fs::write(&exe, b"old")?;
+        fs::write(&interrupted, b"unfinished")?;
+        fs::write(&download, b"")?;
+        assert!(replace(&download, &exe).is_err());
+        assert_eq!(fs::read(&exe)?, b"old");
+        fs::write(&download, b"new")?;
+        let pending = stage(&download, &exe)?;
+        assert_eq!(pending.parent(), exe.parent());
+        assert_eq!(fs::read(&pending)?, b"new");
+        drop(pending);
+        assert_eq!(fs::read(&exe)?, b"old");
+        replace(&download, &exe)?;
+        assert_eq!(fs::read(&exe)?, b"new");
+        assert_eq!(fs::read(&interrupted)?, b"unfinished");
+        Ok(())
     }
 
     #[test]

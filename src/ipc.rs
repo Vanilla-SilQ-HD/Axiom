@@ -621,6 +621,9 @@ pub enum SyncAction {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum NotebookAction {
+    Unsaved {
+        value: bool,
+    },
     Watch {
         open: bool,
     },
@@ -2224,6 +2227,11 @@ pub struct DownloadView {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToUi<'a> {
+    TilesError,
+    TabTitle {
+        id: u64,
+        title: &'a str,
+    },
     TabUpdated {
         tab: TabView<'a>,
     },
@@ -2427,10 +2435,17 @@ pub enum ToUi<'a> {
     Notebook {
         entries: &'a [crate::storage::notebook::Entry],
     },
+    FinishNotebook {
+        tab: Option<u64>,
+    },
     NotebookChange {
         request: u32,
         entry: Option<&'a crate::storage::notebook::Entry>,
         error: Option<crate::storage::notebook::Error>,
+    },
+    LibraryTitle {
+        id: u64,
+        title: &'a str,
     },
     LibraryTabs {
         tabs: Vec<LibraryTab<'a>>,
@@ -2809,6 +2824,29 @@ impl ToUi<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_only_is_local_and_does_not_repeat_the_url() -> serde_json::Result<()> {
+        let msg = ToUi::TabTitle {
+            id: 8,
+            title: "Задачи (2)",
+        };
+        assert!(!msg.is_global());
+        assert_eq!(
+            serde_json::to_value(msg)?,
+            serde_json::json!({"type":"tab_title","id":8,"title":"Задачи (2)"})
+        );
+        let library = ToUi::LibraryTitle {
+            id: 8,
+            title: "Задачи (2)",
+        };
+        assert!(!library.is_global());
+        assert_eq!(
+            serde_json::to_value(library)?,
+            serde_json::json!({"type":"library_title","id":8,"title":"Задачи (2)"})
+        );
+        Ok(())
+    }
 
     #[test]
     fn compact_tab_state_preserves_overrides() -> serde_json::Result<()> {

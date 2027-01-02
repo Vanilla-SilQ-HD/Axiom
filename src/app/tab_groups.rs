@@ -24,7 +24,7 @@ impl App {
         if self.tabs.group_of(id) != Some(group) {
             return;
         }
-        self.session_dirty = true;
+        self.session_dirty |= !self.tabs.is_private_window(win);
         self.push_state();
         if fresh {
             self.send_to(win, &ToUi::GroupCreated { id: group });
@@ -41,7 +41,7 @@ impl App {
             tab.group_exempt = true;
             tab.routed_site = crate::storage::projects::host(&tab.url);
         }
-        self.session_dirty = true;
+        self.session_dirty |= !self.tabs.is_private(id);
         self.push_state();
     }
 
@@ -58,7 +58,8 @@ impl App {
         if let Some(color) = color {
             group.color = color;
         }
-        self.session_dirty = true;
+        let win = group.win;
+        self.session_dirty |= !self.tabs.is_private_window(win);
         self.push_state();
     }
 
@@ -73,7 +74,7 @@ impl App {
             self.leave_group(id);
         }
         self.tabs.set_collapsed(id, collapsed);
-        self.session_dirty = true;
+        self.session_dirty |= !self.tabs.is_private_window(win);
         self.push_state();
     }
 
@@ -108,15 +109,15 @@ impl App {
 
     /// «Разгруппировать»: вкладки остаются на местах.
     pub(super) fn ungroup(&mut self, id: GroupId) {
-        if self.tabs.group(id).is_none() {
+        let Some(win) = self.tabs.group(id).map(|g| g.win) else {
             return;
-        }
+        };
         for tab in self.tabs.iter_mut().filter(|t| t.group == Some(id)) {
             tab.group_exempt = true;
             tab.routed_site = crate::storage::projects::host(&tab.url);
         }
         self.tabs.ungroup(id);
-        self.session_dirty = true;
+        self.session_dirty |= !self.tabs.is_private_window(win);
         self.push_state();
     }
 

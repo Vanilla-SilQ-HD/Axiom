@@ -238,7 +238,7 @@ impl App {
         self.apply_layout();
         self.sync_holes();
         if done {
-            self.session_dirty = true;
+            self.session_dirty |= !self.win().private;
             self.push_state();
         }
     }
@@ -293,7 +293,7 @@ impl App {
     fn split_changed(&mut self) {
         self.apply_layout();
         self.sync_holes();
-        self.session_dirty = true;
+        self.session_dirty |= !self.win().private;
         self.push_state();
     }
 }

@@ -246,7 +246,7 @@ pub enum UpdateEvent {
 #[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug)]
 pub struct Downloaded {
-    part: PathBuf,
+    part: tempfile::TempPath,
     /// SHA256 из `SHA256SUMS.txt`: перед запуском сверяем ещё раз.
     #[cfg_attr(not(windows), allow(dead_code))]
     sha256: String,
@@ -827,52 +827,53 @@ fn download(release: &Release, events: &EventLoopProxy<UserEvent>) -> Result<Dow
         bail!("SHA256SUMS.txt и контрольная сумма GitHub не совпали");
     }
     // Сразу видно, можно ли писать в папку (например, Silqo лежит в Program Files).
-    fs::File::create(&part).with_context(|| {
-        format!(
-            "нет доступа к папке {} — скачайте новую версию вручную",
-            dir.display()
-        )
-    })?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&part)
+        .with_context(|| {
+            format!(
+                "нет доступа к папке {} — скачайте новую версию вручную",
+                dir.display()
+            )
+        })?;
+    let part = tempfile::TempPath::try_from_path(part)?;
     let url = format!("{base}/{ASSET}");
-    let checked = (|| {
-        use std::io::{Read, Write};
+    match winhttp::Response::get(&url, true, 900) {
+        Ok(mut response) => {
+            use std::io::{Read, Write};
 
-        let mut response = match winhttp::Response::get(&url, true, 900) {
-            Ok(response) => response,
-            Err(err) if has_curl() => {
-                return download_curl(&url, &part, events)
-                    .map_err(|e| e.context(format!("WinHTTP: {err:#}")))
-                    .and_then(|()| verify(&part, &expected));
+            response.require_success()?;
+            let mut buffer = [0; 64 * 1024];
+            let mut received = 0;
+            let mut last_report = Instant::now();
+            loop {
+                let count = response.read(&mut buffer)?;
+                if count == 0 {
+                    break;
+                }
+                if received + count as u64 > 512 << 20 {
+                    bail!("слишком большой файл обновления");
+                }
+                file.write_all(&buffer[..count])?;
+                received += count as u64;
+                if last_report.elapsed() >= Duration::from_millis(250) {
+                    let _ = events.send_event(UserEvent::Update(UpdateEvent::Progress(received)));
+                    last_report = Instant::now();
+                }
             }
-            Err(err) => return Err(err),
-        };
-        response.require_success()?;
-        let mut file = fs::File::create(&part)?;
-        let mut buffer = [0; 64 * 1024];
-        let mut received = 0;
-        let mut last_report = Instant::now();
-        loop {
-            let count = response.read(&mut buffer)?;
-            if count == 0 {
-                break;
-            }
-            if received + count as u64 > 512 << 20 {
-                bail!("слишком большой файл обновления");
-            }
-            file.write_all(&buffer[..count])?;
-            received += count as u64;
-            if last_report.elapsed() >= Duration::from_millis(250) {
-                let _ = events.send_event(UserEvent::Update(UpdateEvent::Progress(received)));
-                last_report = Instant::now();
-            }
+            file.sync_all()?;
+            drop(file);
         }
-        drop(file);
-        verify(&part, &expected)
-    })();
-    if let Err(err) = checked {
-        let _ = fs::remove_file(&part);
-        return Err(err);
+        Err(err) if has_curl() => {
+            drop(file);
+            download_curl(&url, &part, events)
+                .map_err(|e| e.context(format!("WinHTTP: {err:#}")))?;
+            fs::OpenOptions::new().write(true).open(&part)?.sync_all()?;
+        }
+        Err(err) => return Err(err),
     }
+    verify(&part, &expected)?;
     let previous = exe_digest(&mut fs::File::open(&exe)?)?;
     Ok(Downloaded {
         previous,
@@ -999,7 +1000,7 @@ pub(crate) fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
     loop {
         match std::fs::rename(from, to) {
             Ok(()) => return Ok(()),
-            Err(_) if tries < 20 => {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound && tries < 20 => {
                 tries += 1;
                 thread::sleep(Duration::from_millis(150));
             }
@@ -1017,43 +1018,44 @@ fn install_and_launch(
     profile: Option<String>,
 ) -> Result<Watch> {
     let gates = recovery::Gates::create()?;
-    use std::fs;
-
     let exe = std::env::current_exe().context("не найден путь к silqo.exe")?;
-    let old = old_path(&exe);
-    let _ = fs::remove_file(&old);
-    rename_retry(&exe, &old).context("не удалось освободить место для новой версии")?;
-    if let Err(err) = rename_retry(part, &exe) {
-        let _ = fs::rename(&old, &exe);
-        let _ = fs::remove_file(part);
+    replace_checked(&exe, part, sha256, previous, || {
+        gates.launch(exe.clone(), profile, previous, sha256)
+    })
+}
+
+#[cfg(windows)]
+fn replace_checked<T>(
+    exe: &Path,
+    part: &Path,
+    sha256: &str,
+    previous: &str,
+    launch: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    // Не сдвигаем рабочий файл и запасную копию, если загрузку прервали
+    // или со времени скачивания один из файлов уже поменялся.
+    verify(part, sha256)?;
+    verify(exe, previous)?;
+    let old = old_path(exe);
+    rename_retry(exe, &old).context("не удалось освободить место для новой версии")?;
+    if let Err(err) = rename_retry(part, exe) {
+        rename_retry(&old, exe).context("не удалось вернуть предыдущую версию")?;
         return Err(err).context("не удалось поставить новую версию");
     }
     // Скачанное WinHTTP или curl метки «из интернета» не несёт, но если её поставил
     // кто-то по дороге (антивирус, политика), новая версия спрашивала бы «Не удаётся
     // проверить издателя» на каждом запуске.
-    crate::system::strip_web_mark(&exe);
-    let undo = || {
-        let _ = fs::rename(&exe, part);
-        let _ = fs::rename(&old, &exe);
-        let _ = fs::remove_file(part);
-    };
-    // Между проверкой после скачивания и переименованием файл могли подменить.
-    // Сверяем его ещё раз уже на месте и держим открытым так, что ни записать,
-    // ни переименовать его нельзя, пока новая версия не запущена.
-    let locked = open_locked(&exe)
+    crate::system::strip_web_mark(exe);
+    // Подмену между проверкой и перемещением исключаем повторной проверкой
+    // под блокировкой. Отпускаем её до возможного возврата старой версии.
+    let spawned = open_locked(exe)
         .context("не удалось открыть новую версию")
-        .and_then(|mut file| check(&mut file, sha256).map(|()| file));
-    let file = match locked {
-        Ok(file) => file,
-        Err(err) => {
-            undo();
-            return Err(err);
-        }
-    };
-    let spawned = gates.launch(exe.clone(), profile, previous, sha256);
-    drop(file);
+        .and_then(|mut file| {
+            check(&mut file, sha256)?;
+            launch()
+        });
     if spawned.is_err() {
-        undo();
+        rename_retry(&old, exe).context("не удалось вернуть предыдущую версию")?;
     }
     spawned
 }
@@ -1519,6 +1521,51 @@ mod tests {
     fn old_file_sits_next_to_exe() {
         let exe = Path::new(r"C:\Programs\Silqo\silqo.exe");
         assert_eq!(old_path(exe), Path::new(r"C:\Programs\Silqo\silqo.exe.old"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn missing_partial_or_failed_update_does_not_displace_the_working_build() -> Result<()> {
+        use sha2::{Digest, Sha256};
+        use std::{fs, path::Path};
+
+        let dir = tempfile::tempdir()?;
+        let exe = dir.path().join("silqo.exe");
+        let old = old_path(&exe);
+        let part = dir.path().join("next.download");
+        let a = b"MZ original";
+        let b = b"MZ complete download";
+        let previous = format!("{:x}", Sha256::digest(a));
+        let next = format!("{:x}", Sha256::digest(b));
+        fs::write(&exe, a)?;
+        fs::write(&old, b"earlier backup")?;
+        let blocked = |file: &Path, digest: &str| {
+            replace_checked(&exe, file, &next, digest, || -> Result<()> {
+                panic!("incomplete update must not launch")
+            })
+        };
+        assert!(blocked(&part, &previous).is_err());
+        fs::write(&part, b"MZ partial")?;
+        assert!(blocked(&part, &previous).is_err());
+        fs::write(&part, b)?;
+        assert!(blocked(&part, &next).is_err());
+        assert_eq!(fs::read(&old)?, b"earlier backup");
+        assert_eq!(fs::read(&exe)?, a);
+        let mut attempted = false;
+        let result: Result<()> = replace_checked(&exe, &part, &next, &previous, || {
+            attempted = true;
+            assert_eq!(fs::read(&old)?, a);
+            assert_eq!(fs::read(&exe)?, b);
+            assert!(fs::OpenOptions::new().write(true).open(&exe).is_err());
+            bail!("искусственный отказ запуска");
+        });
+        assert!(attempted && result.is_err());
+        assert_eq!(fs::read(&exe)?, a);
+        fs::write(&part, b)?;
+        replace_checked(&exe, &part, &next, &previous, || Ok(()))?;
+        assert_eq!(fs::read(&exe)?, b);
+        assert_eq!(fs::read(&old)?, a);
+        Ok(())
     }
 
     #[cfg(windows)]

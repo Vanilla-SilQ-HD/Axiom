@@ -119,17 +119,23 @@ impl App {
         if let Some(color) = color {
             space.color = color;
         }
-        self.session_dirty = true;
+        let win = space.win;
+        self.session_dirty |= !self.tabs.is_private_window(win);
         self.push_state();
     }
 
     /// «Удалить пространство»: его вкладки (и группы) переходят в соседнее, ничего не
     /// закрывается. Последнее пространство окна не удаляется.
     pub(super) fn delete_space(&mut self, id: SpaceId) {
-        if self.tabs.remove_space(id).is_none() {
+        let Some(win) = self
+            .tabs
+            .remove_space(id)
+            .and_then(|next| self.tabs.space(next))
+            .map(|s| s.win)
+        else {
             return;
-        }
-        self.session_dirty = true;
+        };
+        self.session_dirty |= !self.tabs.is_private_window(win);
         self.push_state();
     }
 
@@ -154,7 +160,7 @@ impl App {
         if self.tabs.space_of(id) != Some(space) {
             return;
         }
-        self.session_dirty = true;
+        self.session_dirty |= !self.tabs.is_private_window(win);
         if fresh {
             self.enter(win);
             self.activate(id);

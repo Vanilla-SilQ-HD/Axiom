@@ -66,6 +66,7 @@ impl Win {
             private,
             library_open: false,
             notebook_open: false,
+            notebook_unsaved: false,
             resume_reader: None,
             search_index: None,
             page_tools: tools::State::default(),
@@ -390,7 +391,7 @@ impl App {
             WindowEvent::CloseRequested => return self.close_window(win),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 self.on_resize();
-                if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
+                if cfg!(windows) || matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
                     self.check_fullscreen_bounds();
                 }
                 self.win_mut().remember_place();
@@ -576,7 +577,7 @@ impl App {
             self.move_tab(id, win, Some(i));
         }
         self.enter(win);
-        self.session_dirty = true;
+        self.session_dirty |= !request.private;
         Ok(())
     }
 
@@ -792,16 +793,31 @@ impl App {
         }
         self.enter(win);
         self.activate(id);
-        self.session_dirty = true;
         self.push_state();
     }
 
     // ---------- закрыть ----------
 
+    /// До закрытия редактор должен получить подтверждение записи, в том числе
+    /// если во время сохранения успели набрать ещё текст. При успехе он снимет
+    /// подписку и повторит команду, при ошибке останется с черновиком.
+    pub(super) fn finish_notebook(&self, win: WinId, tab: Option<TabId>) -> bool {
+        if self.win_by(win).is_some_and(|w| w.notebook_open)
+            && (tab.is_none() || self.tabs.count(win) == 1)
+        {
+            self.send_to(win, &ToUi::FinishNotebook { tab });
+            return true;
+        }
+        false
+    }
+
     /// Кнопка × окна или Alt+F4: последнее окно закрывает Axiom (`Flow::Exit`,
     /// `shutdown` сохранит его вкладки), остальные закрываются с вкладками, которые
     /// можно вернуть по Ctrl+Shift+T.
     pub(super) fn close_window(&mut self, win: WinId) -> Flow {
+        if self.finish_notebook(win, None) {
+            return Flow::Continue;
+        }
         if self.wins.len() < 2 {
             return Flow::Exit;
         }
@@ -812,6 +828,12 @@ impl App {
     /// Закрывает окно `win` вместе с его вкладками (`remember` — для Ctrl+Shift+T).
     /// Последнее окно не закрывает: это выход из Axiom.
     pub(super) fn close_window_now(&mut self, win: WinId, remember: bool) {
+        // При переносе последней вкладки или автоматическом закрытии страницы
+        // оставляем открытый блокнот в исходном окне.
+        if !remember && self.win_by(win).is_some_and(|w| w.notebook_open) {
+            self.fill_space(win, 0);
+            return;
+        }
         if self.wins.len() < 2 {
             self.quit = true;
             return;
@@ -851,6 +873,7 @@ impl App {
             let closed = self.tabs.remove(id, remember);
             self.ai_tab_closed(closed.as_ref().and_then(|t| t.ai_query.as_deref()));
         }
+        self.session_dirty |= !self.wins[index].private;
         self.tabs.forget_window(win);
         // Общее из закрытого окна — лучше в обычное окно, чем в окно инкогнито.
         let next = self
@@ -869,7 +892,6 @@ impl App {
         if !self.wins.iter().any(|w| w.private) {
             self.end_incognito();
         }
-        self.session_dirty = true;
         self.push_state();
     }
 

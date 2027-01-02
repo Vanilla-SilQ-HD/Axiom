@@ -5,7 +5,7 @@ use std::{cell::RefCell, collections::HashMap};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::{Paths, now_secs, read_json, write_json, write_json_compact};
+use super::{Paths, ReadGuard, now_secs, write_json, write_json_compact};
 use crate::ipc::{Site, Suggestion};
 
 const FILE: &str = "history.json";
@@ -24,6 +24,8 @@ pub struct Entry {
 
 #[derive(Debug, Default, Clone)]
 pub struct History {
+    source: ReadGuard,
+    hidden_source: ReadGuard,
     entries: Vec<Entry>,
     dirty: bool,
     /// Поменялись только заголовки. Сайт с мигающим заголовком («(1) Почта»)
@@ -51,16 +53,21 @@ struct Query {
 
 impl History {
     pub fn load(paths: &Paths) -> Self {
-        Self {
-            entries: read_json(&paths.root.join(FILE)).unwrap_or_default(),
-            hidden: read_json(&paths.root.join(HIDDEN_FILE)).unwrap_or_default(),
-            ..Self::default()
-        }
+        let mut history = Self::default();
+        history.entries = history
+            .source
+            .load(&paths.root.join(FILE))
+            .unwrap_or_default();
+        history.hidden = history
+            .hidden_source
+            .load(&paths.root.join(HIDDEN_FILE))
+            .unwrap_or_default();
+        history
     }
 
     /// Убирает сайт с плиток новой вкладки или возвращает его («Вернуть»).
     /// `url` — адрес плитки; важен только домен. Возвращает, изменилось ли что-то.
-    pub fn set_hidden(&mut self, url: &str, hidden: bool) -> bool {
+    fn set_hidden(&mut self, url: &str, hidden: bool) -> bool {
         let Some(host) = host_of(url) else {
             return false;
         };
@@ -82,8 +89,25 @@ impl History {
     }
 
     /// Список убранных сайтов маленький и меняется по клику: пишем сразу.
-    pub fn save_hidden(&self, paths: &Paths) -> anyhow::Result<()> {
-        write_json(&paths.root.join(HIDDEN_FILE), &self.hidden)
+    pub fn update_hidden(
+        &mut self,
+        paths: &Paths,
+        url: &str,
+        hidden: bool,
+    ) -> anyhow::Result<bool> {
+        let before = self.hidden.clone();
+        if !self.set_hidden(url, hidden) {
+            return Ok(false);
+        }
+        let saved = self
+            .hidden_source
+            .check()
+            .and_then(|()| write_json(&paths.root.join(HIDDEN_FILE), &self.hidden));
+        if let Err(err) = saved {
+            self.hidden = before;
+            return Err(err);
+        }
+        Ok(true)
     }
 
     /// Сохраняет новые посещения (по таймеру).
@@ -104,6 +128,7 @@ impl History {
 
     fn write(&mut self, paths: &Paths) -> anyhow::Result<()> {
         // Без отступов: файл до мегабайта переписывается по таймеру, руками его не правят.
+        self.source.check()?;
         write_json_compact(&paths.root.join(FILE), &self.entries)?;
         self.dirty = false;
         self.titles_dirty = false;
@@ -717,6 +742,24 @@ mod tests {
         let loaded = History::load(&paths);
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(urls(&loaded.page("", 0, 10)), ["https://b.example/"]);
+    }
+
+    #[test]
+    fn failed_hide_does_not_change_tiles_and_can_be_retried() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths {
+            root: dir.path().to_owned(),
+        };
+        let file = paths.root.join(HIDDEN_FILE);
+        let mut history = History::load(&paths);
+        let site = "https://example.test/";
+        std::fs::create_dir(&file)?;
+        assert!(history.update_hidden(&paths, site, true).is_err());
+        assert!(history.hidden.is_empty());
+        std::fs::rename(&file, paths.root.join("busy"))?;
+        assert!(history.update_hidden(&paths, site, true)?);
+        assert_eq!(History::load(&paths).hidden, ["example.test"]);
+        Ok(())
     }
 
     #[test]

@@ -87,9 +87,9 @@ function createIsland(ax) {
   let testPeeked = false;
   let leaving = null; // с этой вкладки только что ушли — есть ли там видео?
   let shown = false;
-  // Проверка промежутка под чёлку (`fixGap`) раз в полсекунды — только пока чёлка на
-  // экране: скрытая не будит интерфейс дважды в секунду.
-  let gapPoll = 0;
+  let gapCheck = 0;
+  let gapFrame = 0;
+  let remeasure = false;
   let opened = false;
   let pinned = false; // раскрыли кликом: держим, пока не кликнут мимо
   let overlay = false;
@@ -380,7 +380,7 @@ function createIsland(ax) {
   let pollTimer = 0;
   let asked = null;
   function ask(id = asked) {
-    if (id != null) ax.send({ cmd: 'media', id });
+    if (id != null && enabled && ax.tabById(id)) ax.send({ cmd: 'media', id });
   }
   // Пока островок показывает вкладку — раз в 3 с, раскрытый — чаще.
   function poll() {
@@ -390,8 +390,9 @@ function createIsland(ax) {
   }
   function press(id, action) {
     ax.send({ cmd: 'media', id, action });
-    setTimeout(() => ask(id), 400);
-    setTimeout(() => ask(id), 1200);
+    const refresh = () => { if (activity.visible()) ask(id); };
+    setTimeout(refresh, 400);
+    setTimeout(refresh, 1200);
   }
 
   // ---------- где островок ----------
@@ -598,28 +599,37 @@ function createIsland(ax) {
     return rects.some(hit) || hit(plus) || plus.right > $('#tabs').getBoundingClientRect().right + 1
       || (rects.length > 0 && rects[rects.length - 1].right > plus.left + 1);
   }
-  function scheduleGap(){
-    clearInterval(gapPoll);
-    gapPoll=0;
-    if(shown&&activity.visible()&&!collapsed&&lastZone?.mode==='bar'){
-      gapPoll=setInterval(fixGap,activity.saving()?2000:500);
-    }
+  const gapVisible = () => shown && activity.visible() && !collapsed && lastZone?.mode === 'bar';
+  function stopGapCheck() {
+    clearTimeout(gapCheck);
+    if (gapFrame) cancelAnimationFrame(gapFrame);
+    gapFrame = 0;
+    remeasure = false;
   }
-  activity.watch(visible=>{
-    if(visible&&shown){ask();sync();}
-    poll();scheduleGap();
+  activity.watch(visible => {
+    if (!visible) stopGapCheck();
+    else if (shown) { ask(); sync(); }
+    poll();
   });
   function fixGap() {
-    if (!shown || collapsed || !lastZone || lastZone.mode !== 'bar' || $('#tablist .tab.drag')) return;
-    if (overlaps(lastZone)) placeGap(lastZone);
+    if (gapVisible() && !$('#tablist .tab.drag') && overlaps(lastZone)) placeGap(lastZone);
   }
-  // После анимаций вкладок и на всякий случай раз в полсекунды, пока чёлка видна.
-  // Вкладка доехала до своей ширины (переключили, закрыли) — в одну строку от этого
-  // зависит и место чёлки: считаем заново.
-  $('#tablist').addEventListener('transitionend', (e) => {
-    if (e.target !== gap) requestAnimationFrame(e.propertyName === 'max-width' && shown ? sync : fixGap);
-  });
-  $('#tablist').addEventListener('animationend', () => requestAnimationFrame(fixGap));
+  // Десятки вкладок могут закончить анимацию в одном кадре. Проверяем ряд
+  // один раз, с повторным расчётом места, если менялась ширина вкладок.
+  function afterMotion(e) {
+    if (e.target === gap || !gapVisible()) return;
+    remeasure ||= e.propertyName === 'max-width';
+    if (gapFrame) return;
+    gapFrame = requestAnimationFrame(() => {
+      gapFrame = 0;
+      const resize = remeasure;
+      remeasure = false;
+      if (!gapVisible()) return;
+      if (resize) sync(); else fixGap();
+    });
+  }
+  $('#tablist').addEventListener('transitionend', afterMotion);
+  $('#tablist').addEventListener('animationend', afterMotion);
 
   // Боковая панель: место под карточку растёт и уменьшается плавно, вкладки едут вниз.
   let slotTimer = 0;
@@ -731,13 +741,12 @@ function createIsland(ax) {
     if (id !== asked) {
       asked = id;
       ask();
+      if (shown) poll();
     }
     if (want) {
       // Свёрнутый — тонкая полоска поверх вкладок, расступаться им не нужно.
       // Не во время перетаскивания вкладки: промежуток перестроим, когда её отпустят.
-      const wasBar=lastZone?.mode==='bar';
       lastZone = z;
-      if(shown&&(wasBar!==(z.mode==='bar')||!!gapPoll!==(!collapsed&&z.mode==='bar'&&activity.visible())))scheduleGap();
       el.style.setProperty('--iw', `${z.iw || W}px`);
       if (z.mode === 'bar') {
         if (collapsed) closeGap();
@@ -766,8 +775,10 @@ function createIsland(ax) {
         // Сначала вкладки расступаются, потом выезжает чёлка.
         showTimer = setTimeout(() => el.classList.add('on'), ax.ms(160));
         poll();
-        scheduleGap();
       }
+      // Если движок пропустил конец анимации, перепроверим один раз.
+      clearTimeout(gapCheck);
+      if (gapVisible()) gapCheck = setTimeout(fixGap, ax.ms(480) + 60);
       if (opened) {
         renderOpen(m);
         updateProgress(m);
@@ -777,8 +788,7 @@ function createIsland(ax) {
       shown = false;
       clearTimeout(showTimer);
       clearTimeout(pollTimer);
-      clearInterval(gapPoll);
-      gapPoll = 0;
+      stopGapCheck();
       if (wide) { wide = false; pinned = false; }
       setOpen(false);
       el.classList.remove('on');
@@ -921,14 +931,22 @@ function createIsland(ax) {
     peekH = m.on && +m.height > 0 ? +m.height : 0;
     sync();
   }
+  const mediaFields = ['playing', 'video', 'muted', 'title', 'pip', 'prev', 'next', 'toggle'];
   function onMedia(m) {
     if (!enabled) return; // ответ на вопрос, заданный до выключения
     const id = +m.id;
-    if(!ax.tabById(id))return;
-    if (m.info && typeof m.info === 'object') media.set(id, m.info); else media.delete(id);
+    const tab = ax.tabById(id);
+    if (!tab || tab.sleeping) return;
+    const before = media.get(id);
+    const info = m.info && typeof m.info === 'object' ? m.info : null;
+    // Одинаковый ответ проигрывателя не меняет ни кнопок, ни положения вкладок.
+    const pausedHere = peeking === id && info && !info.playing;
+    const unchanged = info ? before && mediaFields.every(k => before[k] === info[k]) : !before;
+    if (unchanged && leaving !== id && (!pausedHere || hold === id)) return;
+    if (info) media.set(id, info); else media.delete(id);
     // Видео в островке встало на паузу (кликом по нему или кнопкой) — держим вкладку,
     // чтобы из островка можно было продолжить.
-    if (peeking === id && m.info && !m.info.playing) hold = id;
+    if (pausedHere) hold = id;
     // С этой вкладки ушли, а там видео, которое смотрели (не немое превью): держим её.
     if (leaving === id) {
       leaving = null;
@@ -969,6 +987,16 @@ function createIsland(ax) {
 
   return {
     sync,
+    onTitle(tab) {
+      if (!shown || asked !== tab.id || media.get(tab.id)?.title) return;
+      const title = titleOf(tab);
+      el.querySelector('.isl-t').textContent = title;
+      if (opened) {
+        const label = el.querySelector('.isl-row[data-tab] .isl-m b');
+        if (label) label.textContent = title;
+        openKey = '';
+      }
+    },
     onDownloads,
     onProgress,
     onMedia,

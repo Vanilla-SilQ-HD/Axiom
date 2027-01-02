@@ -68,6 +68,46 @@ pub fn exit_page(webview: &WebView) {
     super::script::run(webview, EXIT);
 }
 
+/// После разворота Windows может ещё раз изменить размер того же окна.
+/// Растянуть один WebView недостаточно: за правым и нижним краями окна
+/// останется рабочий стол. Сохраняем исходную позицию для выхода из F11.
+#[cfg(windows)]
+pub fn fit_monitor(window: &tao::window::Window) {
+    use tao::{platform::windows::WindowExtWindows, window::Fullscreen};
+    use windows::Win32::{
+        Foundation::HWND,
+        UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos},
+    };
+
+    let (Some(Fullscreen::Borderless(_)), Some(monitor), Ok(origin)) = (
+        window.fullscreen(),
+        window.current_monitor(),
+        window.outer_position(),
+    ) else {
+        return;
+    };
+    let position = monitor.position();
+    let size = monitor.size();
+    if size.width == 0 || size.height == 0 || (origin == position && window.outer_size() == size) {
+        return;
+    }
+    // SAFETY: HWND жив до выхода из обработчика, координаты текущего
+    // монитора уже физические. Фокус и порядок окон не меняем.
+    if let Err(err) = unsafe {
+        SetWindowPos(
+            HWND(window.hwnd() as _),
+            None,
+            position.x,
+            position.y,
+            size.width as i32,
+            size.height as i32,
+            SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+    } {
+        eprintln!("полноэкранное окно не заняло весь монитор: {err}");
+    }
+}
+
 /// Сообщает в главный цикл, когда страница входит в полный экран и выходит из него.
 #[cfg(windows)]
 pub fn install(webview: &WebView, owner: Owner, events: EventLoopProxy<UserEvent>) {

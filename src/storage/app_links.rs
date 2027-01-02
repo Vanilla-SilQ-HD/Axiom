@@ -4,7 +4,7 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use super::{Paths, now_secs, read_json, write_json};
+use super::{Paths, ReadGuard, now_secs, write_limited};
 
 pub const FILE: &str = "app-links.json";
 /// Больше разрешений не храним: самые давние вытесняются.
@@ -26,22 +26,25 @@ pub struct Entry {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppLinks {
+    #[serde(skip)]
+    source: ReadGuard,
     entries: Vec<Entry>,
 }
 
 impl AppLinks {
     pub fn load(paths: &Paths) -> Self {
-        let path = paths.root.join(FILE);
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_FILE) {
-            return Self::default();
-        }
-        read_json::<Self>(&path)
+        let mut source = ReadGuard::default();
+        let mut saved = source
+            .load_limited::<Self>(&paths.root.join(FILE), MAX_FILE)
             .map(Self::sanitized)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        saved.source = source;
+        saved
     }
 
     pub fn save(&self, paths: &Paths) -> Result<()> {
-        write_json(&paths.root.join(FILE), self)
+        self.source.check()?;
+        write_limited(&paths.root.join(FILE), &serde_json::to_vec(self)?, MAX_FILE)
     }
 
     pub fn allows(&self, site: &str, scheme: &str) -> bool {

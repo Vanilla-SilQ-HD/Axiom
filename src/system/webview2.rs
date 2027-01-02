@@ -26,7 +26,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, bail};
-use windows::Win32::Foundation::RPC_E_DISCONNECTED;
+use windows::Win32::Foundation::{ERROR_BUSY, RPC_E_DISCONNECTED};
 
 use crate::ui::Language;
 
@@ -164,12 +164,21 @@ pub fn ensure(language: Language) -> Result<()> {
 }
 
 /// HRESULT остаётся доступен и под контекстом anyhow, независимо от языка Windows.
+fn runtime_code(err: &anyhow::Error) -> Option<windows_core::HRESULT> {
+    match err.downcast_ref::<wry::Error>() {
+        Some(wry::Error::WebView2Error(webview2_com::Error::WindowsError(inner))) => {
+            Some(inner.code())
+        }
+        _ => None,
+    }
+}
+
 pub fn disconnected(err: &anyhow::Error) -> bool {
-    matches!(
-        err.downcast_ref::<wry::Error>(),
-        Some(wry::Error::WebView2Error(webview2_com::Error::WindowsError(inner)))
-            if inner.code() == RPC_E_DISCONNECTED
-    )
+    runtime_code(err) == Some(RPC_E_DISCONNECTED)
+}
+
+pub fn resource_busy(err: &anyhow::Error) -> bool {
+    runtime_code(err) == Some(windows_core::HRESULT::from_win32(ERROR_BUSY.0))
 }
 
 /// Axiom не смог открыть окно: сказать об этом человеку. Раньше процесс просто
@@ -185,6 +194,12 @@ pub fn tell_start_failed(err: &anyhow::Error, language: Language) {
 }
 
 fn start_failure_text(err: &anyhow::Error, language: Language, version: Option<&str>) -> String {
+    if resource_busy(err) {
+        return match language {
+            Language::Ru => "Microsoft Edge WebView2 пока занят. Подождите несколько секунд и запустите Silqo снова.\n\nERROR_BUSY (0x800700AA)".into(),
+            Language::En => "Microsoft Edge WebView2 is still busy. Wait a few seconds and start Silqo again.\n\nERROR_BUSY (0x800700AA)".into(),
+        };
+    }
     if disconnected(err) {
         let code = format!("RPC_E_DISCONNECTED ({:#010X})", RPC_E_DISCONNECTED.0 as u32);
         let version = version
@@ -639,6 +654,21 @@ mod tests {
         assert!(unknown.contains("WebView2"));
         assert!(!unknown.contains("134."));
         assert!(!unknown.contains("не удалось"));
+    }
+
+    #[test]
+    fn temporary_busy_message_is_localized_and_does_not_suggest_reinstalling() {
+        let err = anyhow::Error::new(wry::Error::from(windows_core::Error::from_hresult(
+            windows_core::HRESULT(0x800700aa_u32 as i32),
+        )))
+        .context("не удалось создать интерфейс");
+        assert!(resource_busy(&err));
+        assert!(!disconnected(&err));
+        for (language, action) in [(Language::Ru, "Подождите"), (Language::En, "Wait")] {
+            let text = start_failure_text(&err, language, None);
+            assert!(text.contains(action) && text.contains("0x800700AA"));
+            assert!(!text.contains(PAGE) && !text.contains("не удалось создать"));
+        }
     }
 
     #[test]

@@ -229,13 +229,20 @@ function createTabMenu(ax) {
     }).join('');
   }
 
+  const caption = t => String(t.title || t.site || uiText('Вкладка')).trim().slice(0,128);
+  function onTitle(t) {
+    if (!isOpen() || mode !== 'tab' || page || tabId !== t.id) return;
+    const label = menu.querySelector('.tm-caption');
+    if (label) label.textContent = caption(t);
+  }
+
   function render(t) {
     if (mode === 'group') { renderGroup(); return; }
     if (mode === 'space') { renderSpace(); return; }
     const list = items(t);
-    const title = mode==='tab' && !page ? String(t.title || t.site || uiText('Вкладка')).trim().slice(0,128) : '';
-    const key = JSON.stringify([page,title,list]);
-    if (key === shown) { syncVolume(t, false); return; }
+    const title = mode === 'tab' && !page ? caption(t) : '';
+    const key = JSON.stringify([page, !!title, list]);
+    if (key === shown) { onTitle(t); syncVolume(t, false); return; }
     shown = key;
     menu.innerHTML = (title ? `<div class="tm-caption" dir="auto">${ax.esc(title)}</div>` : '') + itemsHtml(list);
     menu.scrollTop=0;
@@ -653,5 +660,5 @@ function createTabMenu(ax) {
     else if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) close();
   }, true);
 
-  return { open, openGroup, openSpace, close, isOpen, sync };
+  return { open, openGroup, openSpace, close, isOpen, sync, onTitle };
 }

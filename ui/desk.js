@@ -183,6 +183,7 @@ function createDesk(ax) {
   }
   function reset() { limit = pageSize; rows.scrollTop = 0; render(); }
   function switchTo(next) {
+    requestedNote = null;
     view = Object.hasOwn(labels, next) ? next : 'bookmarks';
     for (const b of $('deskNav').children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
     query.value = '';
@@ -220,8 +221,9 @@ function createDesk(ax) {
     lastStart = start;
     query.focus({ preventScroll: true });
   }
-  function close() {
-    if (panel.hidden) return;
+  function close() { beforeLeave(() => {}); }
+  function beforeLeave(next) {
+    if (panel.hidden) { next(); return; }
     leaveEditor(() => {
       panel.hidden = true;
       requestedNote=null;
@@ -231,6 +233,7 @@ function createDesk(ax) {
       entries = [];
       rows.replaceChildren();
       if (button.offsetWidth) button.focus({ preventScroll: true });
+      next();
     });
   }
   function toggle() { if (panel.hidden) open(); else close(); }
@@ -277,6 +280,7 @@ function createDesk(ax) {
     }
   }
   function editor(item) {
+    requestedNote = null;
     draft = { id: item?.id || '', version: item?.version || '', url: item?.url || null, dirty: false, conflict: false };
     list.hidden = true;
     edit.hidden = false;
@@ -290,7 +294,14 @@ function createDesk(ax) {
     renderLink();
     (item ? body : title).focus();
   }
+  function unsaved(value) {
+    // Только переходы между состояниями. Текст уходит отдельно при сохранении.
+    if (!!draft.unsaved === value) return;
+    draft.unsaved = value;
+    send({ op: 'unsaved', value });
+  }
   function changed() {
+    unsaved(true);
     clearTimeout(auto);
     draft.dirty = true;
     if (draft.conflict) return;
@@ -331,6 +342,7 @@ function createDesk(ax) {
     const finish = () => {
       clearTimeout(auto);
       afterSave = null;
+      unsaved(false);
       draft = null;
       title.value = body.value = '';
       $('noteLink').replaceChildren();
@@ -400,6 +412,7 @@ function createDesk(ax) {
     if (saving && draft) {
       Object.assign(draft, ref(item));
       if (draft.dirty) { save(); return; }
+      unsaved(false);
       saved.textContent = uiText('Сохранено');
       renderLink();
       if (afterSave) afterSave();
@@ -429,7 +442,7 @@ function createDesk(ax) {
     draft.dirty = false;
     leaveEditor(reset);
   });
-  $('deskLibrary').addEventListener('click', () => leaveEditor(() => { close(); ax.library(); }));
+  $('deskLibrary').addEventListener('click', () => beforeLeave(() => ax.library()));
   button.addEventListener('click', toggle);
   query.addEventListener('input', reset);
   filter.addEventListener('change', reset);
@@ -460,7 +473,7 @@ function createDesk(ax) {
     if (panel.hidden) open();
     if (!panel.hidden) leaveEditor(() => switchTo(next));
   }
-  return { toggle, close, queue, refresh, onChange, onList, reveal, isOpen: () => !panel.hidden,
+  return { toggle, close, beforeLeave, queue, refresh, onChange, onList, reveal, isOpen: () => !panel.hidden,
     openNote(id) {
       if(ax.private) return;
       if(panel.hidden)open();

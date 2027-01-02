@@ -128,18 +128,59 @@ pub fn drop_ai_data(root: &Path) {
 const MAX_JSON: u64 = 32 << 20;
 
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    let mut bytes = Vec::new();
-    fs::File::open(path)
-        .ok()?
-        .take(MAX_JSON + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    let parsed = if bytes.len() as u64 > MAX_JSON {
-        eprintln!(
-            "{}: больше {} МБ, не читаем",
-            path.display(),
-            MAX_JSON >> 20
+    ReadGuard::default().load(path)
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ReadGuard {
+    blocked: bool,
+}
+
+impl ReadGuard {
+    pub fn load<T: DeserializeOwned>(&mut self, path: &Path) -> Option<T> {
+        self.load_limited(path, MAX_JSON)
+    }
+
+    fn load_limited<T: DeserializeOwned>(&mut self, path: &Path, limit: u64) -> Option<T> {
+        match read_profile_json(path, limit) {
+            Ok(data) => data,
+            Err(err) => {
+                self.blocked = true;
+                eprintln!("Не удалось прочитать {}: {err}", path.display());
+                None
+            }
+        }
+    }
+
+    pub fn check(self) -> Result<()> {
+        anyhow::ensure!(
+            !self.blocked,
+            "При запуске файл профиля не удалось прочитать"
         );
+        Ok(())
+    }
+}
+
+/// Отсутствующий файл можно создать, а временно недоступный нельзя затирать
+/// значениями по умолчанию, даже если к моменту записи блокировка уже снята.
+fn read_profile_json<T: DeserializeOwned>(path: &Path, limit: u64) -> io::Result<Option<T>> {
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::Error::other("Ожидался файл профиля"));
+    }
+    let mut bytes = Vec::new();
+    if metadata.len() <= limit {
+        // Один буфер с запасом на проверку конца файла. Он может вырасти после metadata().
+        bytes.reserve_exact(metadata.len() as usize + 1);
+        file.take(limit + 1).read_to_end(&mut bytes)?;
+    }
+    let parsed = if metadata.len() > limit || bytes.len() as u64 > limit {
+        eprintln!("{}: больше {} КиБ, не читаем", path.display(), limit >> 10);
         None
     } else {
         // Блокнот сохраняет UTF-8 с BOM — serde_json такое не принимает.
@@ -149,9 +190,35 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     if parsed.is_none() {
         // Битый или огромный файл (сбой питания, опечатка при ручной правке) иначе
         // молча заменился бы пустым при следующем сохранении. Откладываем его в сторону.
-        let _ = fs::rename(path, path.with_extension("json.bad"));
+        preserve_invalid(path)?;
     }
-    parsed
+    Ok(parsed)
+}
+
+fn preserve_invalid(path: &Path) -> io::Result<()> {
+    // Резервируем имя без замены прежнего файла. Одновременно читать профиль
+    // могут и другие процессы. При любом сбое оставляем исходный файл на месте.
+    for index in 0..100 {
+        let target = if index == 0 {
+            path.with_extension("json.bad")
+        } else {
+            path.with_extension(format!("json.bad.{index}"))
+        };
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        owner::file_mode(&mut options);
+        match options.open(&target) {
+            Ok(slot) => {
+                drop(slot);
+                return fs::rename(path, target);
+            }
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(io::Error::other(
+        "Нет свободного имени для повреждённого файла",
+    ))
 }
 
 /// Атомарная запись: сначала во временный файл, затем переименование.
@@ -174,12 +241,23 @@ fn write_limited(path: &Path, bytes: &[u8], limit: u64) -> Result<()> {
         bytes.len() as u64 <= limit,
         "Данные превышают предел размера JSON"
     );
-    let tmp = path.with_extension("json.tmp");
-    // Оставшийся от сбоя `.json.tmp` (или подложенную на его месте ссылку на чужой
-    // файл) убираем: удаляется сама ссылка, а не то, на что она ведёт. Новую,
-    // если её успеют подложить снова, [`create_private`] не откроет.
-    let _ = fs::remove_file(&tmp);
-    let mut file = create_private(&tmp).with_context(|| format!("запись {}", tmp.display()))?;
+    // Старый .tmp после сбоя (в том числе ссылка) и незавершённую запись
+    // другого потока не трогаем. create_new резервирует имя атомарно.
+    let mut tmp = path.with_extension("json.tmp");
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    owner::file_mode(&mut options);
+    let mut file = match options.open(&tmp) {
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+            let suffix = getrandom::u64().map_err(|_| anyhow!("Нет имени для временного файла"))?;
+            tmp = path.with_extension(format!("json.{suffix:016x}.tmp"));
+            options.open(&tmp)
+        }
+        other => other,
+    }
+    .with_context(|| format!("запись {}", tmp.display()))?;
+    // При ошибке записи или замены освобождаем только свою временную копию.
+    let mut tmp = tempfile::TempPath::try_from_path(tmp)?;
     file.write_all(bytes)
         .with_context(|| format!("запись {}", tmp.display()))?;
     // Без этого после сбоя питания переименование может пережить данные,
@@ -191,7 +269,9 @@ fn write_limited(path: &Path, bytes: &[u8], limit: u64) -> Result<()> {
     let replaced = retry_replace(|| fs::rename(&tmp, path));
     #[cfg(not(windows))]
     let replaced = fs::rename(&tmp, path);
-    replaced.with_context(|| format!("замена {}", path.display()))
+    replaced.with_context(|| format!("замена {}", path.display()))?;
+    tmp.disable_cleanup(true);
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -239,7 +319,7 @@ pub fn create_private(path: &Path) -> io::Result<fs::File> {
     owner::file_mode(&mut options);
     let file = options.open(path)?;
     // Режим при открытии действует только на новый файл, а этот мог остаться
-    // с прежними правами (`.json.tmp` после сбоя).
+    // с прежними правами.
     owner::fix_file(&file);
     Ok(file)
 }
@@ -396,6 +476,125 @@ mod tests {
         assert!(missing.is_err());
         assert_eq!(attempts, 1);
         Ok(())
+    }
+
+    #[test]
+    fn repeated_damage_preserves_each_copy_and_restores_writes() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("settings.json");
+        let mut guard = ReadGuard::default();
+        for bad in [b"first".as_slice(), b"second", b"third"] {
+            fs::write(&file, bad)?;
+            assert!(guard.load::<Vec<String>>(&file).is_none());
+            guard.check()?;
+            assert!(!file.exists());
+        }
+        assert_eq!(fs::read(file.with_extension("json.bad"))?, b"first");
+        assert_eq!(fs::read(file.with_extension("json.bad.1"))?, b"second");
+        assert_eq!(fs::read(file.with_extension("json.bad.2"))?, b"third");
+        write_json(&file, &vec![7])?;
+        assert_eq!(guard.load::<Vec<u8>>(&file), Some(vec![7]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_read_never_authorizes_replacing_the_original() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths::open(dir.path().join("profile"))?;
+        let file = paths.root.join("settings.json");
+        fs::create_dir(&file)?;
+        let blocked = crate::settings::Settings::load(&paths);
+        fs::rename(&file, paths.root.join("busy"))?;
+        fs::write(&file, br#"{"ui_language":"en","onboarded":true}"#)?;
+        assert!(blocked.save(&paths).is_err());
+        let next = crate::settings::Settings::load(&paths);
+        assert!(next.onboarded);
+        next.save(&paths)?;
+        assert!(!file.with_extension("json.bad").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn unavailable_profile_lists_are_not_overwritten_after_unlock() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths::open(dir.path().join("profile"))?;
+        let names = [
+            "pinned_sites.json",
+            "hidden_sites.json",
+            zoom::FILE,
+            permissions::FILE,
+            app_links::FILE,
+        ];
+        for name in names {
+            fs::create_dir(paths.root.join(name))?;
+        }
+        let mut pinned = pinned::Pinned::load(&paths);
+        let mut history = history::History::load(&paths);
+        let zoom = zoom::SiteZoom::load(&paths);
+        let permissions = permissions::Permissions::load(&paths);
+        let links = app_links::AppLinks::load(&paths);
+        for name in names {
+            fs::rename(
+                paths.root.join(name),
+                paths.root.join(format!("{name}.busy")),
+            )?;
+            fs::write(paths.root.join(name), b"original")?;
+        }
+        pinned.merge_pins(Vec::new());
+        assert!(pinned.save(&paths).is_err());
+        assert!(
+            history
+                .update_hidden(&paths, "https://example.test/", true)
+                .is_err()
+        );
+        assert!(zoom.save(&paths).is_err());
+        assert!(permissions.save(&paths).is_err());
+        assert!(links.save(&paths).is_err());
+        for name in names {
+            assert_eq!(fs::read(paths.root.join(name))?, b"original");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn busy_tmp_and_failed_commit_do_not_truncate_other_writers() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("session.json");
+        let busy = path.with_extension("json.tmp");
+        fs::write(&busy, b"still writing")?;
+        write_json(&path, &123)?;
+        assert_eq!(fs::read(&busy)?, b"still writing");
+        assert!(write_limited(&path, b"too large", 3).is_err());
+        assert_eq!(fs::read(&path)?, b"123");
+        let locked = dir.path().join("bookmarks.json");
+        fs::create_dir(&locked)?;
+        assert!(write_json(&locked, &789).is_err());
+        assert!(locked.is_dir());
+        assert!(!locked.with_extension("json.tmp").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn interrupted_session_read_blocks_the_default_until_a_clean_load() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = Paths::open(dir.path().join("profile"))?;
+        let file = paths.root.join("session.json");
+        let mut guard = ReadGuard::default();
+        assert!(session::Session::load(&paths, &mut guard).is_none());
+        guard.check()?;
+        fs::create_dir(&file)?;
+        assert!(session::Session::load(&paths, &mut guard).is_none());
+        fs::rename(&file, paths.root.join("busy"))?;
+        fs::write(
+            &file,
+            br#"{"tabs":[{"url":"https://example.test/","title":"Keep"}],"active":0}"#,
+        )?;
+        assert!(guard.check().is_err());
+        let mut restart = ReadGuard::default();
+        assert!(
+            session::Session::load(&paths, &mut restart).is_some_and(|s| s.tabs[0].title == "Keep")
+        );
+        restart.check()
     }
 
     #[test]

@@ -111,7 +111,7 @@ def check(directory, version):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("version", help="e.g. 1.0.0-beta.45 or 1.0.0")
+    parser.add_argument("version", help="e.g. 1.0.0-beta.50 or 1.0.0")
     args = parser.parse_args()
     check(args.directory, args.version)
     print(f"Silqo {args.version} · candidate files checked")

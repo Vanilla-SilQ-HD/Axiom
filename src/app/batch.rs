@@ -127,6 +127,7 @@ impl App {
             return Ok(1);
         }
         let ids = selected(&self.tabs, self.cur, refs)?;
+        let private = self.win().private;
         let first = ids[0];
         let full_grid = ids.iter().all(|&id| {
             self.tabs
@@ -293,7 +294,7 @@ impl App {
             }
             BatchAction::Remind { .. } => return Err(Error::Changed),
         }
-        self.session_dirty = true;
+        self.session_dirty |= !private;
         self.push_state();
         Ok(ids.len())
     }

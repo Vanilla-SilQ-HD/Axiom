@@ -106,6 +106,7 @@ pub(crate) struct Win {
     private: bool,
     library_open: bool,
     notebook_open: bool,
+    notebook_unsaved: bool,
     resume_reader: Option<u64>,
     search_index: Option<hub::LocalIndex>,
     page_tools: tools::State,
@@ -161,9 +162,8 @@ pub struct App {
     ai_win: WinId,
     /// Цвета страницы Google в панели ИИ: интерфейс нового окна получает их сразу.
     ai_look: Option<crate::ai_panel::composer::Look>,
-    /// Скрытый webview профиля вкладок: через него идут расширения, разрешения и
-    /// история движка. Расширений нет — закрыт, чтобы не держать процесс движка
-    /// (см. `App::drop_idle_extension_host`); понадобится — `App::extension_host`.
+    /// Нужен для установки и фоновой работы расширений, а также когда нет
+    /// открытой обычной страницы, через которую можно получить профиль вкладок.
     #[cfg(windows)]
     extension_host: Option<WebView>,
     /// Последний прочитанный список расширений пуст.
@@ -171,7 +171,7 @@ pub struct App {
     extensions_none: bool,
     /// Когда служебный webview расширений был нужен последний раз.
     #[cfg(windows)]
-    extension_host_used: Instant,
+    extension_host_used: Option<Instant>,
     #[cfg(windows)]
     extensions_busy: bool,
     #[cfg(windows)]
@@ -225,7 +225,10 @@ pub struct App {
     pinned: Pinned,
     bookmarks: Bookmarks,
     downloads: Downloads,
+    // Изменения инкогнито не требуют записи и не отменяют уже ожидающую запись обычного окна.
     session_dirty: bool,
+    session_source: crate::storage::ReadGuard,
+    session_error: bool,
     recovery: recovery::Recovery,
     sync: sync::Sync,
     center: center::Center,
@@ -367,7 +370,8 @@ impl App {
             || updated_from.is_some()
             || relaunched
             || crate::reports::crashed_before();
-        let session = Session::load(&paths).map(|s| {
+        let mut session_source = crate::storage::ReadGuard::default();
+        let session = Session::load(&paths, &mut session_source).map(|s| {
             if restore {
                 s
             } else {
@@ -432,10 +436,6 @@ impl App {
         // Прежние версии держали интерфейс в отдельном окружении — его папка не нужна.
         #[cfg(windows)]
         crate::storage::drop_dir(paths.root.join("webview-ui"));
-        #[cfg(windows)]
-        let extension_host = retry_startup(&paths.root, || {
-            extensions::build_host(&window, &mut context, ui_look)
-        })?;
         #[cfg(target_os = "linux")]
         if settings.ui_cpu {
             tab_webview::render_on_cpu(&ui);
@@ -448,16 +448,6 @@ impl App {
         crate::tabs::identity::remember_engine(&ui);
         crate::tabs::identity::install_ui(&ui);
         crate::tabs::identity::prepare(&paths.root);
-        // Что WebView2 запомнил своим окном разрешений — к себе (профиль у всех webview один).
-        #[cfg(windows)]
-        {
-            let events = events.clone();
-            crate::tabs::permissions::take_saved(&extension_host, move |saved| {
-                if !saved.is_empty() {
-                    let _ = events.send_event(UserEvent::PermissionsSaved(saved));
-                }
-            });
-        }
         let ai = AiPanel::new(paths.ai_webview_data(), settings.ai_google_header);
 
         let mut app = Self {
@@ -469,11 +459,11 @@ impl App {
             ai_win: FIRST_WIN,
             ai_look: None,
             #[cfg(windows)]
-            extension_host: Some(extension_host),
+            extension_host: None,
             #[cfg(windows)]
             extensions_none: false,
             #[cfg(windows)]
-            extension_host_used: Instant::now(),
+            extension_host_used: None,
             #[cfg(windows)]
             extensions_busy: false,
             #[cfg(windows)]
@@ -531,6 +521,8 @@ impl App {
             bookmarks,
             downloads,
             session_dirty: false,
+            session_source,
+            session_error: false,
             importing: false,
             force_dark,
             updater,
@@ -559,6 +551,15 @@ impl App {
         app.sync_identity();
         app.tabs.set_spaces_enabled(app.spaces_setting());
         app.restore_session(event_loop, session, open);
+        // У внутренних страниц (например, новой вкладки) нет своего WebView.
+        #[cfg(windows)]
+        if !app.permissions.engine_checked {
+            let host = retry_startup(&app.paths.root, || {
+                extensions::build_host(&app.wins[0].window, &mut app.context, ui_look)
+            })?;
+            app.permissions.read_engine(&host, &app.events);
+            app.extension_host = Some(host);
+        }
         Ok(app)
     }
 
@@ -729,11 +730,13 @@ impl App {
             UserEvent::Waking(id, event) => self.on_waking(id, event),
             UserEvent::FitFullscreen(win) => {
                 if self.cur == win {
-                    self.win_mut().fullscreen_check = false;
-                    if self.win().fullscreen.is_on() {
+                    if self.win().fullscreen.is_on() && !self.win().window.is_minimized() {
+                        #[cfg(windows)]
+                        fullscreen::fit_monitor(&self.win().window);
                         self.apply_layout();
                         self.sync_holes();
                     }
+                    self.win_mut().fullscreen_check = false;
                 }
             }
             UserEvent::AppLink(event) => self.on_app_link(event),
@@ -891,6 +894,7 @@ impl App {
                 self.center.dismiss(self.cur);
                 self.win_mut().library_open = false;
                 self.win_mut().notebook_open = false;
+                self.win_mut().notebook_unsaved = false;
                 self.win_mut().search_index = None;
                 self.win_mut().page_tools = tools::State::default();
                 self.work_ready();
@@ -984,6 +988,15 @@ impl App {
                 }
                 // Вкладка, что переехала сюда, могла ждать ответа на запрос разрешения.
                 self.reshow_permission_ask();
+                if self.cur == FIRST_WIN
+                    && !self.win().private
+                    && self.session_source.check().is_err()
+                {
+                    self.session_error = true;
+                    self.send(&ToUi::Toast {
+                        text: "Не удалось прочитать вкладки. Запись приостановлена. Проверьте доступ к профилю и перезапустите Silqo.",
+                    });
+                }
                 // После перезагрузки интерфейса фоновое окно не должно забрать клавиатуру.
                 #[cfg(windows)]
                 if was_shown && self.foreground() != Some(self.cur) {
@@ -1026,7 +1039,7 @@ impl App {
             }
             UiCmd::MoveTab { id, to, group } => {
                 self.tabs.move_to_group(id, to, group);
-                self.session_dirty = true;
+                self.session_dirty |= !self.tabs.is_private(id);
                 self.push_state();
             }
             UiCmd::TearTab { id, x, y } => self.tear_tab(id, x, y),
@@ -1978,7 +1991,7 @@ impl App {
             self.sync_fullscreen();
         }
         self.limit_live_tabs();
-        self.session_dirty = true;
+        self.session_dirty |= !self.tabs.is_private_window(win);
         self.push_state();
         // Вкладка, на которую перешли, могла ждать ответа на запрос разрешения.
         self.show_permission_ask();
@@ -2040,8 +2053,14 @@ impl App {
             zoom,
             private: tab.private,
         };
-        let webview =
-            tab_webview::build_tab(&self.wins[at].window, &mut self.context, &self.events, spec)?;
+        let webview = tab_webview::build_tab(
+            &self.wins[at].window,
+            &mut self.context,
+            &self.events,
+            spec,
+            #[cfg(windows)]
+            |view| self.permissions.read_engine(view, &self.events),
+        )?;
         if let Some(tab) = self.tabs.get_mut(id) {
             tab.webview = Some(webview);
             tab.loading = true;
@@ -2128,6 +2147,7 @@ impl App {
         let Some(tab) = self.tabs.get_mut(id) else {
             return Ok(());
         };
+        let private = tab.private;
         if url == NEWTAB {
             tab.url = url;
             tab.title.clear();
@@ -2138,7 +2158,7 @@ impl App {
             tab.scroll = None;
             tab.sleep_requested = None;
             tab.keep_alive = false;
-            self.session_dirty = true;
+            self.session_dirty |= !tab.private;
             self.push_state();
             return Ok(());
         }
@@ -2149,7 +2169,7 @@ impl App {
             tab.url = url.clone();
             webview.load_url(&url)?;
             let _ = webview.focus();
-            self.session_dirty = true;
+            self.session_dirty |= !tab.private;
             self.push_state();
             return Ok(());
         }
@@ -2172,7 +2192,7 @@ impl App {
                 }
             }
         }
-        self.session_dirty = true;
+        self.session_dirty |= !private;
         self.push_state();
         Ok(())
     }
@@ -2258,7 +2278,7 @@ impl App {
         self.park_if_busy(id);
         let closed = self.tabs.remove(id, remember);
         self.ai_tab_closed(closed.as_ref().and_then(|t| t.ai_query.as_deref()));
-        self.session_dirty = true;
+        self.session_dirty |= closed.as_ref().is_some_and(|tab| !tab.private);
     }
 
     /// `prefer` — какую вкладку открыть вместо закрытой, если она ещё есть.
@@ -2266,6 +2286,9 @@ impl App {
         let (Some(index), Some(win)) = (self.tabs.index_of(id), self.tabs.win_of(id)) else {
             return;
         };
+        if remember && self.finish_notebook(win, Some(id)) {
+            return;
+        }
         // Закрывают и вкладку другого окна (диспетчер задач): дальше — в её окне.
         let back = self.cur;
         self.enter(win);
@@ -2443,15 +2466,20 @@ impl App {
         if tab.url == prev && (!nonempty || tab.title == title) {
             return;
         }
-        let mirror = tab.url != prev && self.modules.assistant && self.settings.double_search;
+        let navigated = tab.url != prev;
+        let first_title = tab.title.is_empty() || tab.title == tab.url;
         if nonempty {
             tab.title = title;
             if !tab.private {
                 self.history.retitle(&tab.url, &tab.title);
             }
         }
-        self.session_dirty = true;
-        if mirror {
+        // Счётчик непрочитанных не должен заставлять переписывать всю сессию
+        // каждые 30 секунд. Свежий заголовок попадёт в следующий снимок и при выходе.
+        self.session_dirty |= !tab.private && (navigated || first_title || tab.loading);
+        if !navigated {
+            self.push_tab_title(id);
+        } else if self.modules.assistant && self.settings.double_search {
             self.mirror_search(id, &prev);
             self.push_state();
         } else {
@@ -2482,7 +2510,6 @@ impl App {
             return;
         }
         // Пока загружается первая страница, оставляем фон темы без белой вспышки.
-        #[cfg(windows)]
         let background = (!started).then(|| self.look().loaded_background(&url));
         // Ушли со страницы: её запросы и «только сейчас» кончились.
         if started {
@@ -2492,7 +2519,6 @@ impl App {
         let Some(tab) = self.tabs.get_mut(id).filter(|t| t.webview.is_some()) else {
             return;
         };
-        #[cfg(windows)]
         if let (Some(color), Some(webview)) = (background, &tab.webview) {
             let _ = webview.set_background_color(color);
         }
@@ -2522,7 +2548,7 @@ impl App {
                 script::run(webview, &format!("window.scrollTo(0,{y})"));
             }
         }
-        self.session_dirty = true;
+        self.session_dirty |= !tab.private;
         // Записанное посещение — и страницам расширений (`chrome.history.onVisited`).
         #[cfg(windows)]
         if !started {
@@ -2873,16 +2899,17 @@ impl App {
             self.bookmark_remove(&url);
             return;
         }
-        let added = self.bookmarks.toggle(&url, &title);
-        if let Err(err) = self.bookmarks.save(&self.paths) {
+        if let Err(err) = self.bookmarks.add_and_save(&self.paths, &url, &title) {
             eprintln!("закладки не сохранены: {err:#}");
+            self.send(&ToUi::Toast {
+                text: "Не удалось сохранить закладки",
+            });
+            self.push_state();
+            return;
         }
-        let text = if added {
-            "Добавлено в закладки"
-        } else {
-            "Закладка удалена"
-        };
-        self.send(&ToUi::Toast { text });
+        self.send(&ToUi::Toast {
+            text: "Добавлено в закладки",
+        });
         self.push_bookmarks();
         self.push_state();
     }
@@ -3058,7 +3085,22 @@ impl App {
             .is_some_and(|url| !url.is_empty());
         let old_icon = window_icon::selected(&self.settings);
         let was_enabled = self.settings.helper_ai;
-        self.settings.apply(incoming);
+        let mut updated = self.settings.clone();
+        updated.apply(incoming);
+        if updated != self.settings {
+            if let Err(error) = updated.save(&self.paths) {
+                eprintln!("настройки не сохранены: {error:#}");
+                self.send(&ToUi::Settings {
+                    settings: &self.settings,
+                });
+                self.send(&ToUi::Toast {
+                    text: "Не удалось сохранить настройки",
+                });
+                return;
+            }
+            self.settings = updated;
+            self.settings_dirty = false;
+        }
         ui::hotkeys::configure(&self.settings);
         self.power.refresh(self.settings.energy_saver);
         self.push_power();
@@ -3129,7 +3171,6 @@ impl App {
         {
             self.push_state();
         }
-        self.persist_settings();
         self.settings_to_other_windows();
         if let Some(text) = rejected {
             // Интерфейс держит отклонённый адрес у себя и слал бы его с каждым
@@ -3939,7 +3980,7 @@ impl App {
         } else {
             "Вкладка снова может засыпать"
         };
-        self.session_dirty = true;
+        self.session_dirty |= !tab.private;
         self.send(&ToUi::Toast { text });
         self.push_tab(id);
     }
@@ -4087,11 +4128,23 @@ impl App {
             self.session_dirty = false;
             return;
         }
-        let session = self.capture_session(None);
-        self.save_projects(&session);
-        match session.save(&self.paths) {
-            Ok(()) => self.session_dirty = false,
-            Err(err) => eprintln!("сессия не сохранена: {err:#}"),
+        let saved = self.session_source.check().and_then(|()| {
+            let session = self.capture_session(None);
+            self.save_projects(&session);
+            session.save(&self.paths)
+        });
+        if let Err(err) = saved {
+            if !self.session_error {
+                eprintln!("сессия не сохранена: {err:#}");
+                self.send(&ToUi::Toast { text: "Не удалось сохранить вкладки. Проверьте доступ к профилю и место на диске." });
+            }
+            self.session_error = true;
+            // После сбоя чтения вместо исходной сессии открыта пустая.
+            // Повторная запись безопасна только при сбое самой записи.
+            self.session_dirty = self.session_source.check().is_ok();
+        } else {
+            self.session_dirty = false;
+            self.session_error = false;
         }
     }
 
@@ -4150,6 +4203,24 @@ impl App {
                 self.push_update(false);
             }
             UpdateEvent::Downloaded(result) => {
+                // За время скачивания могли начать заметку в любом окне.
+                // Сначала убеждаемся, что перезапуск не потеряет текст и вкладки.
+                let result = result.and_then(|new| {
+                    if self.wins.iter().any(|w| w.notebook_unsaved) {
+                        return Err(match self.settings.ui_language {
+                            ui::Language::Ru => "Сохраните изменения в заметках и повторите обновление.",
+                            ui::Language::En => "Save your note changes and try updating again.",
+                        }.into());
+                    }
+                    self.save_session();
+                    if self.session_error {
+                        return Err(match self.settings.ui_language {
+                            ui::Language::Ru => "Не удалось сохранить вкладки. Проверьте доступ к профилю и место на диске.",
+                            ui::Language::En => "Could not save your tabs. Check profile access and free disk space.",
+                        }.into());
+                    }
+                    Ok(new)
+                });
                 if result.is_err() {
                     self.notify_event(Notice::UpdateError);
                 }
@@ -4231,10 +4302,36 @@ impl App {
             },
         );
         if !tab.private {
-            for win in self.wins.iter().filter(|w| w.library_open && !w.private) {
+            for win in self.open_libraries() {
                 self.send_library_tabs(win);
             }
         }
+    }
+
+    fn push_tab_title(&self, id: TabId) {
+        let Some(tab) = self.tabs.get(id) else { return };
+        self.send_to(
+            tab.win,
+            &ToUi::TabTitle {
+                id,
+                title: tab.label(),
+            },
+        );
+        if !tab.private {
+            for win in self.open_libraries() {
+                windows::send_ui(
+                    &win.ui,
+                    &ToUi::LibraryTitle {
+                        id,
+                        title: &tab.title,
+                    },
+                );
+            }
+        }
+    }
+
+    fn open_libraries(&self) -> impl Iterator<Item = &Win> {
+        self.wins.iter().filter(|w| w.library_open && !w.private)
     }
 
     fn push_state(&self) {
@@ -4535,6 +4632,14 @@ fn retry_startup<T>(root: &std::path::Path, mut make: impl FnMut() -> Result<T>)
                 eprintln!("{err:#} — связь с WebView2 оборвалась, пробуем ещё раз");
                 std::thread::sleep(std::time::Duration::from_millis(300));
             }
+            // Быстрый перезапуск может застать WebView2 занятым (ERROR_BUSY).
+            // Ждём освобождения ресурса без завершения процессов движка.
+            #[cfg(windows)]
+            Err(err) if tried < TRIES && crate::system::webview2::resource_busy(&err) => {
+                tried += 1;
+                eprintln!("WebView2 занят (0x800700AA), повторная попытка {tried}");
+                std::thread::sleep(Duration::from_millis(250 * u64::from(tried)));
+            }
             Err(err) if tried < TRIES && crate::system::leftover::busy(&err) => {
                 tried += 1;
                 eprintln!("{err:#} — закрываем движок прошлого запуска, попытка {tried}");
@@ -4643,12 +4748,47 @@ mod startup_tests {
         ));
     }
 
+    fn busy(attempt: u32) -> anyhow::Error {
+        anyhow::Error::new(wry::Error::from(windows_core::Error::from_hresult(
+            windows_core::HRESULT(0x800700aa_u32 as i32),
+        )))
+        .context(format!("попытка {attempt}"))
+    }
+
+    #[test]
+    fn quick_restart_can_recover_when_the_webview_resource_is_released() {
+        let mut calls = 0;
+        let created = retry_startup(Path::new("unused-test-profile"), || {
+            calls += 1;
+            if calls == 1 {
+                Err(busy(calls))
+            } else {
+                Ok("ready")
+            }
+        });
+        assert_eq!(calls, 2);
+        assert_eq!(created.ok(), Some("ready"));
+    }
+
+    #[test]
+    fn persistent_busy_resource_returns_the_last_error() {
+        let mut calls = 0;
+        let result: anyhow::Result<()> = retry_startup(Path::new("unused-test-profile"), || {
+            calls += 1;
+            Err(busy(calls))
+        });
+        assert_eq!(calls, 4);
+        assert!(result.is_err_and(
+            |e| e.to_string() == "попытка 4" && crate::system::webview2::resource_busy(&e)
+        ));
+    }
+
     #[test]
     fn unrelated_failure_is_not_retried_even_if_its_text_mentions_the_code() {
         let mut calls = 0;
         let result: anyhow::Result<()> = retry_startup(Path::new("unused-test-profile"), || {
             calls += 1;
-            anyhow::bail!("текст 0x80010108");
+            anyhow::bail!("текст 0x80010108 и 0x800700AA");
         });
         assert!(result.is_err());
         assert_eq!(calls, 1);

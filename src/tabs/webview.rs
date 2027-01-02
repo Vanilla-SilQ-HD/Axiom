@@ -46,17 +46,17 @@ pub struct Look {
     /// Что сайты видят в `prefers-color-scheme`.
     pub theme: Theme,
     /// Принудительное затемнение сайтов (фиксируется при запуске процесса). Только WebView2.
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub force_dark: bool,
 }
 
-#[cfg(windows)]
 impl Look {
-    /// WebView2 показывает подложку и сквозь прозрачные участки документа.
+    /// WebView2 и WebKitGTK показывают подложку сквозь прозрачные участки документа.
     /// Обычные сайты без своего фона рассчитывают на штатную белую подложку.
     /// Цвета самой страницы и prefers-color-scheme по-прежнему выбирает движок.
     pub fn loaded_background(self, url: &str) -> RGBA {
-        if !self.force_dark && (url.starts_with("https://") || url.starts_with("http://")) {
+        if !(cfg!(windows) && self.force_dark)
+            && (url.starts_with("https://") || url.starts_with("http://"))
+        {
             (255, 255, 255, 255)
         } else {
             self.background
@@ -225,11 +225,17 @@ pub struct TabSpec<'a> {
     pub private: bool,
 }
 
+#[cfg(windows)]
+pub(crate) fn regular_profile(private: bool, ai: bool) -> bool {
+    !private && !ai
+}
+
 pub fn build_tab(
     window: &Window,
     context: &mut WebContext,
     events: &EventLoopProxy<UserEvent>,
     spec: TabSpec<'_>,
+    #[cfg(windows)] before_normal_load: impl FnOnce(&WebView),
 ) -> Result<WebView> {
     // С подменой Referer страница грузится после `identity::install`: иначе первый
     // документ ушёл бы без неё. User-Agent wry ставит ещё до первого запроса.
@@ -266,6 +272,10 @@ pub fn build_tab(
         #[cfg(windows)]
         blank,
     );
+    #[cfg(windows)]
+    if regular_profile(spec.private, spec.ai) {
+        before_normal_load(&webview);
+    }
     if defer {
         webview
             .load_url(spec.url)
@@ -1197,7 +1207,7 @@ pub fn is_playing_audio(_webview: &WebView) -> bool {
     false
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod background_tests {
     use super::*;
 
@@ -1206,6 +1216,15 @@ mod background_tests {
         theme: Theme::Dark,
         force_dark: false,
     };
+
+    #[cfg(windows)]
+    #[test]
+    fn only_regular_tabs_can_lend_their_profile_at_startup() {
+        assert!(regular_profile(false, false));
+        assert!(!regular_profile(true, false));
+        assert!(!regular_profile(false, true));
+        assert!(!regular_profile(true, true));
+    }
 
     #[test]
     fn transparent_sites_keep_the_normal_browser_canvas_in_all_themes() {
@@ -1225,7 +1244,11 @@ mod background_tests {
         };
         assert_eq!(
             forced.loaded_background("https://example.test"),
-            DARK.background
+            if cfg!(windows) {
+                DARK.background
+            } else {
+                (255, 255, 255, 255)
+            }
         );
         for url in [
             "about:blank",
